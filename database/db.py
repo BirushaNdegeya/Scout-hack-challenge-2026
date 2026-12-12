@@ -16,6 +16,7 @@ def get_db_path():
 def get_connection():
     conn = sqlite3.connect(get_db_path(), timeout=30)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
 
@@ -27,6 +28,7 @@ def ensure_schema():
 
     conn = sqlite3.connect(db_path, timeout=30)
     cursor = conn.cursor()
+    cursor.execute("PRAGMA foreign_keys = ON")
 
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS tasks (
@@ -99,6 +101,28 @@ def ensure_schema():
         qid TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         iso2 TEXT
+    )
+    """)
+
+    # ================= CAMPAIGNS =================
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS campaigns (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL,
+        country TEXT NOT NULL,
+        geographic_scope TEXT NOT NULL,
+        topic TEXT NOT NULL,
+        position INTEGER NOT NULL
+    )
+    """)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS campaign_task_types (
+        campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+        task_type TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        PRIMARY KEY (campaign_id, task_type),
+        UNIQUE (campaign_id, position)
     )
     """)
 

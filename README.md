@@ -26,6 +26,11 @@ python -m database.init_db
 python app.py
 ```
 
+`database.init_db` creates the schema and imports the published campaign
+definitions from `data/seed_campaigns.json`. To repeat the campaign import
+later, run `python -m database.seed_campaigns`; rerunning it updates the same
+campaign IDs and task-type assignments without adding duplicates.
+
 Open <http://127.0.0.1:5000> in your browser.
 
 The current homepage searches for **Nigerian musicians missing dates of birth**. Scout queries Wikidata directly when you click **Find tasks**.
@@ -64,6 +69,8 @@ The OAuth callback must be registered with Wikimedia. Never commit the client se
 - `app.py` — starts the Flask application.
 - `templates/index.html` — finder page.
 - `routes/tasks.py` — task API.
+- `data/seed_campaigns.json` — published campaign definitions.
+- `database/seed_campaigns.py` — repeatable campaign database import.
 - `services/property_catalog.py` — topics and missing-property definitions.
 - `services/sparql_builder.py` — Wikidata queries.
 - `data/tasks.db` — local SQLite database.
