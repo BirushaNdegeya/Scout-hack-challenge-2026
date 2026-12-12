@@ -379,6 +379,8 @@ def test_campaigns_page_serves_full_campaign_listing(client):
 
     assert res.status_code == 200
     assert b"All campaigns" in res.data
+    assert b"Campaign details" in res.data
+    assert b"/campaigns/${encodeURIComponent(campaign.id)}" in res.data
     assert b"Explore tasks" in res.data
     assert b'<button class="campaign-action"' in res.data
     assert b'aria-expanded="false"' in res.data
@@ -388,6 +390,27 @@ def test_campaigns_page_serves_full_campaign_listing(client):
     assert b'class="campaign-pagination"' in res.data
     assert b"class=\"task-title\"" in res.data
     assert b"class=\"task-open\"" in res.data
+
+
+def test_published_campaigns_have_stable_detail_pages(client):
+    campaigns = client.get("/api/tasks/campaigns").get_json()
+
+    for campaign in campaigns:
+        response = client.get(f"/campaigns/{campaign['id']}")
+
+        assert response.status_code == 200
+        assert campaign["name"].encode() in response.data
+        assert b"Published" in response.data
+        assert b"Campaign tasks" in response.data
+        assert b"taskTypeFilter" in response.data
+        assert b"difficultyFilter" in response.data
+        assert b"taskSearch" in response.data
+        assert b"Refresh tasks" in response.data
+        assert b"Open in task finder" in response.data
+
+
+def test_unknown_campaign_detail_is_404(client):
+    assert client.get("/campaigns/not-a-published-campaign").status_code == 404
 
 
 def test_home_page_links_to_campaigns_and_features_subset(client):
