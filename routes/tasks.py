@@ -251,6 +251,7 @@ def run_campaign(campaign_id):
 
         all_tasks = []
         seen = set()
+        discovering = False
 
         for task_type in campaign["task_types"]:
 
@@ -261,6 +262,7 @@ def run_campaign(campaign_id):
 
             if not tasks and cursor is None:
                 queue_refresh(combo_key)
+                discovering = True
 
             for task in tasks:
                 key = (task["qid"], task_type)
@@ -275,7 +277,8 @@ def run_campaign(campaign_id):
         return jsonify({
             "tasks": all_tasks[:limit],
             "nextCursor": next_cursor,
-            "hasMore": next_cursor is not None
+            "hasMore": next_cursor is not None,
+            "discovering": discovering
         })
 
     except ValueError as e:
@@ -284,3 +287,47 @@ def run_campaign(campaign_id):
     except Exception as e:
         logger.exception("Campaign failed")
         return jsonify({"error": "Campaign failed"}), 500
+
+
+# ================= REFRESH CAMPAIGN TASKS =================
+@task_routes.route('/campaign/<campaign_id>/refresh', methods=['POST'])
+def refresh_campaign(campaign_id):
+
+    try:
+
+        campaigns = get_campaigns()
+        campaign = next((c for c in campaigns if c["id"] == campaign_id), None)
+
+        if not campaign:
+            return jsonify({"error": "Campaign not found"}), 404
+
+        resolved = resolve_country(campaign["country"])
+
+        if not resolved:
+            return jsonify({"error": "Campaign country could not be resolved"}), 500
+
+        refreshed = []
+        for task_type in campaign["task_types"]:
+
+            combo_key = make_search_key(
+                resolved["name"], campaign["topic"], task_type
+            )
+
+            existing = count_pool_tasks(combo_key)
+            if existing > 0:
+                refreshed.append({"task_type": task_type, "status": "queued", "cached_count": existing})
+                queue_refresh(combo_key)
+            else:
+                refreshed.append({"task_type": task_type, "status": "no_cache"})
+
+        return jsonify({
+            "campaign_id": campaign_id,
+            "refreshed": refreshed
+        })
+
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+    except Exception as e:
+        logger.exception("Campaign refresh failed")
+        return jsonify({"error": "Failed to refresh campaign tasks"}), 500
