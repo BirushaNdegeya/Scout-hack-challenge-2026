@@ -282,6 +282,7 @@ function fetchFormTasks(live, opts = {}) {
         country, topic, type, meta: "1", limit: String(BATCH_SIZE)
     });
     if (live) params.set("live", "1");
+    rememberSearch({ country, topic, type });
 
     return fetchUrl(`/api/tasks/?${params}`, {
         live,
@@ -519,14 +520,51 @@ document.getElementById("topic").addEventListener("change", function () {
 });
 document.getElementById("topic").dispatchEvent(new Event("change"));
 
+// ================= SEARCH IN THE URL =================
+// The current search lives in the address bar (?country=…&topic=…&type=…),
+// so a reload, a language switch or a shared link shows the same results.
+const SEARCH_FIELDS = ["country", "topic", "type"];
+
+function rememberSearch(search) {
+    const url = new URL(window.location.href);
+    SEARCH_FIELDS.forEach(field => url.searchParams.set(field, search[field]));
+    url.searchParams.delete("login");  // one-off sign-in notice
+    url.hash = "";
+    history.replaceState(history.state, "", url);
+}
+
+function selectIfAvailable(id, value) {
+    const select = document.getElementById(id);
+    const option = Array.from(select.options)
+        .find(candidate => candidate.value === value && !candidate.disabled);
+    if (!option) return false;
+    select.value = value;
+    return true;
+}
+
+function restoreSearch() {
+    const params = new URLSearchParams(window.location.search);
+    if (!SEARCH_FIELDS.every(field => params.get(field))) return false;
+
+    if (!selectIfAvailable("country", params.get("country"))) return false;
+    if (!selectIfAvailable("topic", params.get("topic"))) return false;
+    // The topic decides which properties are offered.
+    document.getElementById("topic").dispatchEvent(new Event("change"));
+    return selectIfAvailable("type", params.get("type"));
+}
+
 // ================= INIT =================
 async function init() {
     await loadCountries();
+    if (restoreSearch()) {
+        runWithButtonLoader(document.getElementById("findBtn"),
+                            () => fetchFormTasks(false), "Finding tasks");
+    }
 }
 
 init();
 </script>
 
-<script src="/static/language-selector.js?v=2"></script>
+<script src="/static/language-selector.js?v=3"></script>
 </body>
 </html>

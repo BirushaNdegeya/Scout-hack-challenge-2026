@@ -1,5 +1,15 @@
 // Enhances the <details> language menu in templates/_language_selector.html.
 // Without JavaScript the menu still opens and every language still submits.
+
+// Return to the page exactly as it is now, including state other scripts
+// keep in the address bar (e.g. the task finder's current search).
+document.querySelectorAll(".language-form").forEach(form => {
+    form.addEventListener("submit", () => {
+        const { pathname, search, hash } = window.location;
+        form.elements.next.value = pathname + search + hash;
+    });
+});
+
 document.querySelectorAll("[data-language-menu]").forEach(menu => {
     const trigger = menu.querySelector("summary");
     const options = Array.from(menu.querySelectorAll(".language-option"));

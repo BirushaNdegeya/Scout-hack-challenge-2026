@@ -320,3 +320,12 @@ def test_each_shipped_language_renders(client, code):
     assert response.status_code == 200
     assert html_lang(response) == code
     assert f">{translate('scout-finder-submit', code)}</button>" in body
+
+
+def test_switching_language_keeps_the_finder_search(client):
+    search = "/?country=Q1033&topic=musicians&type=missing_birthdate"
+    body = client.get(search).get_data(as_text=True)
+    assert f'name="next" value="{search.replace("&", "&amp;")}"' in body
+
+    response = client.post("/language", data={"lang": "ha", "next": search + "#results"})
+    assert response.headers["Location"] == search + "#results"
