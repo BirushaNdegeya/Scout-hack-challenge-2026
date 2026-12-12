@@ -2,7 +2,7 @@ import logging
 import os
 import secrets
 
-from flask import Flask, render_template, session
+from flask import Flask, abort, render_template, session
 from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -10,6 +10,7 @@ from database.db import ensure_schema
 from routes.auth import auth_routes, fetch_wikidata_editcount
 from routes.contributions import contributions_routes
 from routes.tasks import task_routes
+from services.campaigns import get_campaigns
 from services.property_catalog import (
     property_applicability_map,
     property_options,
@@ -84,6 +85,22 @@ def inject_current_user():
 @app.route("/")
 def home():
     return render_template("index.html")
+
+
+@app.route("/campaigns")
+def campaigns():
+    return render_template("campaigns.html")
+
+
+@app.route("/campaigns/<campaign_id>")
+def campaign_detail(campaign_id):
+    campaign = next(
+        (item for item in get_campaigns() if item["id"] == campaign_id),
+        None,
+    )
+    if campaign is None:
+        abort(404)
+    return render_template("campaign_detail.html", campaign=campaign)
 
 
 if __name__ == "__main__":

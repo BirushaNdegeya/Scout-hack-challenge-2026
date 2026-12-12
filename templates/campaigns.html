@@ -82,6 +82,7 @@ async function showCampaigns() {
                         <h3>Task types</h3>
                         <ul>${taskTypes}</ul>
                     </div>
+                    <a class="campaign-detail-link" href="/campaigns/${encodeURIComponent(campaign.id)}">Campaign details <span aria-hidden="true">→</span></a>
                     <button class="campaign-action" type="button" data-campaign-id="${escapeHtml(campaign.id)}"
                             aria-expanded="false" aria-controls="${escapeHtml(resultsId)}">
                         Explore tasks <span aria-hidden="true">→</span>
