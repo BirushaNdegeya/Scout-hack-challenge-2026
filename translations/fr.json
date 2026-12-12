@@ -1,6 +1,7 @@
 {
 	"@metadata": {
 		"name": "Français",
+		"englishName": "French",
 		"dir": "ltr",
 		"authors": []
 	},
@@ -20,6 +21,5 @@
 	"scout-account-logout": "Se déconnecter",
 	"scout-account-contributions": "Contributions",
 	"scout-language-label": "Langue de l’interface",
-	"scout-language-submit": "Changer de langue",
 	"scout-footer-report-issue": "Signaler un problème"
 }

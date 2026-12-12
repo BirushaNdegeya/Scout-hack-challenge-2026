@@ -220,12 +220,47 @@ def test_api_responses_do_not_vary_on_language(client, monkeypatch):
 
 # ================= SELECTOR =================
 
-def test_selector_lists_languages_and_marks_current(client):
+def _option(body, code):
+    match = re.search(
+        rf'<button class="language-option"[^>]*value="{code}"[^>]*>(.*?)</button>',
+        body, re.S,
+    )
+    assert match, f"no menu option for {code}"
+    return match.group(0)
+
+
+def test_selector_shows_current_language_on_trigger(client):
+    client.set_cookie(COOKIE_NAME, "sw")
+    body = client.get("/").get_data(as_text=True)
+    assert "data-language-menu" in body
+    assert re.search(r'class="language-current" lang="sw" dir="ltr">Kiswahili<', body)
+
+
+def test_selector_marks_only_the_current_language(client):
     client.set_cookie(COOKIE_NAME, "fr")
     body = client.get("/").get_data(as_text=True)
-    assert 'id="language-select"' in body
-    assert re.search(r'<option value="fr" lang="fr" dir="ltr"\s+selected>Français</option>', body)
-    assert re.search(r'<option value="en" lang="en" dir="ltr"\s+>English</option>', body)
+    assert 'aria-current="true"' in _option(body, "fr")
+    assert body.count('aria-current="true"') == 1
+
+
+def test_selector_options_show_autonym_and_english_name(client):
+    body = client.get("/").get_data(as_text=True)
+    swahili = _option(body, "sw")
+    assert 'lang="sw"' in swahili and ">Kiswahili<" in swahili
+    assert '<span class="language-option-english" lang="en">Swahili</span>' in swahili
+    assert ">Yoruba<" in _option(body, "yo")
+
+
+def test_selector_omits_english_name_when_identical(client):
+    body = client.get("/").get_data(as_text=True)
+    for code in ("en", "ha", "ig"):
+        assert "language-option-english" not in _option(body, code)
+
+
+def test_selector_lists_every_language_in_order(client):
+    body = client.get("/").get_data(as_text=True)
+    codes = re.findall(r'class="language-option"[^>]*value="([a-z-]+)"', body)
+    assert codes == [language.code for language in available_languages()]
 
 
 def test_selector_returns_to_current_page(client):

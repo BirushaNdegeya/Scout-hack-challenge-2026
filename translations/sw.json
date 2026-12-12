@@ -1,6 +1,7 @@
 {
 	"@metadata": {
 		"name": "Kiswahili",
+		"englishName": "Swahili",
 		"dir": "ltr",
 		"authors": []
 	},
@@ -20,6 +21,5 @@
 	"scout-account-logout": "Toka",
 	"scout-account-contributions": "Michango",
 	"scout-language-label": "Lugha ya kiolesura",
-	"scout-language-submit": "Badilisha lugha",
 	"scout-footer-report-issue": "Ripoti tatizo"
 }

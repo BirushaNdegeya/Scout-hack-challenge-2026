@@ -1,6 +1,7 @@
 {
 	"@metadata": {
 		"name": "Hausa",
+		"englishName": "Hausa",
 		"dir": "ltr",
 		"authors": []
 	},
@@ -20,6 +21,5 @@
 	"scout-account-logout": "Fita",
 	"scout-account-contributions": "Gudummawa",
 	"scout-language-label": "Harshen shafi",
-	"scout-language-submit": "Canza harshe",
 	"scout-footer-report-issue": "Kai rahoton matsala"
 }

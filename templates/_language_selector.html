@@ -1,14 +1,45 @@
-{# Interface language selector. Works without JavaScript; with it, changing
-   the dropdown submits the form (static/language-selector.js). #}
+{# Interface language menu. <details> makes it work without JavaScript: each
+   language is a submit button. static/language-selector.js adds keyboard
+   navigation, closing on Escape or an outside click, and a loading state. #}
 <form class="language-form" method="post" action="{{ url_for('language.set_language') }}">
     <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
-    <label class="sr-only" for="language-select">{{ t('scout-language-label') }}</label>
-    <select id="language-select" name="lang" data-autosubmit
-            title="{{ t('scout-language-label') }}">
-        {% for language in ui_languages %}
-        <option value="{{ language.code }}" lang="{{ language.code }}" dir="{{ language.dir }}"
-                {% if language.code == ui_language.code %}selected{% endif %}>{{ language.name }}</option>
-        {% endfor %}
-    </select>
-    <noscript><button class="link-button" type="submit">{{ t('scout-language-submit') }}</button></noscript>
+    <details class="language-menu" data-language-menu>
+        <summary class="language-trigger" title="{{ t('scout-language-label') }}">
+            <svg class="language-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false">
+                <circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M2.75 10h14.5M10 2.75c2 2 3 4.4 3 7.25s-1 5.25-3 7.25c-2-2-3-4.4-3-7.25s1-5.25 3-7.25z"
+                      fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+            </svg>
+            <span class="sr-only">{{ t('scout-language-label') }}: </span>
+            <span class="language-current" lang="{{ ui_language.code }}" dir="{{ ui_language.dir }}">{{ ui_language.name }}</span>
+            <svg class="language-chevron" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false">
+                <path d="M3 4.5 6 7.5l3-3" fill="none" stroke="currentColor" stroke-width="1.5"
+                      stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+        </summary>
+
+        <div class="language-panel">
+            <p class="language-panel-title" id="language-panel-title">{{ t('scout-language-label') }}</p>
+            <ul class="language-options" aria-labelledby="language-panel-title">
+                {% for language in ui_languages %}
+                {% set is_current = language.code == ui_language.code %}
+                <li>
+                    <button class="language-option" type="submit" name="lang" value="{{ language.code }}"
+                            {% if is_current %}aria-current="true"{% endif %}>
+                        <span class="language-option-text">
+                            <span class="language-option-name" lang="{{ language.code }}" dir="{{ language.dir }}">{{ language.name }}</span>
+                            {% if language.english_name != language.name %}
+                            <span class="language-option-english" lang="en">{{ language.english_name }}</span>
+                            {% endif %}
+                        </span>
+                        <svg class="language-check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+                            <path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.75"
+                                  stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </details>
 </form>

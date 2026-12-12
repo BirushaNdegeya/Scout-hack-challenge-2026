@@ -1,6 +1,7 @@
 {
 	"@metadata": {
 		"name": "English",
+		"englishName": "English",
 		"dir": "ltr",
 		"authors": []
 	},
@@ -20,6 +21,5 @@
 	"scout-account-logout": "Log out",
 	"scout-account-contributions": "Contributions",
 	"scout-language-label": "Interface language",
-	"scout-language-submit": "Change language",
 	"scout-footer-report-issue": "Report an issue"
 }

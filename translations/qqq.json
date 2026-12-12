@@ -17,7 +17,6 @@
 	"scout-account-login": "Header button to sign in with a Wikimedia account.",
 	"scout-account-logout": "Header button to sign out.",
 	"scout-account-contributions": "Header link to the signed-in user's contributions page.",
-	"scout-language-label": "Accessible label of the interface language dropdown in the header.",
-	"scout-language-submit": "Button that applies the chosen interface language. Only shown when JavaScript is disabled.",
+	"scout-language-label": "Accessible name of the interface language menu in the header, and the heading shown inside the open menu.",
 	"scout-footer-report-issue": "Footer link to the Scout issue tracker."
 }

@@ -103,26 +103,169 @@ a:hover { color: var(--accent-dark); }
 /* ---------- interface language ---------- */
 
 .site-nav .language-form {
-    align-items: center;
-    gap: 4px;
     margin-left: 6px;
 }
 
-.site-nav .language-form select {
-    width: auto;
-    max-width: 160px;
-    padding: 4px 26px 4px 8px;
-    border-color: var(--border);
-    font-size: 13px;
-    color: var(--muted);
-    cursor: pointer;
+.language-menu {
+    position: relative;
 }
 
-.site-nav .language-form select:hover,
-.site-nav .language-form select:focus {
+.language-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 9px 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.language-trigger::-webkit-details-marker { display: none; }
+.language-trigger::marker { content: ""; }
+
+.language-trigger:hover {
     border-color: var(--border-strong);
     color: var(--text);
 }
+
+.language-menu[open] > .language-trigger {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+}
+
+.language-icon { flex: none; }
+
+.language-current {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.language-chevron {
+    flex: none;
+    opacity: 0.7;
+    transition: transform 0.2s ease;
+}
+
+.language-menu[open] .language-chevron { transform: rotate(180deg); }
+
+.language-panel {
+    position: absolute;
+    inset-inline-end: 0;
+    top: calc(100% + 8px);
+    z-index: 30;
+    width: max-content;
+    min-width: 220px;
+    max-width: min(280px, calc(100vw - 24px));
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow:
+        0 16px 40px rgb(33 27 20 / 14%),
+        0 2px 6px rgb(33 27 20 / 6%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .language-menu[open] .language-panel {
+        animation: language-panel-in 0.16s ease-out;
+    }
+}
+
+@keyframes language-panel-in {
+    from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+}
+
+.language-panel-title {
+    margin: 4px 10px 6px;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.language-options {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.site-nav .language-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font-size: 14px;
+    text-align: start;
+    transition: background 0.12s ease;
+}
+
+.site-nav .language-option:hover,
+.site-nav .language-option:focus-visible {
+    background: var(--bg);
+}
+
+.site-nav .language-option:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.language-option-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.language-option-name {
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+.language-option-english {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.3;
+}
+
+.language-check {
+    flex: none;
+    color: var(--accent);
+    visibility: hidden;
+}
+
+.site-nav .language-option[aria-current="true"] {
+    background: var(--accent-soft);
+}
+
+.language-option[aria-current="true"] .language-option-name {
+    color: var(--accent-dark);
+    font-weight: 600;
+}
+
+.language-option[aria-current="true"] .language-check { visibility: visible; }
+
+.language-menu.is-switching .language-option:not(.is-loading) { opacity: 0.55; }
+
+.language-option.is-loading .language-check { display: none; }
 
 /* ---------- signed-in account ---------- */
 
@@ -992,6 +1135,8 @@ button.campaign-action:disabled { cursor: wait; }
         padding-left: 0;
         border-left: 0;
     }
+
+    .site-nav .language-form { margin-left: 0; }
 
 }
 

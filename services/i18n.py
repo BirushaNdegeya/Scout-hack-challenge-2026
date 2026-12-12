@@ -48,6 +48,7 @@ _PARAM_PATTERN = re.compile(r"\$(\d+)")
 class Language:
     code: str
     name: str  # autonym: the language's name in that language
+    english_name: str = ""
     dir: str = "ltr"
 
 
@@ -70,6 +71,7 @@ def _load_catalog(directory: Path):
         languages[code] = Language(
             code=code,
             name=metadata.get("name") or code,
+            english_name=metadata.get("englishName") or metadata.get("name") or code,
             dir=text_dir if text_dir in ("ltr", "rtl") else "ltr",
         )
         messages[code] = {

@@ -1,6 +1,7 @@
 {
 	"@metadata": {
 		"name": "Yorùbá",
+		"englishName": "Yoruba",
 		"dir": "ltr",
 		"authors": []
 	},
@@ -20,6 +21,5 @@
 	"scout-account-logout": "Jáde",
 	"scout-account-contributions": "Àwọn ìkópa",
 	"scout-language-label": "Èdè ojú-ìwé",
-	"scout-language-submit": "Yí èdè padà",
 	"scout-footer-report-issue": "Jábọ̀ ìṣòro"
 }

@@ -1,6 +1,7 @@
 {
 	"@metadata": {
 		"name": "Igbo",
+		"englishName": "Igbo",
 		"dir": "ltr",
 		"authors": []
 	},
@@ -20,6 +21,5 @@
 	"scout-account-logout": "Pụọ",
 	"scout-account-contributions": "Onyinye",
 	"scout-language-label": "Asụsụ ihuenyo",
-	"scout-language-submit": "Gbanwee asụsụ",
 	"scout-footer-report-issue": "Kọọ nsogbu"
 }
