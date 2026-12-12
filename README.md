@@ -52,6 +52,19 @@ $env:WIKIMEDIA_REDIRECT_URI="your-registered-callback-url"
 
 The OAuth callback must be registered with Wikimedia. Never commit the client secret.
 
+## Interface languages
+
+The language selector in the header lists every language that has a file in
+`translations/`. The choice is remembered in a `scout_lang` cookie. Without
+one, Scout uses the browser's preferred language, and `?uselang=fr` previews a
+language for a single page view. Unsupported languages fall back to English, and
+so do messages missing from a translation.
+
+To add a language, copy `translations/en.json` to `translations/<code>.json`.
+Set `@metadata.name` to the language's own name (for example `Hausa`) and
+`@metadata.dir` to `ltr` or `rtl`, then translate the values. `qqq.json`
+explains what each message is for.
+
 ## If tasks do not load
 
 1. Confirm the app is running from this repository directory.

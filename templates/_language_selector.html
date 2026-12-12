@@ -1,0 +1,14 @@
+{# Interface language selector. Works without JavaScript; with it, changing
+   the dropdown submits the form (static/language-selector.js). #}
+<form class="language-form" method="post" action="{{ url_for('language.set_language') }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <label class="sr-only" for="language-select">{{ t('scout-language-label') }}</label>
+    <select id="language-select" name="lang" data-autosubmit
+            title="{{ t('scout-language-label') }}">
+        {% for language in ui_languages %}
+        <option value="{{ language.code }}" lang="{{ language.code }}" dir="{{ language.dir }}"
+                {% if language.code == ui_language.code %}selected{% endif %}>{{ language.name }}</option>
+        {% endfor %}
+    </select>
+    <noscript><button class="link-button" type="submit">{{ t('scout-language-submit') }}</button></noscript>
+</form>

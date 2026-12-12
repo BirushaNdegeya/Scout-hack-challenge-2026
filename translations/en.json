@@ -1,0 +1,25 @@
+{
+	"@metadata": {
+		"name": "English",
+		"dir": "ltr",
+		"authors": []
+	},
+	"scout-page-title": "Scout — Wikidata task finder",
+	"scout-nav-label": "Main navigation",
+	"scout-nav-finder": "Task finder",
+	"scout-nav-campaigns": "Campaigns",
+	"scout-intro": "Find Wikidata gaps. Discover your next editing task.",
+	"scout-finder-heading": "Task finder",
+	"scout-finder-country": "Country",
+	"scout-finder-topic": "Topic",
+	"scout-finder-property": "Missing property",
+	"scout-finder-submit": "Find tasks",
+	"scout-footer-data": "Data from the $1",
+	"scout-footer-wdqs": "Wikidata Query Service",
+	"scout-account-login": "Login",
+	"scout-account-logout": "Log out",
+	"scout-account-contributions": "Contributions",
+	"scout-language-label": "Interface language",
+	"scout-language-submit": "Change language",
+	"scout-footer-report-issue": "Report an issue"
+}

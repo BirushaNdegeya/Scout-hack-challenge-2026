@@ -100,6 +100,30 @@ a:hover { color: var(--accent-dark); }
 
 .site-nav .login-button:disabled { opacity: 0.75; }
 
+/* ---------- interface language ---------- */
+
+.site-nav .language-form {
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+}
+
+.site-nav .language-form select {
+    width: auto;
+    max-width: 160px;
+    padding: 4px 26px 4px 8px;
+    border-color: var(--border);
+    font-size: 13px;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.site-nav .language-form select:hover,
+.site-nav .language-form select:focus {
+    border-color: var(--border-strong);
+    color: var(--text);
+}
+
 /* ---------- signed-in account ---------- */
 
 .site-nav form {

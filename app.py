@@ -9,6 +9,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from database.db import ensure_schema
 from routes.auth import auth_routes, fetch_wikidata_editcount
 from routes.contributions import contributions_routes
+from routes.language import language_routes
 from routes.tasks import task_routes
 from services.property_catalog import (
     property_applicability_map,
@@ -51,6 +52,7 @@ ensure_schema()
 app.register_blueprint(task_routes, url_prefix="/api/tasks")
 app.register_blueprint(auth_routes)
 app.register_blueprint(contributions_routes)
+app.register_blueprint(language_routes)
 
 
 @app.context_processor
