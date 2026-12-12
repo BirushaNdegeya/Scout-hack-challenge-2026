@@ -49,16 +49,14 @@
             <div>
                 <label for="country">Country</label>
                 <select id="country" name="country">
-                    <option value="Q1033" selected>Nigeria</option>
+                    <option value="all" selected>All countries</option>
                 </select>
             </div>
             <div>
                 <label for="topic">Topic</label>
                 <select id="topic" name="topic">
                     {% for value, label in topic_options %}
-                    {% if value == "musicians" %}
-                    <option value="{{ value }}" selected>{{ label }}</option>
-                    {% endif %}
+                    <option value="{{ value }}"{% if loop.first %} selected{% endif %}>{{ label }}</option>
                     {% endfor %}
                 </select>
             </div>
@@ -66,9 +64,7 @@
                 <label for="type">Missing property</label>
                 <select id="type" name="type">
                     {% for value, label in property_options %}
-                    {% if value == "missing_birthdate" %}
-                    <option value="{{ value }}" selected>{{ label }}</option>
-                    {% endif %}
+                    <option value="{{ value }}"{% if loop.first %} selected{% endif %}>{{ label }}</option>
                     {% endfor %}
                 </select>
             </div>
@@ -85,6 +81,7 @@
             <span class="results-context" id="resultsContext"></span>
             <span class="task-count" id="taskCount"></span>
             <div class="toolbar-actions">
+                <button type="button" id="clearFiltersBtn" class="filter-group" aria-label="Clear all filters">Clear filters</button>
             </div>
         </div>
 
@@ -221,20 +218,26 @@ async function loadCountries() {
 
     select.innerHTML = "";
 
-    countries.filter(c => c.qid === "Q1033").forEach(c => {
+    const allOption = document.createElement("option");
+    allOption.value = "all";
+    allOption.textContent = "All countries";
+    allOption.selected = true;
+    select.appendChild(allOption);
+
+    countries.forEach(c => {
         const option = document.createElement("option");
         option.value = c.qid;
         option.textContent = c.name;
         select.appendChild(option);
     });
 
-    if (!select.options.length) {
+    if (select.options.length === 1) {
         const option = document.createElement("option");
         option.value = "Q1033";
         option.textContent = "Nigeria";
         select.appendChild(option);
     }
-    select.value = "Q1033";
+    select.value = "all";
 }
 
 // ================= FORM SUBMIT =================
@@ -268,6 +271,14 @@ document.getElementById("retryBtn").addEventListener("click", function () {
         }
         return fetchFormTasks(false);
     }, "Retrying");
+});
+
+document.getElementById("clearFiltersBtn").addEventListener("click", function () {
+    document.getElementById("country").value = "all";
+    document.getElementById("topic").value = "all";
+    document.getElementById("type").value = "any";
+    document.getElementById("topic").dispatchEvent(new Event("change"));
+    runWithButtonLoader(document.getElementById("findBtn"), () => fetchFormTasks(false), "Finding tasks");
 });
 
 function fetchFormTasks(live, opts = {}) {
