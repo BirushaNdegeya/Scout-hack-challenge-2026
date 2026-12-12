@@ -176,21 +176,23 @@ async function loadTasks(cursor = null, isRefresh = false) {
 
         if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
 
-        if (!Array.isArray(data)) throw new Error("Invalid response format");
+        // Handle both old array format and new object format
+        let tasks = Array.isArray(data) ? data : (data.tasks || []);
+        const nextCursor = data.nextCursor || (tasks.length > 0 ? tasks[tasks.length - 1].id : null);
+        const hasMore = data.hasMore || !!nextCursor;
 
-        if (data.length === 0 && !cursor) {
+        if (tasks.length === 0 && !cursor) {
             setState('empty');
             return;
         }
 
         const list = document.getElementById('taskList');
         if (!cursor) list.innerHTML = '';
-        list.insertAdjacentHTML('beforeend', data.map(renderTask).join(''));
+        list.insertAdjacentHTML('beforeend', tasks.map(renderTask).join(''));
 
         // Update pagination
-        totalTasks = data.length;
         currentCursor = cursor;
-        nextCursor = data.length > 0 ? data[data.length - 1].id : null;
+        nextCursor = nextCursor;
 
         const pagination = document.getElementById('pagination');
         const prevBtn = document.getElementById('previousPageBtn');
@@ -199,11 +201,11 @@ async function loadTasks(cursor = null, isRefresh = false) {
 
         pagination.hidden = false;
         prevBtn.disabled = cursor === null;
-        nextBtn.disabled = !nextCursor;
-        pageStatus.textContent = cursor === null ? 'Page 1' : `Page ${Math.floor(cursor / CAMPAIGN_PAGE_SIZE) + 2}`;
+        nextBtn.disabled = !hasMore;
+        pageStatus.textContent = cursor === null ? 'Page 1' : `Page ${Math.floor((cursor || 0) / CAMPAIGN_PAGE_SIZE) + 2}`;
 
         // Update freshness
-        const latestFetchedAt = getLatestFetchedAt(data);
+        const latestFetchedAt = getLatestFetchedAt(tasks);
         const freshnessEl = document.getElementById('tasksFreshness');
         if (latestFetchedAt) {
             freshnessEl.textContent = `Last updated ${formatRelativeTime(latestFetchedAt)}`;
@@ -213,7 +215,7 @@ async function loadTasks(cursor = null, isRefresh = false) {
         freshnessEl.hidden = false;
 
         // Update status
-        document.getElementById('tasksStatus').textContent = `${data.length} task${data.length === 1 ? '' : 's'}`;
+        document.getElementById('tasksStatus').textContent = `${tasks.length} task${tasks.length === 1 ? '' : 's'}`;
 
         setState('none');
 
