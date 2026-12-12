@@ -1,0 +1,25 @@
+{
+	"@metadata": {
+		"name": "Kiswahili",
+		"dir": "ltr",
+		"authors": []
+	},
+	"scout-page-title": "Scout — kitafuta kazi za Wikidata",
+	"scout-nav-label": "Urambazaji mkuu",
+	"scout-nav-finder": "Kitafuta kazi",
+	"scout-nav-campaigns": "Kampeni",
+	"scout-intro": "Tafuta mapengo kwenye Wikidata. Gundua kazi yako inayofuata ya kuhariri.",
+	"scout-finder-heading": "Kitafuta kazi",
+	"scout-finder-country": "Nchi",
+	"scout-finder-topic": "Mada",
+	"scout-finder-property": "Sifa inayokosekana",
+	"scout-finder-submit": "Tafuta kazi",
+	"scout-footer-data": "Data kutoka $1",
+	"scout-footer-wdqs": "Wikidata Query Service",
+	"scout-account-login": "Ingia",
+	"scout-account-logout": "Toka",
+	"scout-account-contributions": "Michango",
+	"scout-language-label": "Lugha ya kiolesura",
+	"scout-language-submit": "Badilisha lugha",
+	"scout-footer-report-issue": "Ripoti tatizo"
+}

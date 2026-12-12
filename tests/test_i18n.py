@@ -43,11 +43,39 @@ def _messages(code):
     return data
 
 
+SHIPPED_LANGUAGES = {
+    "en": "English",
+    "fr": "Français",
+    "ha": "Hausa",
+    "ig": "Igbo",
+    "sw": "Kiswahili",
+    "yo": "Yorùbá",
+}
+
+
 def test_english_is_available_and_listed_first():
     codes = [language.code for language in available_languages()]
     assert codes[0] == DEFAULT_LANGUAGE
-    assert "fr" in codes
     assert "qqq" not in codes
+
+
+def test_shipped_languages_are_available_with_autonyms():
+    names = {language.code: language.name for language in available_languages()}
+    for code, name in SHIPPED_LANGUAGES.items():
+        assert names.get(code) == name
+
+
+@pytest.mark.parametrize("code", sorted(set(SHIPPED_LANGUAGES) - {"en"}))
+def test_shipped_translations_are_complete(code):
+    missing = set(_messages("en")) - set(_messages(code))
+    assert not missing, f"{code}.json is missing: {sorted(missing)}"
+
+
+@pytest.mark.parametrize("code", sorted(set(SHIPPED_LANGUAGES) - {"en"}))
+def test_shipped_translations_keep_parameters(code):
+    english = _messages("en")
+    for key, text in _messages(code).items():
+        assert set(re.findall(r"\$\d+", text)) == set(re.findall(r"\$\d+", english[key])), key
 
 
 def test_translations_only_use_keys_defined_in_english():
@@ -247,3 +275,13 @@ def test_set_language_drops_uselang_from_return_url(client):
         "/language", data={"lang": "en", "next": "/?uselang=fr&login=denied"}
     )
     assert response.headers["Location"] == "/?login=denied"
+
+
+@pytest.mark.parametrize("code", sorted(SHIPPED_LANGUAGES))
+def test_each_shipped_language_renders(client, code):
+    client.set_cookie(COOKIE_NAME, code)
+    response = client.get("/")
+    body = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert html_lang(response) == code
+    assert f">{translate('scout-finder-submit', code)}</button>" in body
