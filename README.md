@@ -200,6 +200,44 @@ database is empty, Scout imports the bundled seed definitions before reading
 it. The campaign list is generated from the local database and does not query
 Wikidata.
 
+### Run a campaign
+
+```text
+GET /api/tasks/campaign/<campaign_id>
+```
+
+This endpoint loads cached tasks for the selected published campaign using its
+stored country, topic, and task types. For example:
+
+```bash
+curl "http://127.0.0.1:5000/api/tasks/campaign/nigerian_musicians?limit=10"
+```
+
+Supported query parameters are `limit` (from 1 through 20) and `cursor` (a
+non-negative task-pool cursor). A successful response has this shape:
+
+```json
+{
+  "tasks": [],
+  "nextCursor": null,
+  "hasMore": false,
+  "discovering": true
+}
+```
+
+When the first page is empty, Scout queues background discovery and returns
+HTTP 200 with an empty `tasks` array and `discovering: true`. This is an
+unavailable-yet state, not a request failure. Use `nextCursor` from a response
+to request the following page until `hasMore` is false.
+
+Campaign task errors are JSON objects with an `error` field:
+
+| HTTP status | Meaning |
+| --- | --- |
+| `400` | Invalid cursor or limit. |
+| `404` | The campaign does not exist or is not publicly available. |
+| `500` | The campaign country could not be resolved or task loading failed. |
+
 ### Reproduce the examples locally
 
 Start Scout using the [Quick start](#quick-start) instructions, then run:
