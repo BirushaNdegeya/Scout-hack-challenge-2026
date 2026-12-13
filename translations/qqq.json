@@ -1,0 +1,22 @@
+{
+	"@metadata": {
+		"authors": []
+	},
+	"scout-page-title": "Browser tab title of the task finder home page.",
+	"scout-nav-label": "Accessible name (aria-label) of the header navigation.",
+	"scout-nav-finder": "Header link to the task finder on the home page.",
+	"scout-nav-campaigns": "Header link to the campaigns page.",
+	"scout-intro": "Tagline under the Scout heading on the home page.",
+	"scout-finder-heading": "Heading of the task finder form.",
+	"scout-finder-country": "Label of the country dropdown in the task finder.",
+	"scout-finder-topic": "Label of the topic dropdown (e.g. musicians, writers) in the task finder.",
+	"scout-finder-property": "Label of the dropdown choosing which missing Wikidata property to look for.",
+	"scout-finder-submit": "Button that searches Wikidata for tasks.",
+	"scout-footer-data": "Footer credit for the data source.\n\nParameters:\n* $1 - link labelled {{msg-scout|scout-footer-wdqs}}",
+	"scout-footer-wdqs": "Name of the Wikidata Query Service, used as the link text in {{msg-scout|scout-footer-data}}. Usually left untranslated.",
+	"scout-account-login": "Header button to sign in with a Wikimedia account.",
+	"scout-account-logout": "Header button to sign out.",
+	"scout-account-contributions": "Header link to the signed-in user's contributions page.",
+	"scout-language-label": "Accessible name of the interface language menu in the header, and the heading shown inside the open menu.",
+	"scout-footer-report-issue": "Footer link to the Scout issue tracker."
+}

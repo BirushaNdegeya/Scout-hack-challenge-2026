@@ -1,22 +1,23 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ ui_language.code }}" dir="{{ ui_language.dir }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Explore Wikidata items missing information, find tasks by topic or country, and get practical guidance to help improve the data.">
-    <title>Scout — Wikidata task finder</title>
+    <title>{{ t('scout-page-title') }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=7">
+    <link rel="stylesheet" href="/static/style.css?v=9">
 </head>
 <body>
 
 <header class="site-header">
     <div class="inner">
         <a class="brand" href="/">Scout</a>
-        <nav class="site-nav" aria-label="Page sections">
-            <a href="#finder">Task finder</a>
+        <nav class="site-nav" aria-label="{{ t('scout-nav-label') }}">
+            <a href="#finder">{{ t('scout-nav-finder') }}</a>
+            {% include "_language_selector.html" %}
         </nav>
     </div>
 </header>
@@ -38,22 +39,22 @@
 
     <div class="page-intro">
         <h1>Scout</h1>
-        <p>Find Wikidata gaps. Discover your next editing task.</p>
+        <p>{{ t('scout-intro') }}</p>
     </div>
 
     <!-- ================= TASK FINDER ================= -->
     <section id="finder" aria-labelledby="finder-heading">
-        <h2 id="finder-heading">Task finder</h2>
+        <h2 id="finder-heading">{{ t('scout-finder-heading') }}</h2>
 
         <form id="taskForm">
             <div>
-                <label for="country">Country</label>
+                <label for="country">{{ t('scout-finder-country') }}</label>
                 <select id="country" name="country">
                     <option value="all" selected>All countries</option>
                 </select>
             </div>
             <div>
-                <label for="topic">Topic</label>
+                <label for="topic">{{ t('scout-finder-topic') }}</label>
                 <select id="topic" name="topic">
                     {% for value, label in topic_options %}
                     <option value="{{ value }}"{% if loop.first %} selected{% endif %}>{{ label }}</option>
@@ -61,7 +62,7 @@
                 </select>
             </div>
             <div>
-                <label for="type">Missing property</label>
+                <label for="type">{{ t('scout-finder-property') }}</label>
                 <select id="type" name="type">
                     {% for value, label in property_options %}
                     <option value="{{ value }}"{% if loop.first %} selected{% endif %}>{{ label }}</option>
@@ -69,7 +70,7 @@
                 </select>
             </div>
             <div>
-                <button class="btn-primary" type="submit" id="findBtn">Find tasks</button>
+                <button class="btn-primary" type="submit" id="findBtn">{{ t('scout-finder-submit') }}</button>
             </div>
         </form>
     </section>
@@ -115,7 +116,8 @@
 
 <footer class="site-footer">
     <div class="inner">
-        <span>Data from the <a href="https://query.wikidata.org">Wikidata Query Service</a></span>
+        {% set wdqs_link %}<a href="https://query.wikidata.org">{{ t('scout-footer-wdqs') }}</a>{% endset %}
+        <span>{{ t('scout-footer-data', wdqs_link) }}</span>
     </div>
 </footer>
 
@@ -150,7 +152,7 @@ function formatDate(iso) {
     if (!iso) return null;
     const d = new Date(iso);
     if (isNaN(d)) return null;
-    return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    return d.toLocaleDateString(document.documentElement.lang || undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
 function stripEmoji(name) {
@@ -291,6 +293,7 @@ function fetchFormTasks(live, opts = {}) {
         country, topic, type, meta: "1", limit: String(BATCH_SIZE)
     });
     if (live) params.set("live", "1");
+    rememberSearch({ country, topic, type });
 
     return fetchUrl(`/api/tasks/?${params}`, {
         live,
@@ -528,13 +531,51 @@ document.getElementById("topic").addEventListener("change", function () {
 });
 document.getElementById("topic").dispatchEvent(new Event("change"));
 
+// ================= SEARCH IN THE URL =================
+// The current search lives in the address bar (?country=…&topic=…&type=…),
+// so a reload, a language switch or a shared link shows the same results.
+const SEARCH_FIELDS = ["country", "topic", "type"];
+
+function rememberSearch(search) {
+    const url = new URL(window.location.href);
+    SEARCH_FIELDS.forEach(field => url.searchParams.set(field, search[field]));
+    url.searchParams.delete("login");  // one-off sign-in notice
+    url.hash = "";
+    history.replaceState(history.state, "", url);
+}
+
+function selectIfAvailable(id, value) {
+    const select = document.getElementById(id);
+    const option = Array.from(select.options)
+        .find(candidate => candidate.value === value && !candidate.disabled);
+    if (!option) return false;
+    select.value = value;
+    return true;
+}
+
+function restoreSearch() {
+    const params = new URLSearchParams(window.location.search);
+    if (!SEARCH_FIELDS.every(field => params.get(field))) return false;
+
+    if (!selectIfAvailable("country", params.get("country"))) return false;
+    if (!selectIfAvailable("topic", params.get("topic"))) return false;
+    // The topic decides which properties are offered.
+    document.getElementById("topic").dispatchEvent(new Event("change"));
+    return selectIfAvailable("type", params.get("type"));
+}
+
 // ================= INIT =================
 async function init() {
     await loadCountries();
+    if (restoreSearch()) {
+        runWithButtonLoader(document.getElementById("findBtn"),
+                            () => fetchFormTasks(false), "Finding tasks");
+    }
 }
 
 init();
 </script>
 
+<script src="/static/language-selector.js?v=3"></script>
 </body>
 </html>

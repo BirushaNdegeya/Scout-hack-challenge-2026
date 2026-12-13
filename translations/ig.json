@@ -1,0 +1,25 @@
+{
+	"@metadata": {
+		"name": "Igbo",
+		"englishName": "Igbo",
+		"dir": "ltr",
+		"authors": []
+	},
+	"scout-page-title": "Scout — nchọta ọrụ Wikidata",
+	"scout-nav-label": "Nduzi isi",
+	"scout-nav-finder": "Nchọta ọrụ",
+	"scout-nav-campaigns": "Mkpọsa",
+	"scout-intro": "Chọta oghere dị na Wikidata. Chọpụta ọrụ ndezi gị ọzọ.",
+	"scout-finder-heading": "Nchọta ọrụ",
+	"scout-finder-country": "Mba",
+	"scout-finder-topic": "Isiokwu",
+	"scout-finder-property": "Ozi na-efu",
+	"scout-finder-submit": "Chọta ọrụ",
+	"scout-footer-data": "Data sitere na $1",
+	"scout-footer-wdqs": "Wikidata Query Service",
+	"scout-account-login": "Banye",
+	"scout-account-logout": "Pụọ",
+	"scout-account-contributions": "Onyinye",
+	"scout-language-label": "Asụsụ ihuenyo",
+	"scout-footer-report-issue": "Kọọ nsogbu"
+}

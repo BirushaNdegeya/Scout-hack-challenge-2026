@@ -1,0 +1,25 @@
+{
+	"@metadata": {
+		"name": "Hausa",
+		"englishName": "Hausa",
+		"dir": "ltr",
+		"authors": []
+	},
+	"scout-page-title": "Scout — mai neman ayyuka na Wikidata",
+	"scout-nav-label": "Babban kewayawa",
+	"scout-nav-finder": "Mai neman ayyuka",
+	"scout-nav-campaigns": "Gangami",
+	"scout-intro": "Nemo giɓi a Wikidata. Gano aikin gyara na gaba.",
+	"scout-finder-heading": "Mai neman ayyuka",
+	"scout-finder-country": "Ƙasa",
+	"scout-finder-topic": "Batu",
+	"scout-finder-property": "Bayanin da ya ɓace",
+	"scout-finder-submit": "Nemo ayyuka",
+	"scout-footer-data": "Bayanai daga $1",
+	"scout-footer-wdqs": "Wikidata Query Service",
+	"scout-account-login": "Shiga",
+	"scout-account-logout": "Fita",
+	"scout-account-contributions": "Gudummawa",
+	"scout-language-label": "Harshen shafi",
+	"scout-footer-report-issue": "Kai rahoton matsala"
+}

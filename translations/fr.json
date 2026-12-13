@@ -1,0 +1,25 @@
+{
+	"@metadata": {
+		"name": "Français",
+		"englishName": "French",
+		"dir": "ltr",
+		"authors": []
+	},
+	"scout-page-title": "Scout — recherche de tâches Wikidata",
+	"scout-nav-label": "Navigation principale",
+	"scout-nav-finder": "Recherche de tâches",
+	"scout-nav-campaigns": "Campagnes",
+	"scout-intro": "Repérez les lacunes de Wikidata. Trouvez votre prochaine tâche de contribution.",
+	"scout-finder-heading": "Recherche de tâches",
+	"scout-finder-country": "Pays",
+	"scout-finder-topic": "Thème",
+	"scout-finder-property": "Propriété manquante",
+	"scout-finder-submit": "Trouver des tâches",
+	"scout-footer-data": "Données issues du $1",
+	"scout-footer-wdqs": "Wikidata Query Service",
+	"scout-account-login": "Se connecter",
+	"scout-account-logout": "Se déconnecter",
+	"scout-account-contributions": "Contributions",
+	"scout-language-label": "Langue de l’interface",
+	"scout-footer-report-issue": "Signaler un problème"
+}

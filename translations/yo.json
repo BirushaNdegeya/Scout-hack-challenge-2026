@@ -1,0 +1,25 @@
+{
+	"@metadata": {
+		"name": "Yorùbá",
+		"englishName": "Yoruba",
+		"dir": "ltr",
+		"authors": []
+	},
+	"scout-page-title": "Scout — olùwá iṣẹ́ Wikidata",
+	"scout-nav-label": "Ìtọ́sọ́nà àkọ́kọ́",
+	"scout-nav-finder": "Olùwá iṣẹ́",
+	"scout-nav-campaigns": "Àwọn ìpolongo",
+	"scout-intro": "Wá àwọn àlàfo nínú Wikidata. Ṣàwárí iṣẹ́ àtúnṣe rẹ tó kàn.",
+	"scout-finder-heading": "Olùwá iṣẹ́",
+	"scout-finder-country": "Orílẹ̀-èdè",
+	"scout-finder-topic": "Àkòrí",
+	"scout-finder-property": "Àlàyé tó sọnù",
+	"scout-finder-submit": "Wá àwọn iṣẹ́",
+	"scout-footer-data": "Dátà láti $1",
+	"scout-footer-wdqs": "Wikidata Query Service",
+	"scout-account-login": "Wọlé",
+	"scout-account-logout": "Jáde",
+	"scout-account-contributions": "Àwọn ìkópa",
+	"scout-language-label": "Èdè ojú-ìwé",
+	"scout-footer-report-issue": "Jábọ̀ ìṣòro"
+}
