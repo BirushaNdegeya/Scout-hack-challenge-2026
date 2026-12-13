@@ -682,6 +682,80 @@ button.campaign-action:disabled { cursor: wait; }
 
 .campaign-admin-actions form { margin: 0; }
 
+.campaign-edit-form {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: grid;
+    gap: 20px;
+    max-width: 760px;
+    padding: 24px;
+}
+
+.campaign-edit-field { min-width: 0; }
+
+.campaign-edit-field input,
+.campaign-edit-field textarea {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    color: var(--text);
+    font: inherit;
+    padding: 9px 10px;
+    width: 100%;
+}
+
+.campaign-edit-field textarea { resize: vertical; }
+
+.campaign-edit-grid {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.campaign-edit-task-types {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin: 0;
+    padding: 14px;
+}
+
+.campaign-edit-task-types legend { font-weight: 600; }
+
+.campaign-edit-task-types p {
+    color: var(--muted);
+    font-size: 14px;
+    margin: 0 0 12px;
+}
+
+.campaign-edit-checkboxes {
+    display: grid;
+    gap: 8px 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.campaign-edit-checkboxes label {
+    align-items: center;
+    display: flex;
+    font-weight: 400;
+    gap: 8px;
+    margin: 0;
+}
+
+.campaign-edit-actions {
+    align-items: center;
+    display: flex;
+    gap: 16px;
+}
+
+.campaign-edit-error {
+    background: var(--accent-soft);
+    border-radius: 6px;
+    color: var(--accent-dark);
+    max-width: 760px;
+    padding: 12px 16px;
+}
+
 .campaign-history-section { margin-top: 40px; }
 
 .campaign-history {
@@ -1171,6 +1245,9 @@ button.campaign-action:disabled { cursor: wait; }
     .campaign-entry article { padding: 18px; }
     .campaign-filters { grid-template-columns: 1fr; }
     .campaign-detail { padding: 18px; }
+    .campaign-edit-grid,
+    .campaign-edit-checkboxes { grid-template-columns: 1fr; }
+    .campaign-edit-form { padding: 18px; }
 
     .account {
         margin-left: 0;

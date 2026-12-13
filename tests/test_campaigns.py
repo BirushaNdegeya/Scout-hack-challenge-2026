@@ -28,3 +28,35 @@ def test_campaign_import_is_repeatable_and_preserves_seed_configuration(temp_db)
 
     assert campaign_count == 4
     assert task_type_count == 9
+
+
+def test_campaign_import_preserves_maintainer_edits(temp_db):
+    campaigns = get_campaigns()
+    campaign = campaigns[0]
+    conn = sqlite3.connect(temp_db)
+    conn.execute(
+        "UPDATE campaigns SET name = ?, description = ? WHERE id = ?",
+        ("Maintainer version", "A maintainer-edited description.", campaign["id"]),
+    )
+    conn.execute(
+        "DELETE FROM campaign_task_types WHERE campaign_id = ?",
+        (campaign["id"],),
+    )
+    conn.execute(
+        """
+        INSERT INTO campaign_task_types (campaign_id, task_type, position)
+        VALUES (?, ?, 0)
+        """,
+        (campaign["id"], "missing_birthdate"),
+    )
+    conn.commit()
+    conn.close()
+
+    seed_campaigns()
+
+    edited = next(
+        item for item in get_campaigns() if item["id"] == campaign["id"]
+    )
+    assert edited["name"] == "Maintainer version"
+    assert edited["description"] == "A maintainer-edited description."
+    assert edited["task_types"] == ["missing_birthdate"]

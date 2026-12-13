@@ -27,9 +27,10 @@ python app.py
 ```
 
 `database.init_db` creates the schema and imports the published campaign
-definitions from `data/seed_campaigns.json`. To repeat the campaign import
-later, run `python -m database.seed_campaigns`; rerunning it updates the same
-campaign IDs and task-type assignments without adding duplicates.
+definitions from `data/seed_campaigns.json`. To import any missing seed
+campaigns later, run `python -m database.seed_campaigns`; existing campaign
+settings and task-type assignments are preserved so maintainer edits are not
+overwritten.
 
 Open <http://127.0.0.1:5000> in your browser.
 
@@ -57,7 +58,7 @@ $env:WIKIMEDIA_REDIRECT_URI="your-registered-callback-url"
 
 The OAuth callback must be registered with Wikimedia. Never commit the client secret.
 
-To allow specific Wikimedia usernames to manage campaign visibility, configure
+To allow specific Wikimedia usernames to manage campaign settings and visibility, configure
 the comma-separated `CAMPAIGN_MAINTAINERS` environment variable. Access is
 denied when it is unset:
 
@@ -66,7 +67,8 @@ $env:CAMPAIGN_MAINTAINERS="EditorOne,Editor Two"
 ```
 
 Maintainers must also sign in through Wikimedia OAuth. The management page is
-available at `/campaigns/manage`.
+available at `/campaigns/manage`, where they can edit campaigns and manage
+publication status.
 
 ## If tasks do not load
 

@@ -34,7 +34,8 @@ def get_campaigns(include_unpublished=False):
         rows = conn.execute(
             f"""
             SELECT c.id, c.name, c.description, c.country, c.geographic_scope,
-                   c.topic, c.is_published, t.task_type
+                   c.topic, c.is_published, c.updated_at, c.updated_by,
+                   c.revision, t.task_type
             FROM campaigns AS c
             LEFT JOIN campaign_task_types AS t ON t.campaign_id = c.id
             {visibility_filter}
@@ -57,6 +58,9 @@ def get_campaigns(include_unpublished=False):
             }
             if include_unpublished:
                 campaign["is_published"] = bool(row["is_published"])
+                campaign["updated_at"] = row["updated_at"]
+                campaign["updated_by"] = row["updated_by"]
+                campaign["revision"] = row["revision"]
             campaigns_by_id[row["id"]] = campaign
         if row["task_type"] is not None:
             campaign["task_types"].append(row["task_type"])
@@ -85,6 +89,110 @@ def get_campaign_task_estimate(campaign):
         for task_type in campaign["task_types"]
     )
     return estimate if estimate else None
+
+
+def validate_campaign_update(values):
+    text_fields = {
+        "name": 120,
+        "description": 1000,
+        "country": 100,
+        "geographic_scope": 120,
+        "topic": 80,
+    }
+    cleaned = {}
+    for field, max_length in text_fields.items():
+        value = values.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{field.replace('_', ' ').capitalize()} is required.")
+        value = value.strip()
+        if len(value) > max_length:
+            raise ValueError(
+                f"{field.replace('_', ' ').capitalize()} must be "
+                f"{max_length} characters or fewer."
+            )
+        cleaned[field] = value
+
+    task_types = values.get("task_types")
+    if not isinstance(task_types, (list, tuple)):
+        raise ValueError("Select at least one task type.")
+    if any(not isinstance(task_type, str) for task_type in task_types):
+        raise ValueError("Task types must be valid identifiers.")
+    task_types = [task_type.strip() for task_type in task_types if task_type.strip()]
+    if not task_types:
+        raise ValueError("Select at least one task type.")
+    if len(task_types) != len(set(task_types)):
+        raise ValueError("Each task type can only be selected once.")
+
+    if not resolve_country(cleaned["country"]):
+        raise ValueError("Select a country or region that Scout recognizes.")
+
+    candidate = {"topic": cleaned["topic"], "task_types": task_types}
+    if not campaign_task_types_are_valid([candidate]):
+        raise ValueError("Select task types that apply to the selected topic.")
+
+    cleaned["task_types"] = task_types
+    return cleaned
+
+
+def update_campaign(campaign_id, expected_revision, changes, updater):
+    ensure_schema()
+    updated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    with closing(get_connection()) as conn:
+        with conn:
+            current = conn.execute(
+                "SELECT revision FROM campaigns WHERE id = ?",
+                (campaign_id,),
+            ).fetchone()
+            if current is None:
+                return None
+            if current["revision"] != expected_revision:
+                return {"status": "stale"}
+
+            next_revision = expected_revision + 1
+            result = conn.execute(
+                """
+                UPDATE campaigns
+                SET name = ?, description = ?, country = ?, geographic_scope = ?,
+                    topic = ?, updated_at = ?, updated_by = ?, revision = ?
+                WHERE id = ? AND revision = ?
+                """,
+                (
+                    changes["name"],
+                    changes["description"],
+                    changes["country"],
+                    changes["geographic_scope"],
+                    changes["topic"],
+                    updated_at,
+                    updater,
+                    next_revision,
+                    campaign_id,
+                    expected_revision,
+                ),
+            )
+            if result.rowcount != 1:
+                return {"status": "stale"}
+
+            conn.execute(
+                "DELETE FROM campaign_task_types WHERE campaign_id = ?",
+                (campaign_id,),
+            )
+            conn.executemany(
+                """
+                INSERT INTO campaign_task_types (campaign_id, task_type, position)
+                VALUES (?, ?, ?)
+                """,
+                [
+                    (campaign_id, task_type, position)
+                    for position, task_type in enumerate(changes["task_types"])
+                ],
+            )
+
+    return {
+        "status": "updated",
+        "updated_at": updated_at,
+        "revision": next_revision,
+    }
 
 
 def set_campaign_publication(campaign_id, published, actor_username):
