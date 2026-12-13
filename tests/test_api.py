@@ -1,3 +1,5 @@
+import sqlite3
+
 import pytest
 
 from routes import tasks as tasks_routes
@@ -372,6 +374,34 @@ def test_campaigns_list(client):
     assert "nigerian_musicians" in ids
     assert "women_in_science" in ids
     assert all(c["description"] and c["geographic_scope"] for c in body)
+
+
+def test_campaigns_list_reads_public_records_from_database(client, temp_db):
+    initial = client.get("/api/tasks/campaigns").get_json()
+    original = next(
+        campaign for campaign in initial
+        if campaign["id"] == "nigerian_musicians"
+    )
+    updated_name = "Database-backed campaign title"
+
+    conn = sqlite3.connect(temp_db)
+    conn.execute(
+        "UPDATE campaigns SET name = ? WHERE id = ?",
+        (updated_name, original["id"]),
+    )
+    conn.commit()
+    conn.close()
+
+    response = client.get("/api/tasks/campaigns")
+    campaigns = response.get_json()
+    updated = next(
+        campaign for campaign in campaigns if campaign["id"] == original["id"]
+    )
+
+    assert response.status_code == 200
+    assert len(campaigns) == len(initial) == 4
+    assert updated["name"] == updated_name
+    assert updated["task_types"] == original["task_types"]
 
 
 def test_campaigns_page_serves_full_campaign_listing(client):
