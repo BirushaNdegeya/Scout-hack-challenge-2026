@@ -90,6 +90,14 @@ QID. Each task reports where its label came from in `labelLanguage`. When a
 card shows another language's label, a small badge such as `EN` marks it, a
 hint that the item still needs a label in your language.
 
+## Campaign management
+
+To manage campaign visibility, configure the comma-separated
+`CAMPAIGN_MAINTAINERS` environment variable with authorized Wikimedia
+usernames. Maintainers must sign in through Wikimedia OAuth, then use
+`/campaigns/manage` to unpublish or republish campaigns. Publication changes
+are retained in the database history.
+
 ## If tasks do not load
 
 1. Confirm the app is running from this repository directory.
