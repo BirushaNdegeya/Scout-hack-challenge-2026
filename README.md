@@ -70,6 +70,10 @@ Maintainers must also sign in through Wikimedia OAuth. The management page is
 available at `/campaigns/manage`, where they can edit campaigns and manage
 publication status. Maintainers can create campaigns as private drafts from
 the dashboard; drafts remain absent from public listings until published.
+Campaigns can use an optional direct HTTPS JPG, PNG, or WebP banner hosted on
+`upload.wikimedia.org`; other hosts and formats are rejected. The recommended
+banner dimensions are 1200 x 400 pixels (3:1). Missing or failed images show
+Scout's built-in fallback artwork.
 The **Preview appearance** action shows a private,
 non-indexed rendering of a saved campaign; the edit form can preview unsaved
 changes in a separate tab before saving or publishing.

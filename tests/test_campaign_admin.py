@@ -220,6 +220,7 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
             "description": "A draft campaign for Nigerian musicians.",
             "country": "Nigeria",
             "geographic_scope": "Nigeria",
+            "image_url": "https://upload.wikimedia.org/wikipedia/commons/example.png",
             "topic": "musicians",
             "task_types": ["missing_birthdate"],
         },
@@ -246,7 +247,7 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
 
     conn = sqlite3.connect(temp_db)
     campaign = conn.execute(
-        "SELECT name, is_published, updated_by, updated_at, revision "
+        "SELECT name, is_published, image_url, updated_by, updated_at, revision "
         "FROM campaigns WHERE id = 'new_draft_campaign'"
     ).fetchone()
     task_types = conn.execute(
@@ -254,13 +255,14 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
         "WHERE campaign_id = 'new_draft_campaign' ORDER BY position"
     ).fetchall()
     conn.close()
-    assert campaign[0:3] == (
+    assert campaign[0:2] == (
         "New Draft Campaign",
         0,
-        "Trusted Editor",
     )
-    assert campaign[3]
-    assert campaign[4] == 1
+    assert campaign[2] == "https://upload.wikimedia.org/wikipedia/commons/example.png"
+    assert campaign[3] == "Trusted Editor"
+    assert campaign[4]
+    assert campaign[5] == 1
     assert task_types == [("missing_birthdate",)]
 
 
@@ -308,6 +310,7 @@ def test_maintainer_can_edit_campaign_and_changes_are_public(client, temp_db):
             "description": "Updated campaign description.",
             "country": "Nigeria",
             "geographic_scope": "Nigeria",
+            "image_url": "https://upload.wikimedia.org/wikipedia/commons/example.png",
             "topic": "musicians",
             "task_types": ["missing_birthdate"],
         },
@@ -320,15 +323,20 @@ def test_maintainer_can_edit_campaign_and_changes_are_public(client, temp_db):
         if campaign["id"] == "nigerian_musicians"
     )
     assert public_campaign["name"] == "Nigerian Musicians - updated"
+    assert public_campaign["image_url"] == (
+        "https://upload.wikimedia.org/wikipedia/commons/example.png"
+    )
     detail_page = client.get("/campaigns/nigerian_musicians")
     assert b"Nigerian Musicians - updated" in detail_page.data
+    assert b'class="campaign-image"' in detail_page.data
+    assert b"src=\"https://upload.wikimedia.org/wikipedia/commons/example.png\"" in detail_page.data
     manage_page = client.get("/campaigns/manage")
     assert b"Last updated" in manage_page.data
     assert b"Trusted Editor" in manage_page.data
 
     conn = sqlite3.connect(temp_db)
     campaign = conn.execute(
-        "SELECT description, updated_by, updated_at, revision "
+        "SELECT description, image_url, updated_by, updated_at, revision "
         "FROM campaigns WHERE id = 'nigerian_musicians'"
     ).fetchone()
     task_types = conn.execute(
@@ -337,9 +345,10 @@ def test_maintainer_can_edit_campaign_and_changes_are_public(client, temp_db):
     ).fetchall()
     conn.close()
     assert campaign[0] == "Updated campaign description."
-    assert campaign[1] == "Trusted Editor"
-    assert campaign[2]
-    assert campaign[3] == 2
+    assert campaign[1] == "https://upload.wikimedia.org/wikipedia/commons/example.png"
+    assert campaign[2] == "Trusted Editor"
+    assert campaign[3]
+    assert campaign[4] == 2
     assert task_types == [("missing_birthdate",)]
 
 
@@ -407,6 +416,7 @@ def test_campaign_preview_shows_unsaved_changes_without_persisting(client, temp_
             "description": "Preview-only description.",
             "country": "Nigeria",
             "geographic_scope": "Northern Nigeria",
+            "image_url": "https://upload.wikimedia.org/wikipedia/commons/preview.png",
             "topic": "musicians",
             "task_types": ["missing_birthdate"],
         },
@@ -416,17 +426,19 @@ def test_campaign_preview_shows_unsaved_changes_without_persisting(client, temp_
     assert response.headers["X-Robots-Tag"].startswith("noindex")
     assert b"Preview-only campaign name" in response.data
     assert b"Northern Nigeria" in response.data
+    assert b"src=\"https://upload.wikimedia.org/wikipedia/commons/preview.png\"" in response.data
     assert b"Date of birth" in response.data
 
     conn = sqlite3.connect(temp_db)
     campaign = conn.execute(
-        "SELECT name, description FROM campaigns "
+        "SELECT name, description, image_url FROM campaigns "
         "WHERE id = 'nigerian_musicians'"
     ).fetchone()
     conn.close()
     assert campaign == (
         "Nigerian Musicians",
         "Help document Nigerian musicians by adding missing birth dates and music genres.",
+        None,
     )
 
 
@@ -436,6 +448,18 @@ def test_campaign_preview_shows_unsaved_changes_without_persisting(client, temp_
         ({"country": "Not a real country"}, b"Scout recognizes"),
         ({"topic": "unknown_topic"}, b"apply to the selected topic"),
         ({"task_types": []}, b"Select at least one task type"),
+        (
+            {"image_url": "http://upload.wikimedia.org/example.jpg"},
+            b"direct HTTPS JPG",
+        ),
+        (
+            {"image_url": "https://images.example.com/campaign.jpg"},
+            b"direct HTTPS JPG",
+        ),
+        (
+            {"image_url": "https://upload.wikimedia.org/example.svg"},
+            b"direct HTTPS JPG",
+        ),
     ],
 )
 def test_invalid_campaign_edits_are_not_saved(client, updates, message):

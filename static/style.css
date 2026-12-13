@@ -643,19 +643,43 @@ button.campaign-action:disabled { cursor: wait; }
     padding: 24px;
 }
 
+.campaign-image-frame {
+    aspect-ratio: 3 / 1;
+    background: var(--bg);
+    border-radius: 6px;
+    margin-bottom: 20px;
+    max-height: 240px;
+    min-height: 116px;
+    overflow: hidden;
+    position: relative;
+}
+
 .campaign-image-fallback {
     align-items: center;
     background:
         radial-gradient(circle at 78% 24%, rgba(255, 253, 248, 0.62) 0 7%, transparent 7.5%),
         linear-gradient(120deg, #f3e2d3, #e8d1b4 55%, #d7e0d0);
-    border-radius: 6px;
     color: var(--accent-dark);
     display: flex;
     gap: 12px;
-    min-height: 116px;
+    height: 100%;
     padding: 18px 24px;
-    margin-bottom: 20px;
+    position: absolute;
+    inset: 0;
+    width: 100%;
 }
+
+.campaign-image {
+    height: 100%;
+    inset: 0;
+    object-fit: cover;
+    position: absolute;
+    width: 100%;
+    z-index: 1;
+}
+
+.campaign-image[hidden],
+.campaign-image-fallback[hidden] { display: none; }
 
 .campaign-image-mark {
     align-items: center;
@@ -774,6 +798,12 @@ button.campaign-action:disabled { cursor: wait; }
 }
 
 .campaign-edit-field textarea { resize: vertical; }
+
+.campaign-field-help {
+    color: var(--muted);
+    font-size: 13px;
+    margin: 6px 0 0;
+}
 
 .campaign-edit-grid {
     display: grid;

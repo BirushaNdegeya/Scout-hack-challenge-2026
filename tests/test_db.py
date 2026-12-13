@@ -166,6 +166,9 @@ def test_ensure_schema_migrates_campaign_publication_status(temp_db):
     published = conn.execute(
         "SELECT is_published FROM campaigns WHERE id = 'legacy_campaign'"
     ).fetchone()[0]
+    legacy_image_url = conn.execute(
+        "SELECT image_url FROM campaigns WHERE id = 'legacy_campaign'"
+    ).fetchone()[0]
     revision = conn.execute(
         "SELECT revision, updated_at, updated_by "
         "FROM campaigns WHERE id = 'legacy_campaign'"
@@ -173,6 +176,7 @@ def test_ensure_schema_migrates_campaign_publication_status(temp_db):
     conn.close()
 
     assert "is_published" in columns
-    assert {"updated_at", "updated_by", "revision"} <= columns
+    assert {"image_url", "updated_at", "updated_by", "revision"} <= columns
     assert published == 1
+    assert legacy_image_url is None
     assert revision == (1, None, None)

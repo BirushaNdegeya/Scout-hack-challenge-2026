@@ -1,8 +1,16 @@
 <section class="campaign-detail" aria-labelledby="campaign-title">
-    <div class="campaign-image-fallback" role="img"
-         aria-label="Illustrative Scout campaign artwork">
-        <span class="campaign-image-mark" aria-hidden="true">S</span>
-        <span>Scout campaign</span>
+    <div class="campaign-image-frame">
+        <div class="campaign-image-fallback" role="img"
+             aria-label="Illustrative Scout campaign artwork"
+             data-campaign-image-fallback>
+            <span class="campaign-image-mark" aria-hidden="true">S</span>
+            <span>Scout campaign</span>
+        </div>
+        {% if campaign.image_url %}
+        <img class="campaign-image" src="{{ campaign.image_url }}"
+             alt="Campaign banner for {{ campaign.name }}"
+             data-campaign-image decoding="async" referrerpolicy="no-referrer">
+        {% endif %}
     </div>
     <p class="eyebrow">Curated Wikidata campaign</p>
     <div class="campaign-detail-heading">
