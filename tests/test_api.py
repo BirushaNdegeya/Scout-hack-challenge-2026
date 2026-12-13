@@ -521,8 +521,8 @@ def test_campaign_run_merges_task_types_and_dedupes(client, monkeypatch):
     body = res.get_json()
 
     assert res.status_code == 200
-    qids = [t["qid"] for t in body]
-    q1_tasks = [t for t in body if t["qid"] == "Q1"]
+    qids = [t["qid"] for t in body["tasks"]]
+    q1_tasks = [t for t in body["tasks"] if t["qid"] == "Q1"]
 
     # Same item may appear once per gap type (item + property + task type dedup)
     assert len(q1_tasks) == 2
@@ -540,7 +540,32 @@ def test_campaign_never_calls_wdqs(client, monkeypatch):
     res = client.get("/api/tasks/campaign/nigerian_musicians")
 
     assert res.status_code == 200
-    assert res.get_json() == []
+    assert res.get_json()["tasks"] == []
+    assert res.get_json()["discovering"] is True
+
+
+def test_campaign_tasks_support_cursor_pagination(client):
+    seed_pool(
+        [make_task(qid="Q10", task_type="missing_birthdate"),
+         make_task(qid="Q11", task_type="missing_birthdate")],
+        topic="musicians", task_type="missing_birthdate",
+    )
+
+    first = client.get(
+        "/api/tasks/campaign/nigerian_musicians?limit=1"
+    )
+    first_body = first.get_json()
+    assert first.status_code == 200
+    assert len(first_body["tasks"]) == 1
+    assert first_body["hasMore"] is True
+
+    second = client.get(
+        "/api/tasks/campaign/nigerian_musicians"
+        f"?limit=1&cursor={first_body['nextCursor']}"
+    )
+    assert second.status_code == 200
+    assert len(second.get_json()["tasks"]) == 1
+    assert second.get_json()["tasks"][0]["qid"] != first_body["tasks"][0]["qid"]
 
 
 # ================= HOME PAGE =================

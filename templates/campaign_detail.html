@@ -116,6 +116,9 @@ const CAMPAIGN_ID = {{ campaign.id | tojson }};
 const CAMPAIGN_PAGE_SIZE = 10;
 let campaignTasks = [];
 let currentPage = 0;
+let pageCursors = [null];
+let nextCursor = null;
+let hasMore = false;
 
 function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -170,12 +173,9 @@ function renderTask(task) {
 
 function renderTasks() {
     const filtered = visibleTasks();
-    const pageCount = Math.max(1, Math.ceil(filtered.length / CAMPAIGN_PAGE_SIZE));
-    currentPage = Math.min(currentPage, pageCount - 1);
-    const pageTasks = filtered.slice(currentPage * CAMPAIGN_PAGE_SIZE, (currentPage + 1) * CAMPAIGN_PAGE_SIZE);
     const list = document.getElementById("campaignTaskList");
     const status = document.getElementById("campaignTaskStatus");
-    list.innerHTML = pageTasks.map(renderTask).join("");
+    list.innerHTML = filtered.map(renderTask).join("");
     if (campaignTasks.length === 0) {
         status.textContent = "No tasks are available yet. Check back soon or refresh to check again.";
     } else if (filtered.length === 0) {
@@ -185,25 +185,32 @@ function renderTasks() {
     }
 
     const pagination = document.getElementById("campaignPagination");
-    pagination.hidden = filtered.length <= CAMPAIGN_PAGE_SIZE;
+    pagination.hidden = campaignTasks.length === 0 && !hasMore;
     document.getElementById("previousPage").disabled = currentPage === 0;
-    document.getElementById("nextPage").disabled = currentPage >= pageCount - 1;
-    document.getElementById("pageStatus").textContent = `Page ${currentPage + 1} of ${pageCount}`;
+    document.getElementById("nextPage").disabled = !hasMore;
+    document.getElementById("pageStatus").textContent = `Page ${currentPage + 1}`;
 }
 
-async function loadTasks() {
+async function loadTasks(cursor = null, page = 0) {
     const status = document.getElementById("campaignTaskStatus");
     const refresh = document.getElementById("refreshTasks");
     refresh.disabled = true;
     status.textContent = "Loading campaign tasks…";
     try {
-        const response = await fetch(ScoutLabels.withLanguage(`/api/tasks/campaign/${encodeURIComponent(CAMPAIGN_ID)}`));
-        const tasks = await response.json();
-        if (!response.ok || !Array.isArray(tasks)) {
-            throw new Error(tasks.error || `Request failed (${response.status})`);
+        const params = new URLSearchParams({ limit: String(CAMPAIGN_PAGE_SIZE) });
+        if (cursor !== null) params.set("cursor", String(cursor));
+        const response = await fetch(ScoutLabels.withLanguage(
+            `/api/tasks/campaign/${encodeURIComponent(CAMPAIGN_ID)}?${params}`
+        ));
+        const data = await response.json();
+        if (!response.ok || !Array.isArray(data.tasks)) {
+            throw new Error(data.error || `Request failed (${response.status})`);
         }
-        campaignTasks = tasks;
-        currentPage = 0;
+        campaignTasks = data.tasks;
+        currentPage = page;
+        pageCursors[page] = cursor;
+        nextCursor = data.nextCursor;
+        hasMore = Boolean(data.hasMore);
         renderTasks();
     } catch (error) {
         status.textContent = "Campaign tasks could not be loaded. Please try again.";
@@ -214,21 +221,21 @@ async function loadTasks() {
 }
 
 document.getElementById("campaignFilters").addEventListener("input", () => {
-    currentPage = 0;
     renderTasks();
 });
 document.getElementById("campaignFilters").addEventListener("change", () => {
-    currentPage = 0;
     renderTasks();
 });
 document.getElementById("refreshTasks").addEventListener("click", loadTasks);
 document.getElementById("previousPage").addEventListener("click", () => {
-    currentPage--;
-    renderTasks();
+    if (currentPage > 0) {
+        loadTasks(pageCursors[currentPage - 1], currentPage - 1);
+    }
 });
 document.getElementById("nextPage").addEventListener("click", () => {
-    currentPage++;
-    renderTasks();
+    if (hasMore && nextCursor !== null) {
+        loadTasks(nextCursor, currentPage + 1);
+    }
 });
 loadTasks();
 </script>

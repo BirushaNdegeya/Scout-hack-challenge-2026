@@ -262,18 +262,38 @@ def run_campaign(campaign_id):
         if not resolved:
             return jsonify({"error": "Campaign country could not be resolved"}), 500
 
+        raw_cursor = request.args.get("cursor")
+        if raw_cursor is not None:
+            try:
+                cursor = int(raw_cursor)
+            except ValueError:
+                raise ValueError("Invalid campaign cursor")
+            if cursor < 0:
+                raise ValueError("Invalid campaign cursor")
+        else:
+            cursor = None
+        try:
+            limit = int(request.args.get("limit", QUERY_LIMIT))
+        except ValueError:
+            raise ValueError("Invalid campaign limit")
+        if not 1 <= limit <= QUERY_LIMIT:
+            raise ValueError(f"Campaign limit must be between 1 and {QUERY_LIMIT}")
+
         all_tasks = []
         seen = set()
+        has_more = False
 
         for task_type in campaign["task_types"]:
 
             combo_key = make_search_key(
                 resolved["name"], campaign["topic"], task_type
             )
-            tasks = get_pool_page(combo_key, None, QUERY_LIMIT)
+            tasks = get_pool_page(combo_key, cursor, limit)
 
-            if not tasks:
+            if not tasks and cursor is None:
                 queue_refresh(combo_key)
+            if len(tasks) == limit:
+                has_more = True
 
             for task in tasks:
                 key = (task["qid"], task_type)
@@ -281,7 +301,14 @@ def run_campaign(campaign_id):
                     seen.add(key)
                     all_tasks.append(task)
 
-        return jsonify(localize_labels(all_tasks[:QUERY_LIMIT], _label_language()))
+        page_tasks = all_tasks[:limit]
+        next_cursor = page_tasks[-1]["id"] if has_more and page_tasks else None
+        return jsonify({
+            "tasks": localize_labels(page_tasks, _label_language()),
+            "nextCursor": next_cursor,
+            "hasMore": next_cursor is not None,
+            "discovering": not page_tasks and cursor is None,
+        })
 
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
