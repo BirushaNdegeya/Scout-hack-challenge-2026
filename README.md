@@ -107,4 +107,20 @@ hint that the item still needs a label in your language.
 - `services/property_catalog.py` — topics and missing-property definitions.
 - `services/sparql_builder.py` — Wikidata queries.
 - `data/tasks.db` — local SQLite database.
-User Guide 
+User Guide
+
+## Wikidata Glossary
+
+- **QID (Wikidata Identifier):** A unique code assigned to each Wikidata item. For example, Q1033 identifies Nigeria.
+
+- **Property:** A field used to describe an item, such as date of birth or country.
+
+- **Claim:** An assertion that connects an item to a value using a property.
+
+- **Statement:** A claim that may include qualifiers and references to provide additional details and supporting evidence.
+
+- **Reference:** A source that supports information in a Wikidata statement, such as a reliable website, book, or publication.
+
+- **WDQS (Wikidata Query Service):** A service that allows users to search and retrieve Wikidata information using queries.
+
+- **Task pool:** A collection of editing tasks available for editors to find and complete in Scout.
