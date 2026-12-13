@@ -19,5 +19,6 @@
 	"scout-account-contributions": "Header link to the signed-in user's contributions page.",
 	"scout-language-label": "Accessible name of the interface language menu in the header, and the heading shown inside the open menu.",
 	"scout-footer-report-issue": "Footer link to the Scout issue tracker.",
-	"scout-label-fallback": "Tooltip on the small language-code badge (e.g. \"EN\") shown next to a Wikidata item's name when the item has no label in the interface language, so another language's label is shown instead."
+	"scout-label-fallback": "Tooltip on the small language-code badge (e.g. \"EN\") shown next to a Wikidata item's name when the item has no label in the interface language, so another language's label is shown instead.",
+	"scout-gap-language": "Tooltip on the language name shown after \"Description\" on a task card (e.g. \"Missing: Description · Yoruba\"). The task asks for a Wikidata item description in that language. $1 is the language name from the browser, in the interface language where it knows it; in some languages the name already includes the word for \"language\" (e.g. Yoruba \"Èdè Hausa\"), so do not add it again."
 }

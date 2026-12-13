@@ -10,6 +10,11 @@ Labels are hydrated in the requested language through a deterministic chain
 language-neutral "mul" label, then English. If the item cannot be fetched the
 stored label is kept, and the QID is the last resort. Each task records the
 language its label came from in ``labelLanguage`` (``None`` when unknown).
+
+The same language decides which description a "missing description" gap is
+checked against, matching the WDQS filter built for that request. The pool is
+discovered in ``POOL_LANGUAGE``; a gap that is closed only in another language
+is hidden from that request but never marks the shared pool row resolved.
 """
 
 import logging
@@ -17,7 +22,9 @@ import time
 
 from services.property_catalog import (
     DEFAULT_LABEL_LANGUAGE,
+    POOL_LANGUAGE,
     entity_languages,
+    gap_language,
     is_gap_open,
     label_language_chain,
 )
@@ -26,7 +33,7 @@ from utils.wikidata_api import WikidataApiError, get_entities
 logger = logging.getLogger(__name__)
 
 MEMO_TTL_SECONDS = 600
-_memo = {}
+_memo = {}  # (qid, task_type, gap_language) -> (timestamp, is_open)
 _label_memo = {}  # (qid, language) -> (timestamp, label, label_language)
 
 PLACEHOLDER_LABELS = ("No label",)
@@ -78,9 +85,14 @@ def _hydrate_labels(tasks, entities, chain, language, now, memoize):
             _label_memo[(task["qid"], language)] = (now, label, label_language)
 
 
-def gap_is_open(task, entity):
+def gap_is_open(task, entity, language=None):
     """Return True when the task's gap is still present on the Wikidata item."""
-    return is_gap_open(task.get("taskType"), entity)
+    return is_gap_open(task.get("taskType"), entity, language)
+
+
+def _resolves_pool_row(checked_language):
+    """A closed gap resolves the pool row only if checked in the pool's terms."""
+    return checked_language is None or checked_language == POOL_LANGUAGE
 
 
 def filter_open_tasks(tasks, memoized=False, language=None):
@@ -88,6 +100,9 @@ def filter_open_tasks(tasks, memoized=False, language=None):
 
     Labels use ``language`` (a configured label language; the server default
     when omitted) with the fallback chain described in the module docstring.
+    Description gaps are validated in that same language and the task's
+    ``gapLanguage`` is updated to it. ``resolved_keys`` lists only gaps that
+    are closed in the pool's terms; other closed gaps are just left out.
 
     Validation failures fail open: cached tasks are shown rather than hiding
     everything because the Wikidata API is temporarily unavailable. In that
@@ -101,9 +116,13 @@ def filter_open_tasks(tasks, memoized=False, language=None):
     now = time.time()
     cached, pending = {}, []
 
+    def memo_key(task):
+        task_type = task.get("taskType")
+        return (task["qid"], task_type, gap_language(task_type, chain[0]))
+
     for task in tasks:
         key = (task["qid"], task.get("taskType"))
-        hit = _memo.get(key) if memoized else None
+        hit = _memo.get(memo_key(task)) if memoized else None
         if hit and now - hit[0] < MEMO_TTL_SECONDS:
             cached[key] = hit[1]
         else:
@@ -128,30 +147,39 @@ def filter_open_tasks(tasks, memoized=False, language=None):
             api_failed = True
 
     fresh = {}
+    checked = set()  # keys actually validated in this call's language
     for task in pending:
-        if api_failed:
-            is_open = True
+        key = (task["qid"], task.get("taskType"))
+        entity = None if api_failed else entities.get(task["qid"])
+        if entity is None:
+            is_open = True  # fail open: unknown is not resolved
         else:
-            entity = entities.get(task["qid"])
-            is_open = True if entity is None else gap_is_open(task, entity)
-        fresh[(task["qid"], task.get("taskType"))] = is_open
+            is_open = gap_is_open(task, entity, chain[0])
+            checked.add(key)
+            if memoized:
+                _memo[memo_key(task)] = (now, is_open)
+        fresh[key] = is_open
 
     _hydrate_labels(
         needs_labels, entities, chain, chain[0], now,
         memoize=memoized and not api_failed,
     )
 
-    if memoized:
-        for key, is_open in fresh.items():
-            _memo[key] = (now, is_open)
-
     results = {**cached, **fresh}
+    checked.update(cached)
+    for task in tasks:
+        key = (task["qid"], task.get("taskType"))
+        if key in checked:
+            task["gapLanguage"] = gap_language(key[1], chain[0])
+
     open_tasks = [
         task for task in tasks
         if results.get((task["qid"], task.get("taskType")), True)
     ]
     resolved = [
-        key for key, is_open in results.items() if not is_open
+        key for key, is_open in results.items()
+        if not is_open
+        and _resolves_pool_row(gap_language(key[1], chain[0]))
     ]
 
     return open_tasks, resolved

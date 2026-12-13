@@ -1,6 +1,6 @@
 """Task copy and difficulty derived from the central property catalog."""
 
-from services.property_catalog import implemented_properties
+from services.property_catalog import gap_language, implemented_properties
 
 TASK_DEFINITIONS = {
     prop.key: {
@@ -33,7 +33,13 @@ def get_hint(task_type):
     return definition["hint"] if definition else None
 
 
-def build_tasks(data, country, topic, task_type, fetched_at=None):
+def build_tasks(data, country, topic, task_type, fetched_at=None, language=None):
+    """Turn WDQS rows into tasks.
+
+    ``language`` is the language the query was built for; language-specific
+    gaps (descriptions) record it in ``gapLanguage`` so the UI can say which
+    description is missing. Other gaps have ``gapLanguage`` ``None``.
+    """
     country_name = country["name"] if isinstance(country, dict) else country
 
     tasks = []
@@ -63,6 +69,7 @@ def build_tasks(data, country, topic, task_type, fetched_at=None):
             "country": country_name,
             "topic": item_topic,
             "taskType": item_task_type,
+            "gapLanguage": gap_language(item_task_type, language),
             "message": message,
             "action": action,
             "property": property_name,

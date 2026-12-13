@@ -1,8 +1,10 @@
-// Shared helpers for showing Wikidata item labels in the interface language.
+// Shared helpers for showing Wikidata item labels in the interface language,
+// and which language a "missing description" task is about.
 // Loaded in <head> so the page scripts below can use window.ScoutLabels.
 window.ScoutLabels = (() => {
     const script = document.currentScript;
     const fallbackTitle = (script && script.dataset.fallbackTitle) || "";
+    const gapTitle = (script && script.dataset.gapTitle) || "$1";
 
     function escapeAttr(value) {
         return String(value ?? "").replace(/[&<>"']/g, ch => ({
@@ -39,5 +41,38 @@ window.ScoutLabels = (() => {
             + ` title="${escapeAttr(fallbackTitle)}">${escapeAttr(code.toUpperCase())}</span>`;
     }
 
-    return { language, withLanguage, titleAttributes, fallbackBadge };
+    // Language name in the interface language ("yo" -> "Yoruba" in English,
+    // "yoruba" in French); the uppercase code when the browser has no name.
+    function languageName(code) {
+        try {
+            const names = new Intl.DisplayNames([language(), "en"], { type: "language" });
+            const name = names.of(code);
+            if (name && name.toLowerCase() !== code.toLowerCase()) return name;
+        } catch (error) { /* older browsers: fall through to the code */ }
+        return code.toUpperCase();
+    }
+
+    // " · Yoruba" after "Description" when the gap is language-specific.
+    function gapLanguage(task) {
+        const code = task.gapLanguage;
+        if (!code) return "";
+        const name = languageName(code);
+        return ` <span class="gap-language" lang="${escapeAttr(language())}"`
+            + ` title="${escapeAttr(gapTitle.replace("$1", name))}">· ${escapeAttr(name)}</span>`;
+    }
+
+    // Open the item with Wikidata's interface in the gap language, so the
+    // description box for that language is the first one shown.
+    function wikidataUrl(task) {
+        const code = task.gapLanguage;
+        if (code && /^Q[0-9]+$/.test(task.qid || "")) {
+            return `https://www.wikidata.org/wiki/${task.qid}?uselang=${encodeURIComponent(code)}`;
+        }
+        return task.wikidataUrl;
+    }
+
+    return {
+        language, withLanguage, titleAttributes, fallbackBadge,
+        languageName, gapLanguage, wikidataUrl,
+    };
 })();

@@ -1154,6 +1154,11 @@ button.campaign-action:disabled { cursor: wait; }
 
 .task-missing .label { font-weight: 400; }
 
+.gap-language {
+    color: var(--muted);
+    font-weight: 400;
+}
+
 .task-message {
     color: var(--muted);
     font-size: 14px;

@@ -59,20 +59,27 @@ def _json_response(payload, cache_status=None):
 
 
 def _label_language():
-    """Validated label language from ``?lang=``; unsupported -> default."""
+    """Validated content language from ``?lang=``; unsupported -> default.
+
+    It selects both the label language and the description language checked
+    by "missing description" gaps.
+    """
     return resolve_label_language(request.args.get('lang'))
 
 
 def _query_wikidata(resolved, topic, task_type, limit, language):
     """Fetch the requested batch directly from WDQS for interactive searches."""
+    # The description gap is queried in the same language that validation and
+    # label hydration use for this request.
     query = build_query(
         resolved["qid"],
         topic,
         task_type,
         limit=limit,
+        language=language,
     )
     raw_tasks = run_query(query)
-    tasks = build_tasks(raw_tasks, resolved, topic, task_type)
+    tasks = build_tasks(raw_tasks, resolved, topic, task_type, language=language)
     tasks, _ = filter_open_tasks(tasks, memoized=True, language=language)
     return tasks
 
