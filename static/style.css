@@ -1335,3 +1335,62 @@ button.campaign-action:disabled { cursor: wait; }
         animation-iteration-count: 1 !important;
     }
 }
+
+
+/* Print styles for task cards */
+@media print {
+    @page {
+        margin: 15mm;
+    }
+
+    body {
+        background: #fff !important;
+        color: #000 !important;
+        font-size: 12pt;
+    }
+
+    nav,
+    header,
+    footer,
+    button,
+    .loading,
+    .loading-indicator,
+    .spinner,
+    .controls,
+    .filters,
+    .pagination {
+        display: none !important;
+    }
+
+    #taskList > li {   
+        display: block !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        border: 1px solid #999;
+        padding: 12px;
+        margin-bottom: 12px;
+        box-shadow: none !important;
+        background: #fff !important;
+        color: #000 !important;
+    }
+
+    .task-title,
+    .task-meta,
+    .task-missing,
+    .task-open {
+        display: block !important;
+        color: #000 !important;
+    }
+
+    a {
+        color: #000 !important;
+        text-decoration: underline;
+        overflow-wrap: anywhere;
+    }    .task-open::after {
+        content: " (" attr(href) ")";
+        display: block;
+        font-size: 10pt;
+        overflow-wrap: anywhere;
+    }
+    }
+
