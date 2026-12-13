@@ -263,3 +263,25 @@ def test_campaign_update_validation_rejects_invalid_configuration():
             "topic": "musicians",
             "task_types": ["missing_birthdate", "missing_birthdate"],
         })
+
+
+def test_maintainer_can_publish_a_valid_draft_campaign(client, temp_db):
+    sign_in(client, "Trusted Editor")
+    client.get("/campaigns/manage")
+    conn = sqlite3.connect(temp_db)
+    conn.execute(
+        "UPDATE campaigns SET is_published = 0 WHERE id = 'politicians_cleanup'"
+    )
+    conn.commit()
+    conn.close()
+
+    response = client.post(
+        "/campaigns/manage/politicians_cleanup/publication",
+        data={"csrf_token": _csrf_token(client), "published": "1"},
+    )
+
+    assert response.status_code == 302
+    public = client.get("/api/tasks/campaigns").get_json()
+    campaign = next(item for item in public if item["id"] == "politicians_cleanup")
+    assert campaign["status"] == "published"
+    assert client.get("/campaigns/politicians_cleanup").status_code == 200

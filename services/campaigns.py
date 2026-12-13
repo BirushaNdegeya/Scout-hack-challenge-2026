@@ -194,7 +194,10 @@ def set_campaign_publication(campaign_id, published, actor_username):
     with closing(get_connection()) as conn:
         with conn:
             campaign = conn.execute(
-                "SELECT is_published FROM campaigns WHERE id = ?",
+                """
+                SELECT id, name, description, country, topic, status, is_published
+                FROM campaigns WHERE id = ?
+                """,
                 (campaign_id,),
             ).fetchone()
             if campaign is None:
@@ -202,10 +205,29 @@ def set_campaign_publication(campaign_id, published, actor_username):
             was_published = bool(campaign["is_published"])
             if was_published == published:
                 return {"is_published": was_published, "changed": False}
+            if published:
+                task_rows = conn.execute(
+                    "SELECT task_type FROM campaign_task_types "
+                    "WHERE campaign_id = ? ORDER BY position",
+                    (campaign_id,),
+                ).fetchall()
+                candidate = {
+                    "topic": campaign["topic"],
+                    "task_types": [row["task_type"] for row in task_rows],
+                }
+                required = (
+                    campaign["name"], campaign["description"],
+                    campaign["country"], campaign["topic"],
+                    candidate["task_types"],
+                )
+                if not all(required):
+                    raise ValueError("Campaign is missing required configuration")
+                if not campaign_task_types_are_valid([candidate]):
+                    raise ValueError("Campaign uses invalid task types")
             action = "published" if published else "unpublished"
             conn.execute(
-                "UPDATE campaigns SET is_published = ? WHERE id = ?",
-                (int(published), campaign_id),
+                "UPDATE campaigns SET is_published = ?, status = ? WHERE id = ?",
+                (int(published), "published" if published else "unpublished", campaign_id),
             )
             conn.execute(
                 """

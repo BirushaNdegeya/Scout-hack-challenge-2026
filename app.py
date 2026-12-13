@@ -240,11 +240,14 @@ def change_campaign_publication(campaign_id):
     if published_value not in {"0", "1"}:
         abort(400, description="Invalid publication state")
 
-    result = set_campaign_publication(
-        campaign_id,
-        published=published_value == "1",
-        actor_username=username,
-    )
+    try:
+        result = set_campaign_publication(
+            campaign_id,
+            published=published_value == "1",
+            actor_username=username,
+        )
+    except ValueError as exc:
+        abort(400, description=str(exc))
     if result is None:
         abort(404)
 
