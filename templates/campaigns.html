@@ -195,6 +195,21 @@ function formatTaskDate(value) {
     return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
+function formatRelativeTime(value) {
+    if (!value) return "never";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "never";
+    const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+    if (diffSec < 60) return "just now";
+    if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+    if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+    return `${Math.floor(diffSec / 86400)}d ago`;
+}
+
+function latestFetchedAt(tasks) {
+    return tasks.map(task => task.fetchedAt).filter(Boolean).sort().pop() || null;
+}
+
 function renderCampaignTaskPage(results, tasks, page) {
     const pageCount = Math.max(1, Math.ceil(tasks.length / CAMPAIGN_PAGE_SIZE));
     const currentPage = Math.min(Math.max(page, 0), pageCount - 1);
@@ -202,7 +217,14 @@ function renderCampaignTaskPage(results, tasks, page) {
     const pageTasks = tasks.slice(start, start + CAMPAIGN_PAGE_SIZE);
     results.dataset.page = String(currentPage);
 
-    results.innerHTML = `<p class="campaign-task-count" role="status">${tasks.length} tasks</p>
+    const latest = latestFetchedAt(tasks);
+    results.innerHTML = `<div class="campaign-task-toolbar">
+            <p class="campaign-task-count" role="status">${tasks.length} tasks</p>
+            <button type="button" class="campaign-refresh" aria-label="Refresh campaign tasks">
+                Refresh from Wikidata
+            </button>
+        </div>
+        <p class="campaign-freshness" role="status">${latest ? `Last updated ${formatRelativeTime(latest)}` : "Never fetched"}</p>
         <ul class="task-list">${pageTasks.map(renderTask).join("")}</ul>` +
         (pageCount > 1 ? `<nav class="campaign-pagination" aria-label="Campaign task pages">
             <button type="button" data-page="previous" ${currentPage === 0 ? "disabled" : ""}>Previous</button>
@@ -214,6 +236,36 @@ function renderCampaignTaskPage(results, tasks, page) {
         renderCampaignTaskPage(results, tasks, currentPage - 1));
     results.querySelector('[data-page="next"]')?.addEventListener("click", () =>
         renderCampaignTaskPage(results, tasks, currentPage + 1));
+    results.querySelector(".campaign-refresh")?.addEventListener("click", event =>
+        refreshCampaign(event.currentTarget, results));
+}
+
+async function refreshCampaign(button, results) {
+    if (button.disabled) return;
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    const originalText = button.textContent;
+    button.textContent = "Refreshing…";
+    try {
+        const campaignId = results.id.replace("campaign-tasks-", "");
+        const response = await fetch(
+            `/api/tasks/campaign/${encodeURIComponent(campaignId)}/refresh`,
+            { method: "POST" }
+        );
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+        button.textContent = "Refresh queued";
+        const queued = data.refreshes.filter(item => item.status === "queued").length;
+        results.querySelector(".campaign-freshness").textContent =
+            `${queued} refresh request${queued === 1 ? "" : "s"} queued; current results shown`;
+    } catch (error) {
+        button.textContent = "Refresh failed";
+        console.error("Failed to refresh campaign tasks", error);
+    } finally {
+        button.disabled = false;
+        button.removeAttribute("aria-busy");
+        setTimeout(() => { button.textContent = originalText; }, 2500);
+    }
 }
 
 async function exploreCampaign(button) {

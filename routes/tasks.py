@@ -289,3 +289,45 @@ def run_campaign(campaign_id):
     except Exception as e:
         logger.exception("Campaign failed")
         return jsonify({"error": "Campaign failed"}), 500
+
+
+# ================= REFRESH CAMPAIGN TASKS =================
+@task_routes.route("/campaign/<campaign_id>/refresh", methods=["POST"])
+def refresh_campaign(campaign_id):
+    try:
+        campaign = next(
+            (item for item in get_campaigns() if item["id"] == campaign_id),
+            None,
+        )
+        if campaign is None:
+            return jsonify({"error": "Campaign not found"}), 404
+
+        resolved = resolve_country(campaign["country"])
+        if not resolved:
+            return jsonify({"error": "Campaign country could not be resolved"}), 500
+
+        refreshes = []
+        for task_type in campaign["task_types"]:
+            combo_key = make_search_key(
+                resolved["name"], campaign["topic"], task_type
+            )
+            cached_count = count_pool_tasks(combo_key)
+            state = get_combo_state(combo_key)
+            queue_refresh(combo_key)
+            refreshes.append({
+                "task_type": task_type,
+                "status": "queued",
+                "cached_count": cached_count,
+                "last_refresh": state.get("last_refresh") if state else None,
+            })
+
+        return jsonify({
+            "campaign_id": campaign_id,
+            "status": "queued",
+            "refreshes": refreshes,
+        })
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        logger.exception("Campaign refresh failed")
+        return jsonify({"error": "Failed to refresh campaign tasks"}), 500

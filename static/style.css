@@ -831,6 +831,28 @@ button.campaign-action:disabled { cursor: wait; }
 
 .campaign-error { color: var(--accent-dark); }
 
+.campaign-task-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.campaign-refresh {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    font-weight: 600;
+}
+
+.campaign-refresh:disabled { cursor: wait; }
+
+.campaign-freshness {
+    color: var(--muted);
+    font-size: 13px;
+    margin: 0 0 10px;
+}
+
 .campaign-breadcrumb {
     display: flex;
     gap: 9px;

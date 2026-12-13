@@ -404,6 +404,26 @@ def test_campaigns_list_can_search_name_and_description(client):
     assert response.get_json() == []
 
 
+def test_campaign_tasks_can_queue_an_idempotent_refresh(client):
+    first = client.post("/api/tasks/campaign/nigerian_musicians/refresh")
+    second = client.post("/api/tasks/campaign/nigerian_musicians/refresh")
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.get_json()["status"] == "queued"
+    assert all(
+        item["status"] == "queued"
+        for item in first.get_json()["refreshes"]
+    )
+    assert count_refresh_requests() == 2
+
+
+def test_campaign_refresh_rejects_unknown_campaign(client):
+    response = client.post("/api/tasks/campaign/unknown/refresh")
+
+    assert response.status_code == 404
+
+
 def test_campaigns_page_serves_full_campaign_listing(client):
     res = client.get("/campaigns")
 
@@ -423,6 +443,7 @@ def test_campaigns_page_serves_full_campaign_listing(client):
     assert b'id="statusFilter"' in res.data
     assert b"All statuses" in res.data
     assert b'id="campaignSearch"' in res.data
+    assert b"Refresh from Wikidata" in res.data
 
 
 def test_published_campaigns_have_stable_detail_pages(client):
