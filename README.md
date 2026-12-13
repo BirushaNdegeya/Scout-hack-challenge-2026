@@ -70,6 +70,20 @@ Set `@metadata.name` to the language's own name (for example `Hausa`) and
 `@metadata.dir` to `ltr` or `rtl`, then translate the values. `qqq.json`
 explains what each message is for.
 
+## Label languages
+
+Task cards show each Wikidata item's label in the interface language. The task
+API takes `?lang=<code>`, for example `/api/tasks/?country=Q1033&topic=writers&type=missing_birthdate&lang=yo`.
+Only codes listed in `LABEL_LANGUAGES` in `services/property_catalog.py` are
+accepted; any other value uses the server default. That default is English
+unless `SCOUT_LABEL_LANGUAGE` is set to a listed code.
+
+A label is looked up in a fixed order: the selected language, then Wikidata's
+language-neutral `mul` label, then English, then the stored label, then the
+QID. Each task reports where its label came from in `labelLanguage`. When a
+card shows another language's label, a small badge such as `EN` marks it, a
+hint that the item still needs a label in your language.
+
 ## If tasks do not load
 
 1. Confirm the app is running from this repository directory.

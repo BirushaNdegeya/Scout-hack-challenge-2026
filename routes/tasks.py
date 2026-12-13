@@ -4,7 +4,7 @@ from flask import Blueprint, jsonify, request, session
 
 from services.campaigns import get_campaigns
 from services.country_service import get_countries, resolve_country
-from services.property_catalog import validate_selection
+from services.property_catalog import resolve_label_language, validate_selection
 from services.sparql_builder import QUERY_LIMIT, build_query
 from services.task_types import build_tasks
 from services.cache_service import (
@@ -16,7 +16,7 @@ from services.cache_service import (
     mark_resolved,
     queue_refresh,
 )
-from services.validation_service import filter_open_tasks
+from services.validation_service import filter_open_tasks, localize_labels
 from services.visit_service import record_visit
 from utils.fetcher import FetchError, run_query
 
@@ -58,7 +58,12 @@ def _json_response(payload, cache_status=None):
     return response
 
 
-def _query_wikidata(resolved, topic, task_type, limit):
+def _label_language():
+    """Validated label language from ``?lang=``; unsupported -> default."""
+    return resolve_label_language(request.args.get('lang'))
+
+
+def _query_wikidata(resolved, topic, task_type, limit, language):
     """Fetch the requested batch directly from WDQS for interactive searches."""
     query = build_query(
         resolved["qid"],
@@ -68,7 +73,7 @@ def _query_wikidata(resolved, topic, task_type, limit):
     )
     raw_tasks = run_query(query)
     tasks = build_tasks(raw_tasks, resolved, topic, task_type)
-    tasks, _ = filter_open_tasks(tasks, memoized=True)
+    tasks, _ = filter_open_tasks(tasks, memoized=True, language=language)
     return tasks
 
 
@@ -94,6 +99,7 @@ def get_tasks():
     difficulty = request.args.get('difficulty')
     live = request.args.get('live', '0').lower() in ('1', 'true')
     want_meta = request.args.get('meta', '0').lower() in ('1', 'true')
+    label_language = _label_language()
 
     try:
 
@@ -125,7 +131,9 @@ def get_tasks():
         direct_error = None
         if cursor is None:
             try:
-                page = _query_wikidata(resolved, topic, task_type, limit)
+                page = _query_wikidata(
+                    resolved, topic, task_type, limit, label_language
+                )
                 logger.info(
                     "Queried Wikidata directly: %s | %s | %s",
                     country_name, topic, task_type,
@@ -157,12 +165,16 @@ def get_tasks():
         # Recheck the page against Wikidata before showing it (memoized).
         tasks = apply_difficulty(page)
         if tasks:
-            open_tasks, resolved_keys = filter_open_tasks(tasks, memoized=True)
+            open_tasks, resolved_keys = filter_open_tasks(
+                tasks, memoized=True, language=label_language
+            )
             if resolved_keys:
                 mark_resolved(list(resolved_keys))
                 page = get_pool_page(combo_key, cursor, limit)
                 tasks = apply_difficulty(page)
-                tasks, more_resolved = filter_open_tasks(tasks, memoized=True)
+                tasks, more_resolved = filter_open_tasks(
+                    tasks, memoized=True, language=label_language
+                )
                 if more_resolved:
                     mark_resolved(list(more_resolved))
             else:
@@ -174,6 +186,7 @@ def get_tasks():
             "total": len(tasks) if direct_error is None and cursor is None
             else count_pool_tasks(combo_key),
             "limit": limit,
+            "labelLanguage": label_language,
             "cursor": cursor,
             "nextCursor": next_cursor,
             "capped": False,
@@ -265,7 +278,7 @@ def run_campaign(campaign_id):
                     seen.add(key)
                     all_tasks.append(task)
 
-        return jsonify(all_tasks[:QUERY_LIMIT])
+        return jsonify(localize_labels(all_tasks[:QUERY_LIMIT], _label_language()))
 
     except ValueError as e:
         return jsonify({"error": str(e)}), 400

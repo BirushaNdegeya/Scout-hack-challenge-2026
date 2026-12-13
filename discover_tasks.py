@@ -33,6 +33,7 @@ from services.cache_service import (
 from services.campaigns import get_campaigns
 from services.country_service import refresh_countries, resolve_country
 from services.property_catalog import (
+    LABEL_FALLBACK_LANGUAGE,
     TOPICS,
     property_applies_to_topic,
     property_task_types,
@@ -168,7 +169,11 @@ def refresh_combo(combo_key):
 
     tasks = build_tasks(data, resolved, state["topic"], state["task_type"])
 
-    open_tasks, resolved_keys = filter_open_tasks(tasks)
+    # The pool is shared by every visitor, so it always stores the English
+    # label (or "mul"); other languages are hydrated per request.
+    open_tasks, resolved_keys = filter_open_tasks(
+        tasks, language=LABEL_FALLBACK_LANGUAGE
+    )
     if resolved_keys:
         mark_resolved(resolved_keys)
 

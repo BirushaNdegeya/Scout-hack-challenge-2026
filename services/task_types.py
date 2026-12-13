@@ -59,6 +59,7 @@ def build_tasks(data, country, topic, task_type, fetched_at=None):
         tasks.append({
             "qid": qid,
             "label": label,
+            "labelLanguage": None,  # set when the label is hydrated
             "country": country_name,
             "topic": item_topic,
             "taskType": item_task_type,

@@ -1043,6 +1043,25 @@ button.campaign-action:disabled { cursor: wait; }
 
 .task-title:hover { text-decoration: underline; }
 
+/* Label shown in another language because none exists in the selected one. */
+.label-fallback {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 5px;
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    color: var(--muted);
+    font-family: var(--font-sans);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    line-height: 1.4;
+    vertical-align: 2px;
+    cursor: help;
+}
+
+.task-title:hover .label-fallback { text-decoration: none; }
+
 .task-meta {
     font-size: 13px;
     color: var(--muted);
