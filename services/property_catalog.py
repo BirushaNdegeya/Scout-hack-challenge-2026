@@ -424,6 +424,12 @@ def property_options() -> list[tuple[str, str]]:
     ]
 
 
+def property_descriptions() -> dict[str, str]:
+    return {
+        prop.key: prop.description for prop in implemented_properties()
+    }
+
+
 def task_labels() -> dict[str, str]:
     return {prop.key: prop.label for prop in implemented_properties()}
 

@@ -31,6 +31,7 @@ from services.campaigns import (
 )
 from services.property_catalog import (
     property_applicability_map,
+    property_descriptions,
     property_options,
     task_labels,
     topic_options,
@@ -79,6 +80,7 @@ def inject_property_catalog():
         "topic_options": topic_options(),
         "property_options": property_options(),
         "property_topics_json": property_applicability_map(),
+        "property_descriptions": property_descriptions(),
         "task_labels_json": task_labels(),
     }
 

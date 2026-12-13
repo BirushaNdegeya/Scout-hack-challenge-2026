@@ -885,6 +885,14 @@ button.campaign-action:disabled { cursor: wait; }
 }
 
 .campaign-edit-checkboxes label { font-weight: 400; }
+.campaign-edit-checkboxes label > span {
+    display: inline-grid;
+    gap: 2px;
+}
+.campaign-edit-checkboxes small {
+    color: var(--muted);
+    font-size: 12px;
+}
 .campaign-edit-actions { display: flex; gap: 12px; align-items: center; }
 .campaign-edit-error { color: var(--accent-dark); }
 

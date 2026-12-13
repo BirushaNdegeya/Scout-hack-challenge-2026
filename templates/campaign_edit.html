@@ -54,11 +54,14 @@
         <fieldset>
             <legend>Task types</legend>
             <p>Select one or more types that apply to the selected topic.</p>
-            <div class="campaign-edit-checkboxes">
+            <div class="campaign-edit-checkboxes" id="campaignTaskTypes">
                 {% for value, label in property_options %}
                 {% if value != "any" %}
-                <label><input type="checkbox" name="task_types" value="{{ value }}"
-                    {% if value in values.task_types %}checked{% endif %}> {{ label }}</label>
+                <label data-applicable-topics="{{ property_topics_json.get(value, ['*']) | join(',') }}">
+                    <input type="checkbox" name="task_types" value="{{ value }}"
+                        {% if value in values.task_types %}checked{% endif %}>
+                    <span><strong>{{ label }}</strong><small>{{ property_descriptions.get(value, '') }}</small></span>
+                </label>
                 {% endif %}
                 {% endfor %}
             </div>
@@ -70,5 +73,20 @@
     </form>
 </main>
 <footer class="site-footer"><div class="inner"><a href="/campaigns">Public campaigns</a></div></footer>
+<script>
+const campaignTopic = document.querySelector('select[name="topic"]');
+const taskTypeOptions = document.querySelectorAll("#campaignTaskTypes [data-applicable-topics]");
+function updateTaskTypeOptions() {
+    const topic = campaignTopic.value;
+    taskTypeOptions.forEach(option => {
+        const topics = option.dataset.applicableTopics.split(",");
+        const visible = topics.includes("*") || topics.includes(topic);
+        option.hidden = !visible;
+        if (!visible) option.querySelector("input").checked = false;
+    });
+}
+campaignTopic.addEventListener("change", updateTaskTypeOptions);
+updateTaskTypeOptions();
+</script>
 </body>
 </html>
