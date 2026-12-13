@@ -9,6 +9,7 @@ from services.cache_service import (
     make_search_key,
     save_tasks,
 )
+from services.campaigns import validate_campaign_update
 
 
 @pytest.fixture
@@ -186,3 +187,79 @@ def test_campaign_management_requires_csrf_token(client):
         data={"published": "0"},
     )
     assert response.status_code == 400
+
+
+def test_maintainer_can_edit_campaign_and_changes_are_public(client, temp_db):
+    sign_in(client, "Trusted Editor")
+    edit_page = client.get("/campaigns/manage/nigerian_musicians/edit")
+    assert edit_page.status_code == 200
+    assert b'name="revision" value="1"' in edit_page.data
+
+    response = client.post(
+        "/campaigns/manage/nigerian_musicians/edit",
+        data={
+            "csrf_token": _csrf_token(client),
+            "revision": "1",
+            "name": "Nigerian Musicians - updated",
+            "description": "Updated campaign description.",
+            "country": "Nigeria",
+            "geographic_scope": "Nigeria",
+            "topic": "musicians",
+            "task_types": ["missing_birthdate"],
+        },
+    )
+    assert response.status_code == 302
+    public_campaign = next(
+        item for item in client.get("/api/tasks/campaigns").get_json()
+        if item["id"] == "nigerian_musicians"
+    )
+    assert public_campaign["name"] == "Nigerian Musicians - updated"
+    assert b"Nigerian Musicians - updated" in client.get(
+        "/campaigns/nigerian_musicians"
+    ).data
+
+    conn = sqlite3.connect(temp_db)
+    row = conn.execute(
+        "SELECT updated_by, updated_at, revision FROM campaigns "
+        "WHERE id = 'nigerian_musicians'"
+    ).fetchone()
+    conn.close()
+    assert row[0] == "Trusted Editor"
+    assert row[1]
+    assert row[2] == 2
+
+
+def test_campaign_edit_rejects_stale_revision_without_overwriting(client):
+    sign_in(client, "Trusted Editor")
+    client.get("/campaigns/manage/nigerian_musicians/edit")
+    values = {
+        "csrf_token": _csrf_token(client),
+        "revision": "1",
+        "name": "First saved name",
+        "description": "First saved description.",
+        "country": "Nigeria",
+        "geographic_scope": "Nigeria",
+        "topic": "musicians",
+        "task_types": ["missing_birthdate"],
+    }
+    assert client.post(
+        "/campaigns/manage/nigerian_musicians/edit", data=values
+    ).status_code == 302
+    stale = client.post(
+        "/campaigns/manage/nigerian_musicians/edit",
+        data={**values, "name": "Stale edit"},
+    )
+    assert stale.status_code == 409
+    assert b"Your changes were not saved" in stale.data
+
+
+def test_campaign_update_validation_rejects_invalid_configuration():
+    with pytest.raises(ValueError, match="only be selected once"):
+        validate_campaign_update({
+            "name": "Valid campaign",
+            "description": "A valid description.",
+            "country": "Nigeria",
+            "geographic_scope": "Nigeria",
+            "topic": "musicians",
+            "task_types": ["missing_birthdate", "missing_birthdate"],
+        })

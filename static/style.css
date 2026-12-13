@@ -853,6 +853,45 @@ button.campaign-action:disabled { cursor: wait; }
     margin: 0 0 10px;
 }
 
+.campaign-edit-form {
+    display: grid;
+    gap: 16px;
+    max-width: 760px;
+}
+
+.campaign-edit-form > label,
+.campaign-edit-grid > label {
+    display: grid;
+    gap: 6px;
+    font-weight: 600;
+}
+
+.campaign-edit-form input,
+.campaign-edit-form textarea,
+.campaign-edit-form select {
+    font: inherit;
+    padding: 8px 10px;
+}
+
+.campaign-edit-grid {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.campaign-edit-checkboxes {
+    display: grid;
+    gap: 8px;
+}
+
+.campaign-edit-checkboxes label { font-weight: 400; }
+.campaign-edit-actions { display: flex; gap: 12px; align-items: center; }
+.campaign-edit-error { color: var(--accent-dark); }
+
+@media (max-width: 640px) {
+    .campaign-edit-grid { grid-template-columns: 1fr; }
+}
+
 .campaign-breadcrumb {
     display: flex;
     gap: 9px;

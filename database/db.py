@@ -115,7 +115,10 @@ def ensure_schema():
         topic TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'published',
         is_published INTEGER NOT NULL DEFAULT 1,
-        position INTEGER NOT NULL
+        position INTEGER NOT NULL,
+        updated_at TEXT,
+        updated_by TEXT,
+        revision INTEGER NOT NULL DEFAULT 1
     )
     """)
     campaign_columns = {
@@ -131,6 +134,14 @@ def ensure_schema():
         cursor.execute(
             "ALTER TABLE campaigns ADD COLUMN is_published INTEGER NOT NULL DEFAULT 1"
         )
+    for column, definition in (
+        ("updated_at", "TEXT"),
+        ("updated_by", "TEXT"),
+        ("revision", "INTEGER NOT NULL DEFAULT 1"),
+    ):
+        if column not in campaign_columns:
+            logger.info("Migrating campaigns table: adding %s column", column)
+            cursor.execute(f"ALTER TABLE campaigns ADD COLUMN {column} {definition}")
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS campaign_task_types (
         campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
