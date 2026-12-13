@@ -2,6 +2,12 @@
 
 Scout helps editors find missing Wikidata information and turn it into small editing tasks.
 
+## User guide
+
+For instructions on using Scout—including the country, topic, and missing-property
+filters, task cards, pagination, and the Wikidata editing workflow—see the
+[Scout User Guide](https://meta.wikimedia.org/wiki/Scout:_A_User_Guide_to_Finding_and_Completing_Wikidata_Tasks).
+
 ## Quick start
 
 ### Windows PowerShell
