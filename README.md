@@ -90,6 +90,53 @@ QID. Each task reports where its label came from in `labelLanguage`. When a
 card shows another language's label, a small badge such as `EN` marks it, a
 hint that the item still needs a label in your language.
 
+## Property applicability
+
+Scout uses topics, entity types, and property applicability to determine which
+missing-information tasks can be offered to contributors.
+
+### Topics and entity types
+
+A topic represents a subject area that Scout searches for, such as musicians,
+writers, politicians, actors, and footballers. An entity type describes the
+kind of Wikidata item associated with a topic. The current configuration uses
+the `person` entity type, representing a human being (`Q5`).
+
+Each topic definition specifies its supported entity types. This allows Scout
+to determine which properties are relevant to items returned for that topic.
+
+### How property applicability works
+
+Each `PropertyDef` contains `entity_types` and `topics`:
+
+- `entity_types` specifies the kinds of Wikidata items to which the property
+  applies.
+- `topics` specifies the topics for which the property is relevant.
+- `topics=None` means the property can apply across all compatible topics.
+- A property must match both the entity type and topic to be applicable.
+
+Scout uses this information to determine which properties can be selected for a
+topic and which task types can be generated.
+
+### Working example
+
+`missing_genre` in `services/property_catalog.py` is a working example. It
+uses Wikidata property `P136` (genre), applies to the `musicians` topic, and
+uses the `missing_claim` generation rule. Scout can therefore identify
+musicians whose Wikidata items do not have a genre statement.
+
+### Unsupported rules stay hidden
+
+A property can be registered in the catalog without being available to
+contributors. For example, a property using an unimplemented `future_rule`
+will not appear in task selectors or discovery results.
+
+`IMPLEMENTED_RULE_KINDS` lists the rule types with both query-generation and
+validation support. The `implemented_properties()` function filters the
+catalog to properties ready for use. Keeping unsupported rules hidden prevents
+Scout from presenting tasks it cannot correctly generate or verify, while
+allowing future properties to be registered safely.
+
 ## Campaign management
 
 To manage campaign visibility, configure the comma-separated
