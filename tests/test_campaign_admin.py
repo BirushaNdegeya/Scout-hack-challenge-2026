@@ -3,6 +3,13 @@ import sqlite3
 
 import pytest
 
+from services.cache_service import (
+    get_task_ids,
+    link_combo_tasks,
+    make_search_key,
+    save_tasks,
+)
+
 
 @pytest.fixture
 def client(temp_db, monkeypatch):
@@ -142,6 +149,31 @@ def test_publication_change_rejects_invalid_csrf_and_invalid_state(client):
         campaign["id"] == "nigerian_musicians"
         for campaign in client.get("/api/tasks/campaigns").get_json()
     )
+
+
+def test_maintainer_sees_cached_task_estimate_with_staleness_note(client):
+    sign_in(client, "Trusted Editor")
+    task = {
+        "qid": "Q900001",
+        "label": "Cached musician",
+        "country": "Nigeria",
+        "topic": "musicians",
+        "taskType": "missing_genre",
+        "message": "Missing genre",
+        "action": "Add a sourced genre",
+        "property": "Genre",
+        "difficulty": "intermediate",
+        "wikidataUrl": "https://www.wikidata.org/entity/Q900001",
+    }
+    save_tasks([task])
+    key = make_search_key("Nigeria", "musicians", "missing_genre")
+    link_combo_tasks(key, get_task_ids([task]))
+
+    response = client.get("/campaigns/manage")
+
+    assert response.status_code == 200
+    assert b"About 1 available task" in response.data
+    assert b"cached estimate; counts may change as Scout refreshes Wikidata" in response.data
 
 
 def test_campaign_management_requires_csrf_token(client):

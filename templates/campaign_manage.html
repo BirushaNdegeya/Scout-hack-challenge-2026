@@ -58,6 +58,17 @@
                         <div><dt>Geographic scope</dt><dd>{{ campaign.geographic_scope }}</dd></div>
                         <div><dt>Topic</dt><dd>{{ campaign.topic | replace("_", " ") | title }}</dd></div>
                         <div><dt>Stable ID</dt><dd><code>{{ campaign.id }}</code></dd></div>
+                        <div>
+                            <dt>Estimated available tasks</dt>
+                            <dd class="campaign-task-estimate">
+                                {% if campaign.estimated_task_count is not none %}
+                                About {{ campaign.estimated_task_count }} available task{% if campaign.estimated_task_count != 1 %}s{% endif %}
+                                (cached estimate; counts may change as Scout refreshes Wikidata).
+                                {% else %}
+                                Unavailable — no matching tasks are cached yet.
+                                {% endif %}
+                            </dd>
+                        </div>
                     </dl>
                     <div class="campaign-task-types">
                         <h3>Task types</h3>
