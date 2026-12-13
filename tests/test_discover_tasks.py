@@ -74,7 +74,7 @@ def test_refresh_combo_adds_tasks_and_links_broad_aliases(temp_db, monkeypatch):
     seed_combo(key)
     monkeypatch.setattr("discover_tasks.run_query", lambda query: bindings(3))
     monkeypatch.setattr(
-        "discover_tasks.filter_open_tasks", lambda tasks: (list(tasks), [])
+        "discover_tasks.filter_open_tasks", lambda tasks, **_: (list(tasks), [])
     )
 
     assert refresh_combo(key) is True
@@ -93,7 +93,7 @@ def test_refresh_combo_advances_past_a_full_batch_and_deduplicates(
     seed_combo(key)
     monkeypatch.setattr("discover_tasks.run_query", lambda query: bindings(QUERY_LIMIT))
     monkeypatch.setattr(
-        "discover_tasks.filter_open_tasks", lambda tasks: (list(tasks), [])
+        "discover_tasks.filter_open_tasks", lambda tasks, **_: (list(tasks), [])
     )
 
     assert refresh_combo(key) is True

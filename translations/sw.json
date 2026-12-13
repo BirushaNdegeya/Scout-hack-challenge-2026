@@ -21,5 +21,6 @@
 	"scout-account-logout": "Toka",
 	"scout-account-contributions": "Michango",
 	"scout-language-label": "Lugha ya kiolesura",
-	"scout-footer-report-issue": "Ripoti tatizo"
+	"scout-footer-report-issue": "Ripoti tatizo",
+	"scout-label-fallback": "Bado hakuna lebo katika lugha yako"
 }

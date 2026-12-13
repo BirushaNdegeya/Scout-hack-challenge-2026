@@ -15,8 +15,13 @@ selectors, discovery and the dynamic "Any missing property" filter.
 
 from __future__ import annotations
 
+import logging
+import os
+import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Optional
+
+logger = logging.getLogger(__name__)
 
 CATALOG_VERSION = 1
 
@@ -516,3 +521,105 @@ def campaign_task_types_are_valid(campaigns: Iterable[dict[str, Any]]) -> bool:
             if not property_applies_to_topic(task_type, topic or "all"):
                 return False
     return True
+
+
+# ================= LABEL LANGUAGES =================
+# Item labels are hydrated from the Wikidata API (wbgetentities), never from
+# the SPARQL label service. The language is chosen per request (``?lang=``),
+# validated against this configuration, and resolved through a fixed chain:
+#
+#   selected language -> "mul" -> English -> stored label -> QID
+#
+# "mul" is Wikidata's language-neutral default label, used for names written
+# the same way in every language (many people now have only a "mul" label).
+
+LABEL_FALLBACK_LANGUAGE = "en"
+LABEL_DEFAULT_FOR_ALL_LANGUAGES = "mul"
+
+# Wikidata language codes Scout may request labels in: the interface
+# languages plus widely used African and continental languages.
+LABEL_LANGUAGES = (
+    "en", "fr", "ha", "ig", "sw", "yo",
+    "af", "am", "ar", "ff", "ln", "om", "pt", "rw", "so", "ti", "tw", "wo",
+    "xh", "zu",
+)
+
+# Optional server default for requests that do not pass ``?lang=``.
+LABEL_LANGUAGE_ENV = "SCOUT_LABEL_LANGUAGE"
+
+_LANGUAGE_CODE = re.compile(r"^[a-z]{2,3}(-[a-z0-9]{2,8})*$")
+
+
+def _validate_label_languages(codes: tuple[str, ...]) -> None:
+    invalid = [code for code in codes if not _LANGUAGE_CODE.match(code)]
+    if invalid:
+        raise ValueError(f"Invalid label language codes: {invalid}")
+    if len(set(codes)) != len(codes):
+        raise ValueError("LABEL_LANGUAGES contains duplicates")
+    if LABEL_FALLBACK_LANGUAGE not in codes:
+        raise ValueError("LABEL_LANGUAGES must include the English fallback")
+    if LABEL_DEFAULT_FOR_ALL_LANGUAGES in codes:
+        raise ValueError("'mul' is a fallback, not a selectable label language")
+
+
+_validate_label_languages(LABEL_LANGUAGES)
+
+
+def normalize_label_language(value: Optional[str]) -> Optional[str]:
+    """Return the configured code for ``value``, or ``None`` if unsupported.
+
+    Matching ignores case and accepts ``_`` for ``-``; a regional variant falls
+    back to its base language when only that is configured (``pt-BR`` -> ``pt``).
+    """
+    if not value or not isinstance(value, str):
+        return None
+    code = value.strip().lower().replace("_", "-")
+    if not _LANGUAGE_CODE.match(code):
+        return None
+    if code in LABEL_LANGUAGES:
+        return code
+    base = code.split("-", 1)[0]
+    return base if base in LABEL_LANGUAGES else None
+
+
+def _configured_default() -> str:
+    raw = os.environ.get(LABEL_LANGUAGE_ENV)
+    code = normalize_label_language(raw)
+    if raw and not code:
+        logger.warning(
+            "%s=%r is not a configured label language; using %r",
+            LABEL_LANGUAGE_ENV, raw, LABEL_FALLBACK_LANGUAGE,
+        )
+    return code or LABEL_FALLBACK_LANGUAGE
+
+
+DEFAULT_LABEL_LANGUAGE = _configured_default()
+
+
+def resolve_label_language(value: Optional[str]) -> str:
+    """Pick the label language for a request: valid ``value`` or the default."""
+    return normalize_label_language(value) or DEFAULT_LABEL_LANGUAGE
+
+
+def label_language_chain(language: str) -> tuple[str, ...]:
+    """Ordered languages to try for a label, ending with the English fallback."""
+    chain = (
+        normalize_label_language(language) or DEFAULT_LABEL_LANGUAGE,
+        LABEL_DEFAULT_FOR_ALL_LANGUAGES,
+        LABEL_FALLBACK_LANGUAGE,
+    )
+    return tuple(dict.fromkeys(chain))
+
+
+def validation_languages() -> tuple[str, ...]:
+    """Languages wbgetentities must return for gap validation to work."""
+    return tuple(dict.fromkeys(
+        prop.generation.language
+        for prop in implemented_properties()
+        if prop.generation.kind == RULE_MISSING_DESCRIPTION
+    ))
+
+
+def entity_languages(language: str) -> tuple[str, ...]:
+    """Every language one wbgetentities call needs for labels and validation."""
+    return tuple(dict.fromkeys(label_language_chain(language) + validation_languages()))

@@ -21,5 +21,6 @@
 	"scout-account-logout": "Log out",
 	"scout-account-contributions": "Contributions",
 	"scout-language-label": "Interface language",
-	"scout-footer-report-issue": "Report an issue"
+	"scout-footer-report-issue": "Report an issue",
+	"scout-label-fallback": "No label in your language yet"
 }

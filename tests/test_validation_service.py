@@ -39,7 +39,7 @@ def test_missing_reference_stays_closed_when_all_statements_are_sourced():
 
 
 def test_filter_open_tasks_hydrates_english_labels(monkeypatch):
-    monkeypatch.setattr(validation, "get_entities", lambda qids: {
+    monkeypatch.setattr(validation, "get_entities", lambda qids, **_: {
         "Q1": {
             "claims": {},
             "labels": {"en": {"value": "Ada Lovelace"}},
@@ -53,7 +53,7 @@ def test_filter_open_tasks_hydrates_english_labels(monkeypatch):
 
 
 def test_missing_label_falls_back_to_the_qid(monkeypatch):
-    monkeypatch.setattr(validation, "get_entities", lambda qids: {
+    monkeypatch.setattr(validation, "get_entities", lambda qids, **_: {
         "Q1": {"claims": {}},
     })
 
@@ -65,7 +65,7 @@ def test_missing_label_falls_back_to_the_qid(monkeypatch):
 
 
 def test_qid_placeholder_is_hydrated_on_the_next_check(monkeypatch):
-    monkeypatch.setattr(validation, "get_entities", lambda qids: {
+    monkeypatch.setattr(validation, "get_entities", lambda qids, **_: {
         "Q1": {
             "claims": {},
             "labels": {"en": {"value": "Ada Lovelace"}},
@@ -80,7 +80,7 @@ def test_qid_placeholder_is_hydrated_on_the_next_check(monkeypatch):
 
 
 def test_filter_open_tasks_keeps_open_and_drops_resolved(monkeypatch):
-    monkeypatch.setattr(validation, "get_entities", lambda qids: {
+    monkeypatch.setattr(validation, "get_entities", lambda qids, **_: {
         "Q1": {"claims": {}},
         "Q2": {"claims": {"P569": [{}]}},
     })
@@ -95,7 +95,7 @@ def test_filter_open_tasks_keeps_open_and_drops_resolved(monkeypatch):
 def test_filter_open_tasks_batches_unique_qids(monkeypatch):
     seen = {}
 
-    def fake_get_entities(qids):
+    def fake_get_entities(qids, **_):
         seen["qids"] = qids
         return {}
 
@@ -108,7 +108,7 @@ def test_filter_open_tasks_batches_unique_qids(monkeypatch):
 def test_filter_open_tasks_memoizes_for_the_page(monkeypatch):
     calls = []
 
-    def fake_get_entities(qids):
+    def fake_get_entities(qids, **_):
         calls.append(list(qids))
         return {qid: {"claims": {}} for qid in qids}
 
@@ -125,7 +125,7 @@ def test_filter_open_tasks_memoizes_for_the_page(monkeypatch):
 
 
 def test_validation_failure_fails_open(monkeypatch):
-    def failing(qids):
+    def failing(qids, **_):
         raise WikidataApiError("API down")
 
     monkeypatch.setattr(validation, "get_entities", failing)
@@ -138,7 +138,7 @@ def test_validation_failure_fails_open(monkeypatch):
 
 
 def test_missing_entity_is_treated_as_unknown_not_resolved(monkeypatch):
-    monkeypatch.setattr(validation, "get_entities", lambda qids: {})
+    monkeypatch.setattr(validation, "get_entities", lambda qids, **_: {})
 
     open_tasks, resolved = validation.filter_open_tasks([task("Q1")])
 

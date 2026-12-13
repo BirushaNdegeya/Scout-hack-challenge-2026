@@ -48,7 +48,10 @@ def client(temp_db, monkeypatch):
     monkeypatch.setattr(
         tasks_routes,
         "filter_open_tasks",
-        lambda tasks, memoized=False: (list(tasks), []),
+        lambda tasks, memoized=False, language=None: (list(tasks), []),
+    )
+    monkeypatch.setattr(
+        tasks_routes, "localize_labels", lambda tasks, language=None: tasks
     )
     with flask_app.app.test_client() as c:
         yield c

@@ -2,7 +2,8 @@
 
 A single wbgetentities call can check up to 50 items at once, which makes it
 far cheaper than a SPARQL query. It supplies both the fresh gap state and the
-English label, so cached tasks never need the expensive label service.
+item labels (in the languages requested), so cached tasks never need the
+expensive label service.
 """
 
 import logging
