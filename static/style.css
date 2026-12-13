@@ -1027,6 +1027,40 @@ button.campaign-action:disabled { cursor: wait; }
     gap: 4px;
 }
 
+.campaign-search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 220px;
+}
+
+.campaign-search input {
+    width: 100%;
+    padding: 9px 34px 9px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+}
+
+.campaign-search input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.campaign-search button {
+    position: absolute;
+    right: 7px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+}
+
 .filter-group button {
     padding: 4px 12px;
     font-size: 13px;

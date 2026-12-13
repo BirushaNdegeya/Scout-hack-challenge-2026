@@ -21,7 +21,7 @@ def is_campaign_maintainer(username):
     return username.strip().casefold() in maintainers
 
 
-def get_campaigns(status=None, include_unpublished=False):
+def get_campaigns(status=None, search=None, include_unpublished=False):
     ensure_schema()
     with closing(get_connection()) as conn:
         has_campaigns = conn.execute(
@@ -68,6 +68,14 @@ def get_campaigns(status=None, include_unpublished=False):
 
     if status in VALID_CAMPAIGN_STATUSES:
         campaigns = [campaign for campaign in campaigns if campaign["status"] == status]
+    search_text = search.strip().casefold() if isinstance(search, str) else ""
+    if search_text:
+        campaigns = [
+            campaign
+            for campaign in campaigns
+            if search_text in campaign["name"].casefold()
+            or search_text in campaign["description"].casefold()
+        ]
     return campaigns
 
 

@@ -40,6 +40,15 @@
         <div class="section-heading-row">
             <h2 id="campaigns-heading" class="sr-only">All campaigns</h2>
             <div class="filter-group" role="group" aria-label="Filter campaigns by status">
+                <label class="campaign-search">
+                    <span class="sr-only">Search campaigns by title or description</span>
+                    <input id="campaignSearch" type="search"
+                           placeholder="Search campaigns"
+                           aria-label="Search campaigns by title or description"
+                           autocomplete="off">
+                    <button id="clearCampaignSearch" type="button"
+                            aria-label="Clear campaign search" hidden>×</button>
+                </label>
                 <label for="statusFilter" class="sr-only">Status</label>
                 <select id="statusFilter" aria-label="Filter by status">
                     <option value="all" selected>All statuses</option>
@@ -68,6 +77,8 @@
 const TASK_LABELS = {{ task_labels_json | tojson }};
 const CAMPAIGN_PAGE_SIZE = 10;
 let currentStatusFilter = "all";
+let currentCampaignSearch = "";
+let campaignSearchTimer = null;
 
 function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -79,9 +90,11 @@ async function showCampaigns() {
     const list = document.getElementById("campaignList");
     const status = document.getElementById("campaignsStatus");
     try {
-        const url = currentStatusFilter === "all"
-            ? "/api/tasks/campaigns"
-            : `/api/tasks/campaigns?status=${encodeURIComponent(currentStatusFilter)}`;
+        const params = new URLSearchParams();
+        if (currentStatusFilter !== "all") params.set("status", currentStatusFilter);
+        if (currentCampaignSearch) params.set("search", currentCampaignSearch);
+        const query = params.toString();
+        const url = query ? `/api/tasks/campaigns?${query}` : "/api/tasks/campaigns";
         const response = await fetch(url);
         if (!response.ok) throw new Error(`Request failed (${response.status})`);
         const campaigns = await response.json();
@@ -132,6 +145,22 @@ async function showCampaigns() {
 document.getElementById("statusFilter").addEventListener("change", function () {
     currentStatusFilter = this.value;
     showCampaigns();
+});
+
+const campaignSearch = document.getElementById("campaignSearch");
+const clearCampaignSearch = document.getElementById("clearCampaignSearch");
+campaignSearch.addEventListener("input", function () {
+    currentCampaignSearch = this.value.trim();
+    clearCampaignSearch.hidden = !currentCampaignSearch;
+    clearTimeout(campaignSearchTimer);
+    campaignSearchTimer = setTimeout(showCampaigns, 200);
+});
+clearCampaignSearch.addEventListener("click", function () {
+    campaignSearch.value = "";
+    currentCampaignSearch = "";
+    clearCampaignSearch.hidden = true;
+    showCampaigns();
+    campaignSearch.focus();
 });
 
 function renderTask(task) {

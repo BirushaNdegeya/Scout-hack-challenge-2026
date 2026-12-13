@@ -387,6 +387,23 @@ def test_campaigns_list_can_filter_by_status(client):
     assert response.get_json()[0]["status"] == "draft"
 
 
+def test_campaigns_list_can_search_name_and_description(client):
+    response = client.get("/api/tasks/campaigns?search=AFRICAN")
+
+    assert response.status_code == 200
+    assert {campaign["id"] for campaign in response.get_json()} == {
+        "african_writers",
+        "politicians_cleanup",
+        "women_in_science",
+    }
+
+    response = client.get(
+        "/api/tasks/campaigns?search=people&status=published"
+    )
+    assert response.status_code == 200
+    assert response.get_json() == []
+
+
 def test_campaigns_page_serves_full_campaign_listing(client):
     res = client.get("/campaigns")
 
@@ -405,6 +422,7 @@ def test_campaigns_page_serves_full_campaign_listing(client):
     assert b"class=\"task-open\"" in res.data
     assert b'id="statusFilter"' in res.data
     assert b"All statuses" in res.data
+    assert b'id="campaignSearch"' in res.data
 
 
 def test_published_campaigns_have_stable_detail_pages(client):
