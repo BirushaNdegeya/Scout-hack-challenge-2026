@@ -101,3 +101,4 @@ hint that the item still needs a label in your language.
 - `services/property_catalog.py` — topics and missing-property definitions.
 - `services/sparql_builder.py` — Wikidata queries.
 - `data/tasks.db` — local SQLite database.
+User Guide 
