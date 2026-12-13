@@ -108,3 +108,138 @@ hint that the item still needs a label in your language.
 - `services/sparql_builder.py` — Wikidata queries.
 - `data/tasks.db` — local SQLite database.
 User Guide 
+
+## Campaign API Documentation
+
+Scout provides API endpoints for listing available campaigns and retrieving tasks from a selected campaign.
+
+### 1. List campaigns
+
+**Endpoint:** `GET /api/tasks/campaigns`
+
+This endpoint returns published campaigns by default.
+
+**Optional query parameters:**
+
+- `status`: Filter campaigns by status (`draft`, `published`, `unpublished`, or `archived`).
+- `search`: Search campaign names and descriptions.
+
+**Example request:**
+
+```http
+GET /api/tasks/campaigns
+```
+
+To filter by status:
+
+```http
+GET /api/tasks/campaigns?status=published
+```
+
+To search for a campaign:
+
+```http
+GET /api/tasks/campaigns?search=African
+```
+
+**Response:**
+
+The endpoint returns a JSON array of campaign objects. Each campaign contains:
+
+- `id`: Unique campaign identifier.
+- `name`: Campaign name.
+- `description`: Campaign description.
+- `country`: Campaign country.
+- `geographic_scope`: Geographic coverage.
+- `topic`: Campaign topic.
+- `status`: Campaign status.
+- `task_types`: List of task types included in the campaign.
+
+### 2. Run a campaign
+
+**Endpoint:** `GET /api/tasks/campaign/<campaign_id>`
+
+Replace `<campaign_id>` with the ID of the campaign you want to run.
+
+**Optional query parameters:**
+
+- `cursor`: Identifies where the next page of tasks should begin.
+- `limit`: Number of tasks to retrieve. The value must be between 1 and the configured `QUERY_LIMIT`.
+
+**Example request:**
+
+```http
+GET /api/tasks/campaign/nigerian_musicians
+```
+
+To request one task per page:
+
+```http
+GET /api/tasks/campaign/nigerian_musicians?limit=1
+```
+
+**Successful response:**
+
+The endpoint returns a JSON object containing:
+
+- `tasks`: List of retrieved tasks.
+- `nextCursor`: Cursor for retrieving the next page, or `null` when there is no next page.
+- `hasMore`: Indicates whether more tasks are available.
+- `discovering`: Indicates that Scout is still discovering tasks when the first page is empty.
+
+**Example response:**
+
+```json
+{
+  "tasks": [],
+  "nextCursor": null,
+  "hasMore": false,
+  "discovering": true
+}
+```
+
+### 3. Empty task pools
+
+A campaign may not have tasks immediately available.
+
+When the first page contains no tasks, the endpoint still returns HTTP `200 OK` with an empty `tasks` array and `discovering: true`.
+
+Scout queues a refresh for the relevant task pools. This does not mean the campaign request has failed.
+
+### 4. Error responses
+
+The campaign endpoint can return the following errors:
+
+| HTTP status | Error message | Meaning |
+|---|---|---|
+| 400 | `Invalid campaign cursor` | The cursor is invalid or negative. |
+| 400 | `Invalid campaign limit` | The limit is not a valid integer. |
+| 400 | `Campaign limit must be between 1 and ...` | The limit is outside the allowed range. |
+| 404 | `Campaign not found` | The requested campaign does not exist or is not available. |
+| 500 | `Campaign country could not be resolved` | Scout could not resolve the campaign country. |
+| 500 | `Campaign failed` | An unexpected error occurred while retrieving campaign tasks. |
+
+Error responses are returned as JSON objects containing an `error` field.
+
+### 5. Pagination
+
+When more tasks are available, use the `nextCursor` value from the previous response to request the next page.
+
+For example:
+
+```http
+GET /api/tasks/campaign/nigerian_musicians?limit=1&cursor=123
+```
+
+Replace `123` with the actual `nextCursor` returned by the previous response.
+
+Continue requesting pages until `hasMore` is `false` or `nextCursor` is `null`.
+
+### 6. Implementation references
+
+The campaign API is implemented and tested in:
+
+- `routes/tasks.py` — Campaign API routes and responses.
+- `services/campaigns.py` — Campaign retrieval and filtering.
+- `tests/test_api.py` — API tests and expected behaviour.
+- 
