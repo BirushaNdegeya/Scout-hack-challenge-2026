@@ -70,9 +70,12 @@ def _query_wikidata(resolved, topic, task_type, limit, language):
         topic,
         task_type,
         limit=limit,
+        language=language,
     )
     raw_tasks = run_query(query)
-    tasks = build_tasks(raw_tasks, resolved, topic, task_type)
+    tasks = build_tasks(
+        raw_tasks, resolved, topic, task_type, language=language
+    )
     tasks, _ = filter_open_tasks(tasks, memoized=True, language=language)
     return tasks
 

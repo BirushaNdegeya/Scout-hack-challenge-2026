@@ -22,5 +22,6 @@
 	"scout-account-contributions": "Michango",
 	"scout-language-label": "Lugha ya kiolesura",
 	"scout-footer-report-issue": "Ripoti tatizo",
-	"scout-label-fallback": "Bado hakuna lebo katika lugha yako"
+	"scout-label-fallback": "Bado hakuna lebo katika lugha yako",
+	"scout-gap-language": "Ongeza maelezo kwa $1"
 }

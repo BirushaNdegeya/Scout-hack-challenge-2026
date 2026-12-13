@@ -22,5 +22,6 @@
 	"scout-account-contributions": "Contributions",
 	"scout-language-label": "Langue de l’interface",
 	"scout-footer-report-issue": "Signaler un problème",
-	"scout-label-fallback": "Pas encore de libellé dans votre langue"
+	"scout-label-fallback": "Pas encore de libellé dans votre langue",
+	"scout-gap-language": "Ajoutez la description en $1"
 }

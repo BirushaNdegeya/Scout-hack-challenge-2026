@@ -22,5 +22,6 @@
 	"scout-account-contributions": "Onyinye",
 	"scout-language-label": "Asụsụ ihuenyo",
 	"scout-footer-report-issue": "Kọọ nsogbu",
-	"scout-label-fallback": "Enweghị aha n’asụsụ gị ugbu a"
+	"scout-label-fallback": "Enweghị aha n’asụsụ gị ugbu a",
+	"scout-gap-language": "Tinye nkọwa: $1"
 }
