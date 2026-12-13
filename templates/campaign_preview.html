@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <meta name="description" content="Private preview of a Scout campaign.">
+    <title>Preview {{ campaign.name }} — Scout campaign</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css?v=9">
+</head>
+<body>
+<header class="site-header">
+    <div class="inner">
+        <a class="brand" href="/">Scout</a>
+        <nav class="site-nav" aria-label="Main navigation">
+            <a href="/">Task finder</a>
+            <a href="/campaigns">Campaigns</a>
+            <a href="/campaigns/manage" aria-current="page">Manage campaigns</a>
+            {% include "_account.html" %}
+        </nav>
+    </div>
+</header>
+
+<main>
+    <nav class="campaign-breadcrumb" aria-label="Breadcrumb">
+        <a href="/campaigns/manage">Manage campaigns</a>
+        <span aria-hidden="true">/</span>
+        <a href="{{ url_for('edit_campaign', campaign_id=campaign.id) }}">Edit campaign</a>
+        <span aria-hidden="true">/</span>
+        <span>Preview</span>
+    </nav>
+
+    <p class="campaign-preview-notice" role="status">
+        Preview only — this campaign is not being published by viewing this page.
+        {% if campaign.is_published %}This preview is not publicly indexed.{% else %}Only authorized maintainers can view this unpublished campaign.{% endif %}
+    </p>
+    {% if error %}
+    <p class="campaign-edit-error" role="alert">{{ error }}</p>
+    {% endif %}
+
+    {% set preview = true %}
+    {% include "_campaign_overview.html" %}
+
+    <section class="campaign-task-section campaign-task-preview"
+             aria-labelledby="campaign-tasks-heading">
+        <div class="section-heading-row">
+            <div>
+                <h2 id="campaign-tasks-heading">Campaign tasks</h2>
+                <p class="section-desc">A sample of how matching tasks will appear on the public campaign page.</p>
+            </div>
+        </div>
+        <p class="campaign-sample-label">Illustrative sample — not a live Wikidata task</p>
+        <ul class="task-list" aria-label="Illustrative campaign task">
+            <li>
+                <div class="task-head">
+                    <span class="task-title">{{ sample_task.label }}</span>
+                    <span class="badge badge-{{ sample_task.difficulty }}">{{ sample_task.difficulty }}</span>
+                </div>
+                <p class="task-meta">{{ sample_task.country }} · {{ sample_task.topic }}</p>
+                <p class="task-missing"><span class="label">Missing: </span>{{ sample_task.property }}</p>
+                {% if sample_task.taskType == "missing_reference" %}
+                <p class="task-message">{{ sample_task.message }}</p>
+                {% endif %}
+                <p class="task-detail"><span class="label">What to do: </span><strong>{{ sample_task.action }}</strong></p>
+                {% if sample_task.hint %}
+                <p class="task-hint"><span class="label">Where to look: </span>{{ sample_task.hint }}</p>
+                {% endif %}
+                <p class="task-open"><span>Task links appear here when live tasks are available.</span></p>
+            </li>
+        </ul>
+    </section>
+
+    <div class="campaign-preview-actions">
+        <a class="campaign-detail-link"
+           href="{{ url_for('edit_campaign', campaign_id=campaign.id) }}">Back to editing</a>
+        <a class="campaign-detail-link" href="{{ url_for('manage_campaigns') }}">Manage campaigns</a>
+    </div>
+</main>
+
+<footer class="site-footer">
+    <div class="inner">
+        <span><a href="/campaigns/manage">Manage campaigns</a></span>
+    </div>
+</footer>
+</body>
+</html>

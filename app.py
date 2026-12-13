@@ -6,6 +6,7 @@ from flask import (
     Flask,
     abort,
     flash,
+    make_response,
     redirect,
     render_template,
     request,
@@ -29,6 +30,8 @@ from services.campaigns import (
     validate_campaign_update,
 )
 from services.property_catalog import (
+    get_property,
+    get_topic,
     property_applicability_map,
     property_options,
     task_labels,
@@ -244,6 +247,91 @@ def edit_campaign(campaign_id):
 
     flash("Campaign changes saved.", "success")
     return redirect(url_for("manage_campaigns"))
+
+
+def _render_campaign_preview(campaign, status=200, error=None):
+    task_type = campaign["task_types"][0]
+    task_definition = get_property(task_type)
+    topic_definition = get_topic(campaign["topic"])
+    sample_task = {
+        "label": f"Example {topic_definition.label.lower()} item",
+        "country": campaign["geographic_scope"] or campaign["country"],
+        "topic": topic_definition.label,
+        "taskType": task_type,
+        "message": task_definition.message,
+        "property": task_definition.display_label,
+        "action": task_definition.action,
+        "difficulty": task_definition.difficulty,
+        "hint": task_definition.hint,
+    }
+    response = make_response(
+        render_template(
+            "campaign_preview.html",
+            campaign=campaign,
+            sample_task=sample_task,
+            error=error,
+        ),
+        status,
+    )
+    response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
+@app.route(
+    "/campaigns/manage/<campaign_id>/preview",
+    methods=["GET", "POST"],
+)
+def preview_campaign(campaign_id):
+    _, response = _require_campaign_maintainer()
+    if response is not None:
+        return response
+
+    campaigns = get_campaigns(include_unpublished=True)
+    campaign = next(
+        (item for item in campaigns if item["id"] == campaign_id),
+        None,
+    )
+    if campaign is None:
+        abort(404)
+    if request.method == "GET":
+        return _render_campaign_preview(campaign)
+
+    _validate_campaign_csrf()
+    try:
+        expected_revision = int(request.form.get("revision", ""))
+    except (TypeError, ValueError):
+        abort(400, description="Invalid campaign revision")
+    if expected_revision != campaign["revision"]:
+        return _render_campaign_preview(
+            campaign,
+            status=409,
+            error=(
+                "This campaign changed since you opened the editor. "
+                "This preview shows the latest saved version."
+            ),
+        )
+
+    values = {
+        "name": request.form.get("name", ""),
+        "description": request.form.get("description", ""),
+        "country": request.form.get("country", ""),
+        "geographic_scope": request.form.get("geographic_scope", ""),
+        "topic": request.form.get("topic", ""),
+        "task_types": request.form.getlist("task_types"),
+    }
+    try:
+        changes = validate_campaign_update(values)
+    except ValueError as exc:
+        return render_template(
+            "campaign_edit.html",
+            campaign=campaign,
+            values=values,
+            csrf_token=_campaign_csrf_token(),
+            error=str(exc),
+        ), 400
+
+    return _render_campaign_preview({**campaign, **changes})
 
 
 @app.route(

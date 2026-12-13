@@ -44,6 +44,9 @@ def test_campaign_management_requires_an_authorized_maintainer(client):
     sign_in(client, "Regular Editor")
     assert client.get("/campaigns/manage").status_code == 403
     assert client.get("/campaigns/manage/nigerian_musicians/edit").status_code == 403
+    assert client.get(
+        "/campaigns/manage/nigerian_musicians/preview"
+    ).status_code == 403
     assert client.get("/campaigns").status_code == 200
 
 
@@ -88,6 +91,10 @@ def test_maintainer_can_unpublish_and_republish_without_losing_campaign_history(
     assert b"Nigerian Musicians" in hidden_manage_page.data
     assert b"unpublished" in hidden_manage_page.data
     assert b"Republish" in hidden_manage_page.data
+    preview = client.get(f"/campaigns/manage/{campaign_id}/preview")
+    assert preview.status_code == 200
+    assert b"Preview only" in preview.data
+    assert preview.headers["X-Robots-Tag"].startswith("noindex")
 
     conn = sqlite3.connect(temp_db)
     campaign = conn.execute(
@@ -280,6 +287,58 @@ def test_campaign_edit_rejects_stale_revision_without_overwriting(client):
         if campaign["id"] == "nigerian_musicians"
     )
     assert public_campaign["name"] == "First saved name"
+
+
+def test_campaign_preview_is_private_unindexed_and_uses_public_presentation(client):
+    sign_in(client, "Trusted Editor")
+
+    response = client.get("/campaigns/manage/nigerian_musicians/preview")
+
+    assert response.status_code == 200
+    assert response.headers["X-Robots-Tag"] == "noindex, nofollow, noarchive"
+    assert b'<meta name="robots" content="noindex, nofollow, noarchive">' in response.data
+    assert b"class=\"campaign-image-fallback\"" in response.data
+    assert b"Campaign filters" in response.data
+    assert b"Illustrative sample" in response.data
+    assert b"task-list" in response.data
+    assert b"Preview only" in response.data
+
+
+def test_campaign_preview_shows_unsaved_changes_without_persisting(client, temp_db):
+    sign_in(client, "Trusted Editor")
+    client.get("/campaigns/manage/nigerian_musicians/edit")
+    csrf_token = _csrf_token(client)
+
+    response = client.post(
+        "/campaigns/manage/nigerian_musicians/preview",
+        data={
+            "csrf_token": csrf_token,
+            "revision": "1",
+            "name": "Preview-only campaign name",
+            "description": "Preview-only description.",
+            "country": "Nigeria",
+            "geographic_scope": "Northern Nigeria",
+            "topic": "musicians",
+            "task_types": ["missing_birthdate"],
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["X-Robots-Tag"].startswith("noindex")
+    assert b"Preview-only campaign name" in response.data
+    assert b"Northern Nigeria" in response.data
+    assert b"Date of birth" in response.data
+
+    conn = sqlite3.connect(temp_db)
+    campaign = conn.execute(
+        "SELECT name, description FROM campaigns "
+        "WHERE id = 'nigerian_musicians'"
+    ).fetchone()
+    conn.close()
+    assert campaign == (
+        "Nigerian Musicians",
+        "Help document Nigerian musicians by adding missing birth dates and music genres.",
+    )
 
 
 @pytest.mark.parametrize(

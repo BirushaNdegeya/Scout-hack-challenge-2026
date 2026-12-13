@@ -68,7 +68,9 @@ $env:CAMPAIGN_MAINTAINERS="EditorOne,Editor Two"
 
 Maintainers must also sign in through Wikimedia OAuth. The management page is
 available at `/campaigns/manage`, where they can edit campaigns and manage
-publication status.
+publication status. The **Preview appearance** action shows a private,
+non-indexed rendering of a saved campaign; the edit form can preview unsaved
+changes in a separate tab before saving or publishing.
 
 ## If tasks do not load
 

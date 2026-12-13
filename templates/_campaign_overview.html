@@ -1,0 +1,35 @@
+<section class="campaign-detail" aria-labelledby="campaign-title">
+    <div class="campaign-image-fallback" role="img"
+         aria-label="Illustrative Scout campaign artwork">
+        <span class="campaign-image-mark" aria-hidden="true">S</span>
+        <span>Scout campaign</span>
+    </div>
+    <p class="eyebrow">Curated Wikidata campaign</p>
+    <div class="campaign-detail-heading">
+        <h1 id="campaign-title">{{ campaign.name }}</h1>
+        {% if preview %}
+        <span class="campaign-status campaign-status--preview">Preview only</span>
+        {% else %}
+        <span class="campaign-status">Published</span>
+        {% endif %}
+    </div>
+    <p class="campaign-description">{{ campaign.description }}</p>
+    <dl class="campaign-facts">
+        <div><dt>Geographic scope</dt><dd>{{ campaign.geographic_scope or campaign.country }}</dd></div>
+        <div><dt>Topic</dt><dd>{{ campaign.topic | replace("_", " ") | title }}</dd></div>
+    </dl>
+    <div class="campaign-task-types">
+        <h2>Campaign filters</h2>
+        <ul aria-label="Included task types">
+            {% for task_type in campaign.task_types %}
+            <li>{{ task_labels_json.get(task_type, task_type | replace("_", " ") | title) }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% if not preview %}
+    <p class="campaign-useful-links">
+        <a href="/?campaign={{ campaign.id }}#finder">Open in task finder</a>
+        <a href="https://query.wikidata.org/" target="_blank" rel="noopener">Wikidata Query Service ↗</a>
+    </p>
+    {% endif %}
+</section>
