@@ -92,10 +92,138 @@ hint that the item still needs a label in your language.
 
 ## If tasks do not load
 
-1. Confirm the app is running from this repository directory.
-2. Check that port `5000` is not being used by another Scout process.
-3. Try the API directly: <http://127.0.0.1:5000/api/tasks/countries>
-4. Check the terminal for Wikidata Query Service errors.
+
+## Troubleshooting
+
+Use the checks below when Scout does not start, returns no tasks, or has
+problems connecting to Wikidata or Wikimedia.
+
+### 1. Application startup failures
+
+**Symptoms:** The application does not start, reports a missing module,
+or displays an error about port `5000`.
+
+**Diagnostic commands:**
+
+Run these commands from the Scout repository directory, with the virtual
+environment activated:
+
+```bash
+python --version
+pip install -r requirements.txt -r requirements-dev.txt
+python app.py
+```
+
+On Windows PowerShell, check whether port `5000` is already in use:
+
+```powershell
+Get-NetTCPConnection -LocalPort 5000 -State Listen
+```
+
+On macOS or Linux, use:
+
+```bash
+lsof -i :5000
+```
+
+**Safe corrective actions:**
+
+- Install the project dependencies if a module is missing.
+- Confirm that you are running the application from the repository directory.
+- If another process is using port `5000`, identify it before stopping it.
+- Do not terminate an unfamiliar process just to free the port.
+
+### 2. Empty task results
+
+**Symptoms:** Scout loads successfully but displays no tasks.
+
+**Diagnostic command:**
+
+```bash
+curl -i http://127.0.0.1:5000/api/tasks/countries
+```
+
+**Safe corrective actions:**
+
+- Confirm that the API responds successfully.
+- Try a different country, topic, or property filter.
+- Check the application terminal for errors.
+- Allow Scout time to discover tasks for the selected filters.
+- Confirm that the selected filters are supported by the property catalog.
+
+An empty result does not necessarily mean the application is broken.
+
+### 3. Wikidata Query Service (WDQS) timeouts
+
+**Symptoms:** Task searches take too long or fail because Wikidata
+does not respond in time.
+
+**Diagnostic commands:**
+
+Check whether the Wikidata Query Service endpoint is reachable:
+
+```bash
+curl -I https://query.wikidata.org/sparql
+```
+
+Also check the application terminal for connection or timeout errors.
+
+**Safe corrective actions:**
+
+- Check your internet connection.
+- Wait briefly before trying the search again.
+- Avoid repeatedly sending the same request in quick succession.
+- Try again later if the Wikidata Query Service is temporarily unavailable.
+
+### 4. Database-path errors
+
+**Symptoms:** Scout reports that it cannot open or access its SQLite database.
+
+**Diagnostic command:**
+
+```bash
+python -c "from database.db import get_db_path; from pathlib import Path; p = Path(get_db_path()); print('Database:', p); print('Parent exists:', p.parent.exists()); print('Parent writable:', p.parent.is_dir())"
+```
+
+**Safe corrective actions:**
+
+- Confirm that the database directory exists.
+- Ensure the application has permission to access the directory.
+- Check whether `SCOUT_DB_PATH` points to the intended database location.
+- If using a custom path, ensure its parent directory exists and is writable.
+- Do not delete the existing database to fix a path error, as it may contain saved task data.
+
+By default, Scout stores its database at `data/tasks.db`.
+
+### 5. Wikimedia OAuth configuration failures
+
+**Symptoms:** Wikimedia sign-in fails, the callback returns an error,
+or users cannot complete authentication.
+
+**Diagnostic command:**
+
+On Windows PowerShell:
+
+```powershell
+Get-ChildItem Env:SECRET_KEY,Env:WIKIMEDIA_CLIENT_ID,Env:WIKIMEDIA_CLIENT_SECRET,Env:WIKIMEDIA_REDIRECT_URI
+```
+
+On macOS or Linux:
+
+```bash
+python -c "import os; keys=['SECRET_KEY','WIKIMEDIA_CLIENT_ID','WIKIMEDIA_CLIENT_SECRET','WIKIMEDIA_REDIRECT_URI']; print('\n'.join(f'{key}: {bool(os.environ.get(key))}' for key in keys))"
+```
+
+**Safe corrective actions:**
+
+- Set the required OAuth environment variables.
+- Confirm that the client ID and client secret match the registered Wikimedia application.
+- Ensure that the redirect URI matches the callback registered with Wikimedia.
+- Set a stable `SECRET_KEY` for local sessions.
+- Never publish or commit your Wikimedia client secret.
+
+Browsing Scout does not require Wikimedia login. OAuth is only needed for sign-in features.
+
 
 ## Main files
 
