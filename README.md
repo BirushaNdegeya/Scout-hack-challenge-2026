@@ -90,6 +90,133 @@ QID. Each task reports where its label came from in `labelLanguage`. When a
 card shows another language's label, a small badge such as `EN` marks it, a
 hint that the item still needs a label in your language.
 
+## API reference
+
+Scout exposes task and campaign data under `/api/tasks`. The examples below
+use a locally running Scout instance at `http://127.0.0.1:5000`.
+
+### List tasks
+
+```text
+GET /api/tasks/?country=Q1033&topic=writers&type=missing_birthdate&limit=10
+```
+
+The trailing slash is optional. Supported query parameters are:
+
+| Parameter | Description | Default |
+| --- | --- | --- |
+| `country` | Country name or Wikidata QID. Use `all` for all countries, or `africa` for the continent. | `all` |
+| `topic` | Topic filter, or `all`. | `all` |
+| `type` | Missing-property task type, or `any`. | `any` |
+| `difficulty` | Optional difficulty: `beginner`, `intermediate`, or `general`. | No filter |
+| `lang` | Preferred task-label language when supported by Scout. | Server default |
+| `limit` | Number of results, from 1 through 20. | `20` |
+| `cursor` | Non-negative cursor for the next cached page. | No cursor |
+| `live` | `1` or `true` changes fallback cache-status handling. | `0` |
+| `meta` | Accepted as a compatibility flag; it does not currently change the response. | `0` |
+
+Successful responses are JSON objects. This is an illustrative response
+shape; task availability depends on Wikidata and the local cache:
+
+```json
+{
+  "tasks": [
+    {
+      "qid": "Q12345",
+      "label": "Example item",
+      "labelLanguage": "en",
+      "country": "Nigeria",
+      "topic": "writers",
+      "taskType": "missing_birthdate"
+    }
+  ],
+  "total": 1,
+  "limit": 10,
+  "labelLanguage": "en",
+  "cursor": null,
+  "nextCursor": null,
+  "capped": false,
+  "sampled": false,
+  "discovering": false
+}
+```
+
+`tasks` contains the matching task cards. `total` is the count known for the
+current result or cache pool; `nextCursor` is `null` when there is no next
+page. `discovering` indicates that Scout is populating or recovering the
+cache. Responses may include the `X-Scout-Cache` header with `hit`, `miss`, or
+`queued`.
+
+Invalid selections return HTTP 400 with JSON such as:
+
+```json
+{"error": "Unknown difficulty: 'expert'. Supported: beginner, general, intermediate"}
+```
+
+Unexpected task-generation failures return HTTP 500:
+
+```json
+{"error": "Failed to fetch tasks"}
+```
+
+### List campaigns
+
+```text
+GET /api/tasks/campaigns
+```
+
+Campaigns are returned as a JSON array. Optional filters are:
+
+| Parameter | Description |
+| --- | --- |
+| `status` | `draft`, `published`, `unpublished`, or `archived`. Unsupported values are ignored. |
+| `search` | Case-insensitive text matched against the campaign name and description. |
+
+For example:
+
+```text
+GET /api/tasks/campaigns?status=published&search=writers
+```
+
+An illustrative response is:
+
+```json
+[
+  {
+    "id": "example-campaign",
+    "name": "Example campaign",
+    "description": "An example campaign description.",
+    "country": "Nigeria",
+    "geographic_scope": "Nigeria",
+    "topic": "writers",
+    "status": "published",
+    "task_types": ["missing_birthdate"]
+  }
+]
+```
+
+Only published campaigns are returned by the public endpoint. If the campaign
+database is empty, Scout imports the bundled seed definitions before reading
+it. The campaign list is generated from the local database and does not query
+Wikidata.
+
+### Reproduce the examples locally
+
+Start Scout using the [Quick start](#quick-start) instructions, then run:
+
+```bash
+curl "http://127.0.0.1:5000/api/tasks/campaigns"
+curl "http://127.0.0.1:5000/api/tasks/campaigns?status=published&search=writers"
+curl "http://127.0.0.1:5000/api/tasks/?country=Q1033&topic=writers&type=missing_birthdate&limit=10"
+```
+
+The test suite uses mocked Wikidata responses and does not require live WDQS
+access:
+
+```bash
+python -m pytest
+```
+
 ## Property applicability
 
 Scout uses topics, entity types, and property applicability to determine which
