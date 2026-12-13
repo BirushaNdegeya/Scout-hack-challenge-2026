@@ -1,4 +1,5 @@
 import os
+import re
 from contextlib import closing
 from datetime import datetime, timezone
 
@@ -35,7 +36,12 @@ def get_campaigns(include_unpublished=False):
             f"""
             SELECT c.id, c.name, c.description, c.country, c.geographic_scope,
                    c.topic, c.is_published, c.updated_at, c.updated_by,
-                   c.revision, t.task_type
+                   c.revision,
+                   EXISTS(
+                       SELECT 1 FROM campaign_publication_history AS h
+                       WHERE h.campaign_id = c.id
+                   ) AS has_publication_history,
+                   t.task_type
             FROM campaigns AS c
             LEFT JOIN campaign_task_types AS t ON t.campaign_id = c.id
             {visibility_filter}
@@ -58,6 +64,13 @@ def get_campaigns(include_unpublished=False):
             }
             if include_unpublished:
                 campaign["is_published"] = bool(row["is_published"])
+                campaign["status"] = (
+                    "published"
+                    if row["is_published"]
+                    else "unpublished"
+                    if row["has_publication_history"]
+                    else "draft"
+                )
                 campaign["updated_at"] = row["updated_at"]
                 campaign["updated_by"] = row["updated_by"]
                 campaign["revision"] = row["revision"]
@@ -132,6 +145,61 @@ def validate_campaign_update(values):
 
     cleaned["task_types"] = task_types
     return cleaned
+
+
+def create_campaign(changes, creator):
+    ensure_schema()
+    get_campaigns(include_unpublished=True)
+    created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    slug = re.sub(r"[^a-z0-9]+", "_", changes["name"].casefold()).strip("_")
+    slug = slug or "campaign"
+
+    with closing(get_connection()) as conn:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            campaign_id = slug
+            suffix = 2
+            while conn.execute(
+                "SELECT 1 FROM campaigns WHERE id = ?",
+                (campaign_id,),
+            ).fetchone():
+                campaign_id = f"{slug}_{suffix}"
+                suffix += 1
+
+            position = conn.execute(
+                "SELECT COALESCE(MAX(position), -1) + 1 FROM campaigns"
+            ).fetchone()[0]
+            conn.execute(
+                """
+                INSERT INTO campaigns (
+                    id, name, description, country, geographic_scope, topic,
+                    position, is_published, updated_at, updated_by, revision
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 1)
+                """,
+                (
+                    campaign_id,
+                    changes["name"],
+                    changes["description"],
+                    changes["country"],
+                    changes["geographic_scope"],
+                    changes["topic"],
+                    position,
+                    created_at,
+                    creator,
+                ),
+            )
+            conn.executemany(
+                """
+                INSERT INTO campaign_task_types (campaign_id, task_type, position)
+                VALUES (?, ?, ?)
+                """,
+                [
+                    (campaign_id, task_type, task_position)
+                    for task_position, task_type in enumerate(changes["task_types"])
+                ],
+            )
+
+    return campaign_id
 
 
 def update_campaign(campaign_id, expected_revision, changes, updater):

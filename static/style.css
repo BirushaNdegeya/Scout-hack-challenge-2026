@@ -705,6 +705,11 @@ button.campaign-action:disabled { cursor: wait; }
     color: var(--muted);
 }
 
+.campaign-status--draft {
+    background: var(--mid-bg);
+    color: var(--mid-text);
+}
+
 .campaign-status--preview {
     background: var(--mid-bg);
     color: var(--mid-text);
@@ -742,6 +747,8 @@ button.campaign-action:disabled { cursor: wait; }
 .campaign-admin-actions .campaign-detail-link { margin-right: 0; }
 
 .campaign-admin-actions form { margin: 0; }
+
+.campaign-create-action { margin-bottom: 16px; }
 
 .campaign-edit-form {
     background: var(--surface);

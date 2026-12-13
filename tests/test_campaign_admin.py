@@ -40,9 +40,11 @@ def test_campaign_management_requires_an_authorized_maintainer(client):
     anonymous = client.get("/campaigns/manage")
     assert anonymous.status_code == 302
     assert anonymous.headers["Location"].startswith("/auth/login")
+    assert client.get("/campaigns/manage/new").status_code == 302
 
     sign_in(client, "Regular Editor")
     assert client.get("/campaigns/manage").status_code == 403
+    assert client.get("/campaigns/manage/new").status_code == 403
     assert client.get("/campaigns/manage/nigerian_musicians/edit").status_code == 403
     assert client.get(
         "/campaigns/manage/nigerian_musicians/preview"
@@ -200,6 +202,93 @@ def test_campaign_management_requires_csrf_token(client):
         data={"published": "0"},
     )
     assert response.status_code == 400
+
+
+def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
+    sign_in(client, "Trusted Editor")
+    form = client.get("/campaigns/manage/new")
+
+    assert form.status_code == 200
+    assert b"Save as draft" in form.data
+    assert b"private draft" in form.data
+
+    response = client.post(
+        "/campaigns/manage/new",
+        data={
+            "csrf_token": _csrf_token(client),
+            "name": "New Draft Campaign",
+            "description": "A draft campaign for Nigerian musicians.",
+            "country": "Nigeria",
+            "geographic_scope": "Nigeria",
+            "topic": "musicians",
+            "task_types": ["missing_birthdate"],
+        },
+        follow_redirects=True,
+    )
+
+    assert response.status_code == 200
+    assert b"Draft saved: New Draft Campaign" in response.data
+    assert b"Campaign dashboard" in response.data
+    assert b"id=\"campaign-new_draft_campaign\"" in response.data
+    assert b"campaign-status--draft" in response.data
+    assert b"Draft" in response.data
+    assert b"Publish" in response.data
+
+    public_campaign_ids = {
+        campaign["id"]
+        for campaign in client.get("/api/tasks/campaigns").get_json()
+    }
+    assert "new_draft_campaign" not in public_campaign_ids
+    assert client.get("/campaigns/new_draft_campaign").status_code == 404
+    assert client.get(
+        "/api/tasks/campaign/new_draft_campaign"
+    ).status_code == 404
+
+    conn = sqlite3.connect(temp_db)
+    campaign = conn.execute(
+        "SELECT name, is_published, updated_by, updated_at, revision "
+        "FROM campaigns WHERE id = 'new_draft_campaign'"
+    ).fetchone()
+    task_types = conn.execute(
+        "SELECT task_type FROM campaign_task_types "
+        "WHERE campaign_id = 'new_draft_campaign' ORDER BY position"
+    ).fetchall()
+    conn.close()
+    assert campaign[0:3] == (
+        "New Draft Campaign",
+        0,
+        "Trusted Editor",
+    )
+    assert campaign[3]
+    assert campaign[4] == 1
+    assert task_types == [("missing_birthdate",)]
+
+
+def test_invalid_campaign_draft_is_not_persisted(client, temp_db):
+    sign_in(client, "Trusted Editor")
+    client.get("/campaigns/manage/new")
+
+    response = client.post(
+        "/campaigns/manage/new",
+        data={
+            "csrf_token": _csrf_token(client),
+            "name": "Invalid Draft",
+            "description": "This campaign should not be saved.",
+            "country": "Not a real country",
+            "geographic_scope": "Somewhere",
+            "topic": "musicians",
+            "task_types": ["missing_birthdate"],
+        },
+    )
+
+    assert response.status_code == 400
+    assert b"Scout recognizes" in response.data
+    conn = sqlite3.connect(temp_db)
+    campaign_count = conn.execute(
+        "SELECT COUNT(*) FROM campaigns WHERE id LIKE 'invalid_draft%'"
+    ).fetchone()[0]
+    conn.close()
+    assert campaign_count == 0
 
 
 def test_maintainer_can_edit_campaign_and_changes_are_public(client, temp_db):
