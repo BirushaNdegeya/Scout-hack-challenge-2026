@@ -57,6 +57,17 @@ $env:WIKIMEDIA_REDIRECT_URI="your-registered-callback-url"
 
 The OAuth callback must be registered with Wikimedia. Never commit the client secret.
 
+To allow specific Wikimedia usernames to manage campaign visibility, configure
+the comma-separated `CAMPAIGN_MAINTAINERS` environment variable. Access is
+denied when it is unset:
+
+```powershell
+$env:CAMPAIGN_MAINTAINERS="EditorOne,Editor Two"
+```
+
+Maintainers must also sign in through Wikimedia OAuth. The management page is
+available at `/campaigns/manage`.
+
 ## If tasks do not load
 
 1. Confirm the app is running from this repository directory.

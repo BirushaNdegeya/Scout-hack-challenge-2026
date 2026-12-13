@@ -113,9 +113,18 @@ def ensure_schema():
         country TEXT NOT NULL,
         geographic_scope TEXT NOT NULL,
         topic TEXT NOT NULL,
-        position INTEGER NOT NULL
+        position INTEGER NOT NULL,
+        is_published INTEGER NOT NULL DEFAULT 1
     )
     """)
+    campaign_columns = {
+        row[1] for row in cursor.execute("PRAGMA table_info(campaigns)")
+    }
+    if "is_published" not in campaign_columns:
+        logger.info("Migrating campaigns table: adding is_published column")
+        cursor.execute(
+            "ALTER TABLE campaigns ADD COLUMN is_published INTEGER NOT NULL DEFAULT 1"
+        )
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS campaign_task_types (
         campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
@@ -123,6 +132,15 @@ def ensure_schema():
         position INTEGER NOT NULL,
         PRIMARY KEY (campaign_id, task_type),
         UNIQUE (campaign_id, position)
+    )
+    """)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS campaign_publication_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        campaign_id TEXT NOT NULL REFERENCES campaigns(id),
+        action TEXT NOT NULL CHECK (action IN ('published', 'unpublished')),
+        actor_username TEXT NOT NULL,
+        changed_at TEXT NOT NULL
     )
     """)
 
