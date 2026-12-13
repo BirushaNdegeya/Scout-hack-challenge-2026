@@ -64,11 +64,19 @@
             </div>
             <div>
                 <label for="type">{{ t('scout-finder-property') }}</label>
-                <select id="type" name="type">
+                <div class="property-checkboxes" id="propertyCheckboxes">
                     {% for value, label in property_options %}
-                    <option value="{{ value }}"{% if loop.first %} selected{% endif %}>{{ label }}</option>
+                    <div class="property-option">
+                        <input type="checkbox" id="type_{{ value }}" name="type" value="{{ value }}" {% if loop.first %}checked{% endif %}>
+                        <label for="type_{{ value }}">{{ label }}</label>
+                        {% set prop = property_catalog.get(value) if value != 'any' else none %}
+                        {% if prop %}
+                        <span class="property-description">{{ prop.description }}</span>
+                        {% endif %}
+                    </div>
                     {% endfor %}
-                </select>
+                </div>
+                <input type="hidden" id="type" name="type" value="">
             </div>
             <div>
                 <button class="btn-primary" type="submit" id="findBtn">{{ t('scout-finder-submit') }}</button>
@@ -563,12 +571,63 @@ function restoreSearch() {
     if (!selectIfAvailable("topic", params.get("topic"))) return false;
     // The topic decides which properties are offered.
     document.getElementById("topic").dispatchEvent(new Event("change"));
-    return selectIfAvailable("type", params.get("type"));
+    
+    // Handle multi-select type parameter
+    const typeParam = params.get("type");
+    if (typeParam) {
+        const types = typeParam.split(",").map(t => t.trim());
+        const checkboxes = document.querySelectorAll('#propertyCheckboxes input[type="checkbox"]');
+        checkboxes.forEach(cb => {
+            cb.checked = types.includes(cb.value);
+        });
+        updateTypeHiddenInput();
+    }
+    return true;
+}
+
+// ================= PROPERTY CHECKBOXES =================
+function updateTypeHiddenInput() {
+    const checkboxes = document.querySelectorAll('#propertyCheckboxes input[type="checkbox"]:checked');
+    const values = Array.from(checkboxes).map(cb => cb.value);
+    const hiddenInput = document.getElementById("type");
+    hiddenInput.value = values.join(",");
+}
+
+function setupPropertyCheckboxes() {
+    const container = document.getElementById("propertyCheckboxes");
+    const checkboxes = container.querySelectorAll('input[type="checkbox"]');
+    
+    checkboxes.forEach(cb => {
+        cb.addEventListener("change", function() {
+            // If "any" is checked, uncheck all others
+            if (this.value === "any" && this.checked) {
+                checkboxes.forEach(other => {
+                    if (other.value !== "any") {
+                        other.checked = false;
+                    }
+                });
+            } else if (this.checked) {
+                // If any specific type is checked, uncheck "any"
+                const anyCb = container.querySelector('input[value="any"]');
+                if (anyCb) anyCb.checked = false;
+            }
+            // Ensure at least one is checked
+            const checked = container.querySelectorAll('input[type="checkbox"]:checked');
+            if (checked.length === 0) {
+                this.checked = true;
+            }
+            updateTypeHiddenInput();
+        });
+    }
+    
+    // Initialize hidden input
+    updateTypeHiddenInput();
 }
 
 // ================= INIT =================
 async function init() {
     await loadCountries();
+    setupPropertyCheckboxes();
     if (restoreSearch()) {
         runWithButtonLoader(document.getElementById("findBtn"),
                             () => fetchFormTasks(false), "Finding tasks");
