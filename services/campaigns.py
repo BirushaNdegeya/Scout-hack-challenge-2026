@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 
 from database.db import ensure_schema, get_connection
 from database.seed_campaigns import seed_campaigns
+from services.cache_service import count_pool_tasks, make_search_key
+from services.country_service import resolve_country
 from services.property_catalog import campaign_task_types_are_valid
 
 
@@ -64,6 +66,25 @@ def get_campaigns(include_unpublished=False):
         raise ValueError("A campaign uses a task type that is not applicable")
 
     return campaigns
+
+
+def get_campaign_task_estimate(campaign):
+    """Count currently cached open tasks; a missing cache is unavailable."""
+    resolved = resolve_country(campaign["country"])
+    if not resolved:
+        return None
+
+    estimate = sum(
+        count_pool_tasks(
+            make_search_key(
+                resolved["name"],
+                campaign["topic"],
+                task_type,
+            )
+        )
+        for task_type in campaign["task_types"]
+    )
+    return estimate if estimate else None
 
 
 def set_campaign_publication(campaign_id, published, actor_username):

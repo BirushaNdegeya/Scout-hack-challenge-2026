@@ -22,6 +22,7 @@ from routes.tasks import task_routes
 from services.campaigns import (
     get_campaign_publication_history,
     get_campaigns,
+    get_campaign_task_estimate,
     is_campaign_maintainer,
     set_campaign_publication,
 )
@@ -133,9 +134,13 @@ def manage_campaigns():
         csrf_token = secrets.token_urlsafe(32)
         session["campaign_manage_csrf"] = csrf_token
 
+    campaigns = get_campaigns(include_unpublished=True)
+    for campaign in campaigns:
+        campaign["estimated_task_count"] = get_campaign_task_estimate(campaign)
+
     return render_template(
         "campaign_manage.html",
-        campaigns=get_campaigns(include_unpublished=True),
+        campaigns=campaigns,
         publication_history=get_campaign_publication_history(),
         csrf_token=csrf_token,
     )
