@@ -272,12 +272,79 @@ usernames. Maintainers must sign in through Wikimedia OAuth, then use
 `/campaigns/manage` to unpublish or republish campaigns. Publication changes
 are retained in the database history.
 
-## If tasks do not load
+## Troubleshooting
 
-1. Confirm the app is running from this repository directory.
-2. Check that port `5000` is not being used by another Scout process.
-3. Try the API directly: <http://127.0.0.1:5000/api/tasks/countries>
-4. Check the terminal for Wikidata Query Service errors.
+Use these checks when Scout does not start, returns no tasks, or cannot connect
+to Wikidata or Wikimedia.
+
+### Startup failures
+
+Check dependencies and start Scout from the repository directory:
+
+```bash
+python --version
+pip install -r requirements.txt -r requirements-dev.txt
+python app.py
+```
+
+If port `5000` is busy, identify the process before stopping it:
+
+```powershell
+Get-NetTCPConnection -LocalPort 5000 -State Listen
+```
+
+```bash
+lsof -i :5000
+```
+
+### Empty task results
+
+Check whether the API is responding:
+
+```bash
+curl -i http://127.0.0.1:5000/api/tasks/countries
+```
+
+Then try a different country, topic, or property filter. Check the application
+terminal for errors and allow time for background task discovery. An empty
+result does not necessarily mean the application is broken.
+
+### Wikidata Query Service timeouts
+
+```bash
+curl -I https://query.wikidata.org/sparql
+```
+
+Check your internet connection, wait briefly, and avoid repeatedly sending the
+same request. WDQS may be temporarily unavailable.
+
+### Database-path errors
+
+```bash
+python -c "from database.db import get_db_path; from pathlib import Path; p = Path(get_db_path()); print('Database:', p); print('Parent exists:', p.parent.exists()); print('Parent writable:', p.parent.is_dir())"
+```
+
+Confirm that `SCOUT_DB_PATH` points to the intended location and that its
+parent exists and is writable. Do not delete the database to fix a path error;
+it may contain saved task data. By default, Scout uses `data/tasks.db`.
+
+### Wikimedia OAuth failures
+
+On Windows PowerShell:
+
+```powershell
+Get-ChildItem Env:SECRET_KEY,Env:WIKIMEDIA_CLIENT_ID,Env:WIKIMEDIA_CLIENT_SECRET,Env:WIKIMEDIA_REDIRECT_URI
+```
+
+On macOS or Linux:
+
+```bash
+python -c "import os; keys=['SECRET_KEY','WIKIMEDIA_CLIENT_ID','WIKIMEDIA_CLIENT_SECRET','WIKIMEDIA_REDIRECT_URI']; print('\n'.join(f'{key}: {bool(os.environ.get(key))}' for key in keys))"
+```
+
+Confirm the OAuth credentials and redirect URI match the registered Wikimedia
+application, and set a stable `SECRET_KEY`. Never publish or commit the client
+secret. Browsing Scout does not require Wikimedia login.
 
 ## Main files
 
