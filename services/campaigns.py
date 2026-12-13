@@ -5,7 +5,10 @@ from database.seed_campaigns import seed_campaigns
 from services.property_catalog import campaign_task_types_are_valid
 
 
-def get_campaigns():
+VALID_CAMPAIGN_STATUSES = ("draft", "published", "unpublished", "archived")
+
+
+def get_campaigns(status=None):
     ensure_schema()
     with closing(get_connection()) as conn:
         has_campaigns = conn.execute(
@@ -18,7 +21,7 @@ def get_campaigns():
         rows = conn.execute(
             """
             SELECT c.id, c.name, c.description, c.country, c.geographic_scope,
-                   c.topic, t.task_type
+                   c.topic, c.status, t.task_type
             FROM campaigns AS c
             LEFT JOIN campaign_task_types AS t ON t.campaign_id = c.id
             ORDER BY c.position, t.position
@@ -36,6 +39,7 @@ def get_campaigns():
                 "country": row["country"],
                 "geographic_scope": row["geographic_scope"],
                 "topic": row["topic"],
+                "status": row["status"],
                 "task_types": [],
             }
             campaigns_by_id[row["id"]] = campaign
@@ -46,4 +50,6 @@ def get_campaigns():
     if not campaign_task_types_are_valid(campaigns):
         raise ValueError("A campaign uses a task type that is not applicable")
 
+    if status in VALID_CAMPAIGN_STATUSES:
+        campaigns = [campaign for campaign in campaigns if campaign["status"] == status]
     return campaigns

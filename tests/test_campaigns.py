@@ -28,3 +28,16 @@ def test_campaign_import_is_repeatable_and_preserves_seed_configuration(temp_db)
 
     assert campaign_count == 4
     assert task_type_count == 9
+
+
+def test_campaign_status_filter_is_database_backed(temp_db):
+    assert {c["status"] for c in get_campaigns()} == {
+        "published", "draft", "archived"
+    }
+    assert [c["id"] for c in get_campaigns(status="published")] == [
+        "nigerian_musicians", "african_writers"
+    ]
+    assert [c["id"] for c in get_campaigns(status="draft")] == [
+        "politicians_cleanup"
+    ]
+    assert get_campaigns(status="unpublished") == []

@@ -34,7 +34,7 @@
         <p class="eyebrow">Curated Wikidata campaign</p>
         <div class="campaign-detail-heading">
             <h1 id="campaign-title">{{ campaign.name }}</h1>
-            <span class="campaign-status">Published</span>
+            <span class="campaign-status campaign-status-{{ campaign.status }}">{{ campaign.status | title }}</span>
         </div>
         <p class="campaign-description">{{ campaign.description }}</p>
         <dl class="campaign-facts">

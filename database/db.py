@@ -113,9 +113,18 @@ def ensure_schema():
         country TEXT NOT NULL,
         geographic_scope TEXT NOT NULL,
         topic TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'published',
         position INTEGER NOT NULL
     )
     """)
+    campaign_columns = {
+        row[1] for row in cursor.execute("PRAGMA table_info(campaigns)")
+    }
+    if "status" not in campaign_columns:
+        logger.info("Migrating campaigns table: adding status column")
+        cursor.execute(
+            "ALTER TABLE campaigns ADD COLUMN status TEXT NOT NULL DEFAULT 'published'"
+        )
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS campaign_task_types (
         campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,

@@ -374,6 +374,16 @@ def test_campaigns_list(client):
     assert all(c["description"] and c["geographic_scope"] for c in body)
 
 
+def test_campaigns_list_can_filter_by_status(client):
+    response = client.get("/api/tasks/campaigns?status=draft")
+
+    assert response.status_code == 200
+    assert [campaign["id"] for campaign in response.get_json()] == [
+        "politicians_cleanup"
+    ]
+    assert response.get_json()[0]["status"] == "draft"
+
+
 def test_campaigns_page_serves_full_campaign_listing(client):
     res = client.get("/campaigns")
 
@@ -390,6 +400,8 @@ def test_campaigns_page_serves_full_campaign_listing(client):
     assert b'class="campaign-pagination"' in res.data
     assert b"class=\"task-title\"" in res.data
     assert b"class=\"task-open\"" in res.data
+    assert b'id="statusFilter"' in res.data
+    assert b"All statuses" in res.data
 
 
 def test_published_campaigns_have_stable_detail_pages(client):
@@ -400,7 +412,7 @@ def test_published_campaigns_have_stable_detail_pages(client):
 
         assert response.status_code == 200
         assert campaign["name"].encode() in response.data
-        assert b"Published" in response.data
+        assert campaign["status"].title().encode() in response.data
         assert b"Campaign tasks" in response.data
         assert b"taskTypeFilter" in response.data
         assert b"difficultyFilter" in response.data

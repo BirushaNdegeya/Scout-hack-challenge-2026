@@ -26,6 +26,7 @@ def _load_campaigns():
             "country",
             "geographic_scope",
             "topic",
+            "status",
             "task_types",
         )
         if any(
@@ -47,6 +48,8 @@ def _load_campaigns():
         if campaign["id"] in seen_ids:
             raise ValueError(f"Duplicate campaign ID in seed data: {campaign['id']}")
         seen_ids.add(campaign["id"])
+        if campaign["status"] not in {"draft", "published", "unpublished", "archived"}:
+            raise ValueError(f"Invalid campaign status: {campaign['status']}")
 
     if not campaign_task_types_are_valid(campaigns):
         raise ValueError("A campaign uses a task type that is not applicable")
@@ -65,14 +68,15 @@ def seed_campaigns():
                 conn.execute(
                     """
                     INSERT INTO campaigns (
-                        id, name, description, country, geographic_scope, topic, position
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        id, name, description, country, geographic_scope, topic, status, position
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(id) DO UPDATE SET
                         name = excluded.name,
                         description = excluded.description,
                         country = excluded.country,
                         geographic_scope = excluded.geographic_scope,
                         topic = excluded.topic,
+                        status = excluded.status,
                         position = excluded.position
                     """,
                     (
@@ -82,6 +86,7 @@ def seed_campaigns():
                         campaign["country"],
                         campaign["geographic_scope"],
                         campaign["topic"],
+                        campaign["status"],
                         position,
                     ),
                 )
