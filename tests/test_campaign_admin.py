@@ -285,3 +285,39 @@ def test_maintainer_can_publish_a_valid_draft_campaign(client, temp_db):
     campaign = next(item for item in public if item["id"] == "politicians_cleanup")
     assert campaign["status"] == "published"
     assert client.get("/campaigns/politicians_cleanup").status_code == 200
+
+
+def test_campaign_preview_is_maintainer_only_and_not_indexed(client):
+    assert client.get("/campaigns/manage/nigerian_musicians/preview").status_code == 302
+    sign_in(client, "Trusted Editor")
+
+    response = client.get("/campaigns/manage/nigerian_musicians/preview")
+
+    assert response.status_code == 200
+    assert response.headers["X-Robots-Tag"] == "noindex, nofollow, noarchive"
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert b"Preview only" in response.data
+    assert b"Illustrative sample" in response.data
+
+
+def test_campaign_preview_can_render_unsaved_valid_edits(client):
+    sign_in(client, "Trusted Editor")
+    client.get("/campaigns/manage/nigerian_musicians/edit")
+
+    response = client.post(
+        "/campaigns/manage/nigerian_musicians/preview",
+        data={
+            "csrf_token": _csrf_token(client),
+            "revision": "1",
+            "name": "Preview name",
+            "description": "Preview description.",
+            "country": "Nigeria",
+            "geographic_scope": "Nigeria",
+            "topic": "musicians",
+            "task_types": ["missing_birthdate"],
+        },
+    )
+
+    assert response.status_code == 200
+    assert b"Preview name" in response.data
+    assert b"Preview description." in response.data

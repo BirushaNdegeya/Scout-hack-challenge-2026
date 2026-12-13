@@ -896,6 +896,26 @@ button.campaign-action:disabled { cursor: wait; }
 .campaign-edit-actions { display: flex; gap: 12px; align-items: center; }
 .campaign-edit-error { color: var(--accent-dark); }
 
+.campaign-preview-notice {
+    background: var(--mid-bg);
+    border-left: 4px solid #c9a227;
+    border-radius: 4px;
+    margin: 0 0 18px;
+    padding: 12px 16px;
+}
+
+.campaign-sample-label {
+    color: var(--muted);
+    font-size: 13px;
+    margin: 14px 0 8px;
+}
+
+.campaign-preview-actions {
+    display: flex;
+    gap: 18px;
+    margin: 22px 0;
+}
+
 @media (max-width: 640px) {
     .campaign-edit-grid { grid-template-columns: 1fr; }
 }
