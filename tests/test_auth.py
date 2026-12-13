@@ -56,6 +56,16 @@ def test_login_redirects_to_wikimedia_with_state(client, configured):
         assert session["oauth_next"] == "/campaigns"
 
 
+def test_oauth_help_explains_identity_scope_and_stored_fields(client):
+    response = client.get("/auth/help")
+
+    assert response.status_code == 200
+    assert b"Identity verification only" in response.data
+    assert b"username" in response.data
+    assert b"editcount" in response.data
+    assert b"does not allow Scout to edit Wikidata" in response.data
+
+
 def test_login_is_refused_when_no_secret_is_configured(client, monkeypatch):
     monkeypatch.delenv("WIKIMEDIA_CLIENT_SECRET", raising=False)
 
