@@ -46,7 +46,11 @@ def test_maintainer_can_unpublish_and_republish_without_losing_campaign_history(
 
     assert manage_page.status_code == 200
     assert b"Unpublish" in manage_page.data
-    assert b"confirm(this.dataset.confirm)" in manage_page.data
+    assert b'id="publicationConfirmDialog"' in manage_page.data
+    assert b"Review before publishing" in manage_page.data
+    assert b"public campaigns page and its detail page" in manage_page.data
+    assert b"Cancel" in manage_page.data
+    assert b"Confirm publication" in manage_page.data
 
     csrf_token = _csrf_token(client)
     campaign_id = "nigerian_musicians"

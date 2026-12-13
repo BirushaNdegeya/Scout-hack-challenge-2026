@@ -699,6 +699,74 @@ button.campaign-action:disabled { cursor: wait; }
     font-size: 13px;
 }
 
+.campaign-confirm-dialog {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    max-width: min(560px, calc(100vw - 32px));
+    padding: 24px;
+    width: 100%;
+}
+
+.campaign-confirm-dialog::backdrop {
+    background: rgb(25 20 17 / 55%);
+}
+
+.campaign-confirm-dialog h2 {
+    color: var(--accent-dark);
+    margin-bottom: 18px;
+}
+
+.campaign-confirm-summary {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+}
+
+.campaign-confirm-summary dt {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    margin-bottom: 3px;
+    text-transform: uppercase;
+}
+
+.campaign-confirm-summary dd { margin: 0; }
+
+.campaign-confirm-summary ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.campaign-confirm-summary li {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 13px;
+    padding: 3px 9px;
+}
+
+.campaign-publication-warning {
+    background: var(--mid-bg);
+    border-left: 3px solid var(--accent);
+    border-radius: 0 4px 4px 0;
+    margin-top: 20px;
+    padding: 10px 12px;
+}
+
+.campaign-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 20px;
+}
+
 .campaign-detail .campaign-description { margin-top: 10px; }
 
 .campaign-detail .campaign-task-types { margin-top: 20px; }

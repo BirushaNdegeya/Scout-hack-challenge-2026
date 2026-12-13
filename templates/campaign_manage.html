@@ -72,8 +72,12 @@
                         {% endif %}
                         <form method="post"
                               action="{{ url_for('change_campaign_publication', campaign_id=campaign.id) }}"
-                              data-confirm="{{ 'Unpublish' if campaign.is_published else 'Republish' }} {{ campaign.name }}?"
-                              onsubmit="return confirm(this.dataset.confirm)">
+                              data-publication-form
+                              data-campaign-name="{{ campaign.name }}"
+                              data-campaign-description="{{ campaign.description }}"
+                              data-campaign-geographic-scope="{{ campaign.geographic_scope }}"
+                              data-campaign-topic="{{ campaign.topic | replace('_', ' ') | title }}"
+                              data-campaign-task-types="{{ campaign.task_types | join(',') }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                             <input type="hidden" name="published" value="{{ 0 if campaign.is_published else 1 }}">
                             <button class="campaign-action" type="submit">
@@ -103,6 +107,29 @@
         <p class="section-desc">No publication changes recorded.</p>
         {% endif %}
     </section>
+
+    <dialog class="campaign-confirm-dialog" id="publicationConfirmDialog"
+            aria-labelledby="publicationConfirmTitle">
+        <h2 id="publicationConfirmTitle">Review campaign publication</h2>
+        <dl class="campaign-confirm-summary">
+            <div><dt>Campaign</dt><dd id="reviewCampaignName"></dd></div>
+            <div><dt>Description</dt><dd id="reviewCampaignDescription"></dd></div>
+            <div><dt>Geographic scope</dt><dd id="reviewCampaignScope"></dd></div>
+            <div><dt>Topic</dt><dd id="reviewCampaignTopic"></dd></div>
+            <div>
+                <dt>Task types</dt>
+                <dd><ul id="reviewCampaignTaskTypes"></ul></dd>
+            </div>
+        </dl>
+        <p class="campaign-publication-warning" id="publicationVisibilityWarning"
+           role="alert"></p>
+        <div class="campaign-confirm-actions">
+            <button type="button" id="cancelPublication">Cancel</button>
+            <button type="button" class="campaign-action" id="confirmPublication">
+                Confirm publication
+            </button>
+        </div>
+    </dialog>
 </main>
 
 <footer class="site-footer">
@@ -110,5 +137,63 @@
         <span><a href="/campaigns">Public campaigns</a></span>
     </div>
 </footer>
+<script>
+const TASK_LABELS = {{ task_labels_json | tojson }};
+const publicationDialog = document.getElementById("publicationConfirmDialog");
+let pendingPublicationForm = null;
+
+function showPublicationReview(form) {
+    pendingPublicationForm = form;
+    const willPublish = form.querySelector('[name="published"]').value === "1";
+    const campaign = form.dataset;
+    document.getElementById("publicationConfirmTitle").textContent = willPublish
+        ? "Review before publishing" : "Confirm unpublishing";
+    document.getElementById("reviewCampaignName").textContent = campaign.campaignName;
+    document.getElementById("reviewCampaignDescription").textContent = campaign.campaignDescription;
+    document.getElementById("reviewCampaignScope").textContent = campaign.campaignGeographicScope;
+    document.getElementById("reviewCampaignTopic").textContent = campaign.campaignTopic;
+
+    const taskTypes = document.getElementById("reviewCampaignTaskTypes");
+    taskTypes.replaceChildren(...campaign.campaignTaskTypes.split(",").map(taskType => {
+        const item = document.createElement("li");
+        item.textContent = TASK_LABELS[taskType] || taskType.replace(/_/g, " ");
+        return item;
+    }));
+
+    document.getElementById("publicationVisibilityWarning").textContent = willPublish
+        ? "Publishing makes this campaign visible to everyone on the public campaigns page and its detail page."
+        : "Unpublishing hides this campaign from public pages. Its configuration and publication history are retained.";
+    document.getElementById("confirmPublication").textContent = willPublish
+        ? "Confirm publication" : "Confirm unpublishing";
+    publicationDialog.showModal();
+}
+
+document.querySelectorAll("form[data-publication-form]").forEach(form => {
+    form.addEventListener("submit", event => {
+        if (form.dataset.confirmed === "true") {
+            delete form.dataset.confirmed;
+            return;
+        }
+        event.preventDefault();
+        showPublicationReview(form);
+    });
+});
+
+document.getElementById("cancelPublication").addEventListener("click", () => {
+    pendingPublicationForm = null;
+    publicationDialog.close();
+});
+publicationDialog.addEventListener("cancel", () => {
+    pendingPublicationForm = null;
+});
+document.getElementById("confirmPublication").addEventListener("click", () => {
+    const form = pendingPublicationForm;
+    pendingPublicationForm = null;
+    if (!form) return;
+    publicationDialog.close();
+    form.dataset.confirmed = "true";
+    form.requestSubmit();
+});
+</script>
 </body>
 </html>
