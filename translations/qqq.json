@@ -6,6 +6,7 @@
 	"scout-nav-label": "Accessible name (aria-label) of the header navigation.",
 	"scout-nav-finder": "Header link to the task finder on the home page.",
 	"scout-nav-campaigns": "Header link to the campaigns page.",
+	"scout-nav-manage-campaigns": "Header link to the campaign management page. Only shown to signed-in campaign maintainers.",
 	"scout-intro": "Tagline under the Scout heading on the home page.",
 	"scout-finder-heading": "Heading of the task finder form.",
 	"scout-finder-country": "Label of the country dropdown in the task finder.",
@@ -19,5 +20,6 @@
 	"scout-account-contributions": "Header link to the signed-in user's contributions page.",
 	"scout-language-label": "Accessible name of the interface language menu in the header, and the heading shown inside the open menu.",
 	"scout-footer-report-issue": "Footer link to the Scout issue tracker.",
-	"scout-label-fallback": "Tooltip on the small language-code badge (e.g. \"EN\") shown next to a Wikidata item's name when the item has no label in the interface language, so another language's label is shown instead."
+	"scout-label-fallback": "Tooltip on the small language-code badge (e.g. \"EN\") shown next to a Wikidata item's name when the item has no label in the interface language, so another language's label is shown instead.",
+	"scout-gap-language": "Tooltip on the language name shown after \"Description\" on a task card. $1 is the language name."
 }

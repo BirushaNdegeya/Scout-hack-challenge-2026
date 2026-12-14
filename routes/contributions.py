@@ -12,12 +12,19 @@ import requests
 from flask import (
     Blueprint,
     current_app,
+    flash,
     redirect,
     render_template,
+    request,
     session,
     url_for,
 )
 
+from services.i18n import available_languages
+from services.preferences_service import (
+    get_preferences,
+    save_preferences,
+)
 from services.visit_service import get_visit_map
 
 contributions_routes = Blueprint("contributions", __name__)
@@ -153,6 +160,7 @@ def contributions():
                 "You can still open your full history on Wikidata."
             )
 
+    preferences = get_preferences(username)
     return render_template(
         "contributions.html",
         username=username,
@@ -162,4 +170,42 @@ def contributions():
         full_url=WIKIDATA_CONTRIBUTIONS_URL.format(
             username=_encode_title(username)
         ),
+        preferences=preferences,
+        available_languages=available_languages(),
     )
+
+
+@contributions_routes.route("/contributions/preferences", methods=["POST"])
+def save_user_preferences():
+    user = session.get("user")
+    if not user:
+        return redirect(
+            url_for("auth.login", next=url_for("contributions.contributions"))
+        )
+
+    username = user.get("username", "")
+    try:
+        prefs = save_preferences(
+            username,
+            {
+                "locale": request.form.get("locale"),
+                "task_density": request.form.get("task_density"),
+            },
+        )
+    except ValueError:
+        flash("Please choose a supported language and task display density.", "error")
+        return redirect(url_for("contributions.contributions"))
+
+    session["preferences"] = prefs
+    response = redirect(url_for("contributions.contributions"))
+    # Keep the existing language cookie in sync with the saved locale preference.
+    response.set_cookie(
+        "scout_lang",
+        prefs["locale"],
+        max_age=60 * 60 * 24 * 365,
+        secure=request.is_secure,
+        httponly=True,
+        samesite="Lax",
+    )
+    flash("Preferences saved.", "success")
+    return response

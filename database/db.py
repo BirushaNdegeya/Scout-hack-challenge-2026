@@ -114,7 +114,11 @@ def ensure_schema():
         geographic_scope TEXT NOT NULL,
         topic TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'published',
-        position INTEGER NOT NULL
+        is_published INTEGER NOT NULL DEFAULT 1,
+        position INTEGER NOT NULL,
+        updated_at TEXT,
+        updated_by TEXT,
+        revision INTEGER NOT NULL DEFAULT 1
     )
     """)
     campaign_columns = {
@@ -125,6 +129,19 @@ def ensure_schema():
         cursor.execute(
             "ALTER TABLE campaigns ADD COLUMN status TEXT NOT NULL DEFAULT 'published'"
         )
+    if "is_published" not in campaign_columns:
+        logger.info("Migrating campaigns table: adding is_published column")
+        cursor.execute(
+            "ALTER TABLE campaigns ADD COLUMN is_published INTEGER NOT NULL DEFAULT 1"
+        )
+    for column, definition in (
+        ("updated_at", "TEXT"),
+        ("updated_by", "TEXT"),
+        ("revision", "INTEGER NOT NULL DEFAULT 1"),
+    ):
+        if column not in campaign_columns:
+            logger.info("Migrating campaigns table: adding %s column", column)
+            cursor.execute(f"ALTER TABLE campaigns ADD COLUMN {column} {definition}")
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS campaign_task_types (
         campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
@@ -132,6 +149,15 @@ def ensure_schema():
         position INTEGER NOT NULL,
         PRIMARY KEY (campaign_id, task_type),
         UNIQUE (campaign_id, position)
+    )
+    """)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS campaign_publication_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        campaign_id TEXT NOT NULL REFERENCES campaigns(id),
+        action TEXT NOT NULL CHECK (action IN ('published', 'unpublished')),
+        actor_username TEXT NOT NULL,
+        changed_at TEXT NOT NULL
     )
     """)
 
@@ -151,6 +177,15 @@ def ensure_schema():
         qid TEXT NOT NULL,
         first_seen TEXT NOT NULL,
         PRIMARY KEY (username, qid)
+    )
+    """)
+
+    # ================= USER PREFERENCES =================
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS user_preferences (
+        username TEXT PRIMARY KEY,
+        locale TEXT NOT NULL,
+        task_density TEXT NOT NULL
     )
     """)
 

@@ -387,6 +387,43 @@ def test_campaigns_list_can_filter_by_status(client):
     assert response.get_json()[0]["status"] == "draft"
 
 
+def test_campaigns_list_can_search_name_and_description(client):
+    response = client.get("/api/tasks/campaigns?search=AFRICAN")
+
+    assert response.status_code == 200
+    assert {campaign["id"] for campaign in response.get_json()} == {
+        "african_writers",
+        "politicians_cleanup",
+        "women_in_science",
+    }
+
+    response = client.get(
+        "/api/tasks/campaigns?search=people&status=published"
+    )
+    assert response.status_code == 200
+    assert response.get_json() == []
+
+
+def test_campaign_tasks_can_queue_an_idempotent_refresh(client):
+    first = client.post("/api/tasks/campaign/nigerian_musicians/refresh")
+    second = client.post("/api/tasks/campaign/nigerian_musicians/refresh")
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.get_json()["status"] == "queued"
+    assert all(
+        item["status"] == "queued"
+        for item in first.get_json()["refreshes"]
+    )
+    assert count_refresh_requests() == 2
+
+
+def test_campaign_refresh_rejects_unknown_campaign(client):
+    response = client.post("/api/tasks/campaign/unknown/refresh")
+
+    assert response.status_code == 404
+
+
 def test_campaigns_page_serves_full_campaign_listing(client):
     res = client.get("/campaigns")
 
@@ -405,6 +442,8 @@ def test_campaigns_page_serves_full_campaign_listing(client):
     assert b"class=\"task-open\"" in res.data
     assert b'id="statusFilter"' in res.data
     assert b"All statuses" in res.data
+    assert b'id="campaignSearch"' in res.data
+    assert b"Refresh from Wikidata" in res.data
 
 
 def test_published_campaigns_have_stable_detail_pages(client):
@@ -482,8 +521,8 @@ def test_campaign_run_merges_task_types_and_dedupes(client, monkeypatch):
     body = res.get_json()
 
     assert res.status_code == 200
-    qids = [t["qid"] for t in body]
-    q1_tasks = [t for t in body if t["qid"] == "Q1"]
+    qids = [t["qid"] for t in body["tasks"]]
+    q1_tasks = [t for t in body["tasks"] if t["qid"] == "Q1"]
 
     # Same item may appear once per gap type (item + property + task type dedup)
     assert len(q1_tasks) == 2
@@ -501,7 +540,32 @@ def test_campaign_never_calls_wdqs(client, monkeypatch):
     res = client.get("/api/tasks/campaign/nigerian_musicians")
 
     assert res.status_code == 200
-    assert res.get_json() == []
+    assert res.get_json()["tasks"] == []
+    assert res.get_json()["discovering"] is True
+
+
+def test_campaign_tasks_support_cursor_pagination(client):
+    seed_pool(
+        [make_task(qid="Q10", task_type="missing_birthdate"),
+         make_task(qid="Q11", task_type="missing_birthdate")],
+        topic="musicians", task_type="missing_birthdate",
+    )
+
+    first = client.get(
+        "/api/tasks/campaign/nigerian_musicians?limit=1"
+    )
+    first_body = first.get_json()
+    assert first.status_code == 200
+    assert len(first_body["tasks"]) == 1
+    assert first_body["hasMore"] is True
+
+    second = client.get(
+        "/api/tasks/campaign/nigerian_musicians"
+        f"?limit=1&cursor={first_body['nextCursor']}"
+    )
+    assert second.status_code == 200
+    assert len(second.get_json()["tasks"]) == 1
+    assert second.get_json()["tasks"][0]["qid"] != first_body["tasks"][0]["qid"]
 
 
 # ================= HOME PAGE =================

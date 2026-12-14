@@ -139,3 +139,58 @@ def test_contributions_show_a_friendly_error_when_wikidata_fails(client, monkeyp
 
     assert "couldn&#39;t load your Wikidata contributions" in html
     assert "Open Wikidata history" in html
+
+
+def test_signed_in_user_can_save_preferences(client, temp_db):
+    signed_in(client)
+
+    response = client.post(
+        "/contributions/preferences",
+        data={"locale": "fr", "task_density": "compact"},
+        follow_redirects=True,
+    )
+
+    assert response.status_code == 200
+    assert b"Preferences saved" in response.data
+    assert b'value="compact" selected' in response.data
+    assert b'value="fr"' in response.data
+
+    # New client/session should still see saved preference.
+    import app as flask_app
+
+    flask_app.app.config["TESTING"] = True
+    with flask_app.app.test_client() as second:
+        signed_in(second)
+        html = second.get("/contributions").get_data(as_text=True)
+        assert 'value="compact" selected' in html
+
+    import sqlite3
+    conn = sqlite3.connect(temp_db)
+    row = conn.execute(
+        "SELECT locale, task_density FROM user_preferences WHERE username = ?",
+        ("Example",),
+    ).fetchone()
+    conn.close()
+    assert row == ("fr", "compact")
+
+
+def test_invalid_preferences_are_rejected_and_not_saved(client, temp_db):
+    signed_in(client)
+
+    response = client.post(
+        "/contributions/preferences",
+        data={"locale": "xx-nope", "task_density": "tiny"},
+        follow_redirects=True,
+    )
+
+    assert response.status_code == 200
+    assert b"Please choose a supported language and task display density." in response.data
+
+    import sqlite3
+    conn = sqlite3.connect(temp_db)
+    row = conn.execute(
+        "SELECT COUNT(*) FROM user_preferences WHERE username = ?",
+        ("Example",),
+    ).fetchone()
+    conn.close()
+    assert row[0] == 0

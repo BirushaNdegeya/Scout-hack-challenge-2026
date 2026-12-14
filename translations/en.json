@@ -9,6 +9,7 @@
 	"scout-nav-label": "Main navigation",
 	"scout-nav-finder": "Task finder",
 	"scout-nav-campaigns": "Campaigns",
+	"scout-nav-manage-campaigns": "Manage campaigns",
 	"scout-intro": "Find Wikidata gaps. Discover your next editing task.",
 	"scout-finder-heading": "Task finder",
 	"scout-finder-country": "Country",
@@ -22,5 +23,6 @@
 	"scout-account-contributions": "Contributions",
 	"scout-language-label": "Interface language",
 	"scout-footer-report-issue": "Report an issue",
-	"scout-label-fallback": "No label in your language yet"
+	"scout-label-fallback": "No label in your language yet",
+	"scout-gap-language": "Add the description in $1"
 }

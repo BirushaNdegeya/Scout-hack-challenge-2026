@@ -9,6 +9,7 @@
 	"scout-nav-label": "Urambazaji mkuu",
 	"scout-nav-finder": "Kitafuta kazi",
 	"scout-nav-campaigns": "Kampeni",
+	"scout-nav-manage-campaigns": "Simamia kampeni",
 	"scout-intro": "Tafuta mapengo kwenye Wikidata. Gundua kazi yako inayofuata ya kuhariri.",
 	"scout-finder-heading": "Kitafuta kazi",
 	"scout-finder-country": "Nchi",
@@ -22,5 +23,6 @@
 	"scout-account-contributions": "Michango",
 	"scout-language-label": "Lugha ya kiolesura",
 	"scout-footer-report-issue": "Ripoti tatizo",
-	"scout-label-fallback": "Bado hakuna lebo katika lugha yako"
+	"scout-label-fallback": "Bado hakuna lebo katika lugha yako",
+	"scout-gap-language": "Ongeza maelezo kwa $1"
 }

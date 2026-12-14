@@ -9,6 +9,7 @@
 	"scout-nav-label": "Navigation principale",
 	"scout-nav-finder": "Recherche de tâches",
 	"scout-nav-campaigns": "Campagnes",
+	"scout-nav-manage-campaigns": "G?rer les campagnes",
 	"scout-intro": "Repérez les lacunes de Wikidata. Trouvez votre prochaine tâche de contribution.",
 	"scout-finder-heading": "Recherche de tâches",
 	"scout-finder-country": "Pays",
@@ -22,5 +23,6 @@
 	"scout-account-contributions": "Contributions",
 	"scout-language-label": "Langue de l’interface",
 	"scout-footer-report-issue": "Signaler un problème",
-	"scout-label-fallback": "Pas encore de libellé dans votre langue"
+	"scout-label-fallback": "Pas encore de libellé dans votre langue",
+	"scout-gap-language": "Ajoutez la description en $1"
 }
