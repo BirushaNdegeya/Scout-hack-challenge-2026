@@ -9,8 +9,8 @@ from services.cache_service import (
     make_search_key,
     save_tasks,
 )
-from services.campaigns import validate_campaign_update
 from database.seed_campaigns import seed_campaigns
+from services.campaigns import validate_campaign_update
 
 
 @pytest.fixture
@@ -52,6 +52,30 @@ def test_campaign_management_requires_an_authorized_maintainer(client):
         "/campaigns/manage/nigerian_musicians/preview"
     ).status_code == 403
     assert client.get("/campaigns").status_code == 200
+
+
+def test_campaign_management_routes_use_their_own_blueprint(client):
+    import app as flask_app
+
+    assert "campaign_management" in flask_app.app.blueprints
+    management_endpoints = {
+        rule.endpoint
+        for rule in flask_app.app.url_map.iter_rules()
+        if rule.rule.startswith("/campaigns/manage")
+    }
+    assert management_endpoints == {
+        "campaign_management.manage_campaigns",
+        "campaign_management.create_campaign_form",
+        "campaign_management.edit_campaign",
+        "campaign_management.preview_campaign",
+        "campaign_management.change_campaign_publication",
+    }
+    public_detail_endpoints = {
+        rule.endpoint
+        for rule in flask_app.app.url_map.iter_rules()
+        if rule.rule == "/campaigns/<campaign_id>"
+    }
+    assert public_detail_endpoints == {"campaign_detail"}
 
 
 def test_maintainer_can_unpublish_and_republish_without_losing_campaign_history(

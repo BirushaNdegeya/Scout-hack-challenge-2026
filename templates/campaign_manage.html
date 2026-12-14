@@ -38,7 +38,7 @@
     <div class="campaign-notices" role="status">
         {% for category, message in messages %}
     <p class="notice notice--{{ category }}">
-        {{ message }} <a href="{{ url_for('manage_campaigns') }}">Campaign dashboard</a>
+        {{ message }} <a href="{{ url_for('campaign_management.manage_campaigns') }}">Campaign dashboard</a>
     </p>
         {% endfor %}
     </div>
@@ -46,7 +46,7 @@
     {% endwith %}
 
     <div class="campaign-admin-actions campaign-create-action">
-        <a class="campaign-action" href="{{ url_for('create_campaign_form') }}">Create campaign</a>
+        <a class="campaign-action" href="{{ url_for('campaign_management.create_campaign_form') }}">Create campaign</a>
     </div>
 
     <section aria-labelledby="managed-campaigns-heading"
@@ -102,14 +102,14 @@
                     </div>
                     <div class="campaign-admin-actions">
                         <a class="campaign-detail-link"
-                           href="{{ url_for('edit_campaign', campaign_id=campaign.id) }}">Edit campaign</a>
+                           href="{{ url_for('campaign_management.edit_campaign', campaign_id=campaign.id) }}">Edit campaign</a>
                         <a class="campaign-detail-link"
-                           href="{{ url_for('preview_campaign', campaign_id=campaign.id) }}">Preview appearance</a>
+                           href="{{ url_for('campaign_management.preview_campaign', campaign_id=campaign.id) }}">Preview appearance</a>
                         {% if campaign.is_published %}
                         <a class="campaign-detail-link" href="/campaigns/{{ campaign.id }}">View public page</a>
                         {% endif %}
                         <form method="post"
-                              action="{{ url_for('change_campaign_publication', campaign_id=campaign.id) }}"
+                              action="{{ url_for('campaign_management.change_campaign_publication', campaign_id=campaign.id) }}"
                               data-publication-form
                               data-campaign-name="{{ campaign.name }}"
                               data-campaign-description="{{ campaign.description }}"
@@ -133,7 +133,7 @@
             <span class="campaign-empty-mark" aria-hidden="true">+</span>
             <h2>No campaigns yet</h2>
             <p>Create a campaign draft to get started. Drafts stay private until you publish them.</p>
-            <a class="campaign-action" href="{{ url_for('create_campaign_form') }}">Create your first campaign</a>
+            <a class="campaign-action" href="{{ url_for('campaign_management.create_campaign_form') }}">Create your first campaign</a>
         </div>
         {% endif %}
     </section>

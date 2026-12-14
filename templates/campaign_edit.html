@@ -103,9 +103,9 @@
         <div class="campaign-edit-actions">
             <button class="campaign-action" type="submit">Save changes</button>
             <button type="submit"
-                    formaction="{{ url_for('preview_campaign', campaign_id=campaign.id) }}"
+                    formaction="{{ url_for('campaign_management.preview_campaign', campaign_id=campaign.id) }}"
                     formmethod="post" formtarget="_blank">Preview appearance</button>
-            <a class="campaign-detail-link" href="{{ url_for('manage_campaigns') }}">Cancel</a>
+            <a class="campaign-detail-link" href="{{ url_for('campaign_management.manage_campaigns') }}">Cancel</a>
         </div>
     </form>
 </main>

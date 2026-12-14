@@ -89,6 +89,7 @@ changes in a separate tab before saving or publishing.
 
 - `app.py` — starts the Flask application.
 - `templates/index.html` — finder page.
+- `routes/campaign_management.py` — maintainer-only campaign management blueprint.
 - `routes/tasks.py` — task API.
 - `data/seed_campaigns.json` — published campaign definitions.
 - `database/seed_campaigns.py` — repeatable campaign database import.
