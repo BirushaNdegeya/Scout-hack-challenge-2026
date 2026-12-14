@@ -143,6 +143,65 @@ def validate_campaign_update(values):
     return cleaned
 
 
+def _slugify_campaign_id(name):
+    import re
+    slug = re.sub(r"[^a-z0-9]+", "_", name.casefold()).strip("_")
+    return slug or "campaign"
+
+
+def create_campaign(changes, creator):
+    ensure_schema()
+    # Ensure seed data does not create duplicates before choosing a new ID.
+    get_campaigns(include_unpublished=True)
+    created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    slug = _slugify_campaign_id(changes["name"])
+
+    with closing(get_connection()) as conn:
+        with conn:
+            campaign_id = slug
+            suffix = 2
+            while conn.execute(
+                "SELECT 1 FROM campaigns WHERE id = ?", (campaign_id,)
+            ).fetchone():
+                campaign_id = f"{slug}_{suffix}"
+                suffix += 1
+
+            position = conn.execute(
+                "SELECT COALESCE(MAX(position), -1) + 1 FROM campaigns"
+            ).fetchone()[0]
+            conn.execute(
+                """
+                INSERT INTO campaigns (
+                    id, name, description, country, geographic_scope, topic,
+                    status, is_published, position, updated_at, updated_by, revision
+                ) VALUES (?, ?, ?, ?, ?, ?, 'draft', 0, ?, ?, ?, 1)
+                """,
+                (
+                    campaign_id,
+                    changes["name"],
+                    changes["description"],
+                    changes["country"],
+                    changes["geographic_scope"],
+                    changes["topic"],
+                    position,
+                    created_at,
+                    creator,
+                ),
+            )
+            conn.executemany(
+                """
+                INSERT INTO campaign_task_types (campaign_id, task_type, position)
+                VALUES (?, ?, ?)
+                """,
+                [
+                    (campaign_id, task_type, index)
+                    for index, task_type in enumerate(changes["task_types"])
+                ],
+            )
+
+    return campaign_id
+
+
 def update_campaign(campaign_id, expected_revision, changes, updater):
     ensure_schema()
     updated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")

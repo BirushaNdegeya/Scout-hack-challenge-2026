@@ -22,6 +22,7 @@ from routes.contributions import contributions_routes
 from routes.language import language_routes
 from routes.tasks import task_routes
 from services.campaigns import (
+    create_campaign,
     get_campaign_publication_history,
     get_campaigns,
     get_campaign_task_estimate,
@@ -165,6 +166,57 @@ def manage_campaigns():
         publication_history=get_campaign_publication_history(),
         csrf_token=_campaign_csrf_token(),
     )
+
+
+@app.route("/campaigns/manage/new", methods=["GET", "POST"])
+def create_campaign_form():
+    username, response = _require_campaign_maintainer()
+    if response is not None:
+        return response
+
+    # Ensure seeded campaigns exist before selecting a new ID.
+    get_campaigns(include_unpublished=True)
+    values = {
+        "name": "",
+        "description": "",
+        "country": "",
+        "geographic_scope": "",
+        "topic": "",
+        "task_types": [],
+    }
+    if request.method == "GET":
+        return render_template(
+            "campaign_create.html",
+            values=values,
+            csrf_token=_campaign_csrf_token(),
+            error=None,
+        )
+
+    _validate_campaign_csrf()
+    values = {
+        "name": request.form.get("name", ""),
+        "description": request.form.get("description", ""),
+        "country": request.form.get("country", ""),
+        "geographic_scope": request.form.get("geographic_scope", ""),
+        "topic": request.form.get("topic", ""),
+        "task_types": request.form.getlist("task_types"),
+    }
+    try:
+        changes = validate_campaign_update(values)
+    except ValueError as exc:
+        return render_template(
+            "campaign_create.html",
+            values=values,
+            csrf_token=_campaign_csrf_token(),
+            error=str(exc),
+        ), 400
+
+    campaign_id = create_campaign(changes, creator=username)
+    flash(
+        f"Draft saved: {changes['name']}. It remains private until published.",
+        "success",
+    )
+    return redirect(url_for("manage_campaigns", _anchor=f"campaign-{campaign_id}"))
 
 
 @app.route("/campaigns/manage/<campaign_id>/edit", methods=["GET", "POST"])

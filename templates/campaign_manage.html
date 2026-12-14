@@ -28,14 +28,15 @@
     <div class="page-intro page-intro--left">
         <p class="eyebrow">Maintainer tools</p>
         <h1>Manage campaigns</h1>
-        <p>Unpublishing hides a campaign from public pages without deleting its details or tasks.</p>
+        <p>Create private drafts, edit campaign settings, or change public visibility. Unpublishing hides a campaign without deleting its details or tasks.</p>
     </div>
+    <p><a class="campaign-action" href="{{ url_for('create_campaign_form') }}">Create campaign</a></p>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
     <div class="campaign-notices" role="status">
         {% for category, message in messages %}
-        <p class="notice notice--{{ category }}">{{ message }}</p>
+        <p class="notice notice--{{ category }}">{{ message }} <a href="{{ url_for('manage_campaigns') }}">Campaign dashboard</a></p>
         {% endfor %}
     </div>
     {% endif %}
@@ -46,11 +47,11 @@
         <ul class="campaign-list campaign-list-full">
             {% for campaign in campaigns %}
             <li class="campaign-entry">
-                <article>
+                <article id="campaign-{{ campaign.id }}">
                     <div class="campaign-detail-heading">
                         <h2 class="campaign-name">{{ campaign.name }}</h2>
-                        <span class="campaign-status{% if not campaign.is_published %} campaign-status--unpublished{% endif %}">
-                            {{ "Published" if campaign.is_published else "Unpublished" }}
+                        <span class="campaign-status{% if campaign.status == 'draft' %} campaign-status--draft{% elif campaign.status == 'unpublished' %} campaign-status--unpublished{% endif %}">
+                            {{ campaign.status | capitalize }}
                         </span>
                     </div>
                     <p class="campaign-description">{{ campaign.description }}</p>
@@ -96,7 +97,7 @@
                             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                             <input type="hidden" name="published" value="{{ 0 if campaign.is_published else 1 }}">
                             <button class="campaign-action" type="submit">
-                                {{ "Unpublish" if campaign.is_published else "Republish" }}
+                                {% if campaign.is_published %}Unpublish{% elif campaign.status == "draft" %}Publish{% else %}Republish{% endif %}
                             </button>
                         </form>
                     </div>
