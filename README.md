@@ -422,6 +422,17 @@ curl -I https://query.wikidata.org/sparql
 Check your internet connection, wait briefly, and avoid repeatedly sending the
 same request. WDQS may be temporarily unavailable.
 
+Scout logs one `wdqs_telemetry` line per query attempt, for example:
+
+```text
+wdqs_telemetry attempt=1 retries=2 status_class=rate_limited status_code=429 elapsed_ms=412 is_retry=False final=False
+```
+
+`status_class` is `success`, `rate_limited`, `server_error`, `client_error`,
+`timeout`, `connection_error`, or `all_retries_failed`. The line records only
+timing, attempt/retry counts and the outcome class; query text and response
+bodies are never logged.
+
 ### Database-path errors
 
 ```bash

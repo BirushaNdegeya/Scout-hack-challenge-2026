@@ -71,6 +71,7 @@ def run_query(query):
     }
 
     retries = QUERY_RETRIES
+    total_elapsed_ms = 0
 
     for attempt in range(retries):
         attempt_num = attempt + 1
@@ -87,6 +88,7 @@ def run_query(query):
             )
 
             elapsed_ms = int((time.perf_counter() - start_time) * 1000)
+            total_elapsed_ms += elapsed_ms
             status_class = _classify_status(response.status_code)
 
             # ================= SUCCESS =================
@@ -147,6 +149,7 @@ def run_query(query):
         except requests.RequestException as e:
 
             elapsed_ms = int((time.perf_counter() - start_time) * 1000)
+            total_elapsed_ms += elapsed_ms
             exc_class = _classify_exception(e)
 
             _log_telemetry(
@@ -165,6 +168,6 @@ def run_query(query):
 
     _log_telemetry(
         retries, retries, "all_retries_failed", None,
-        0, True, final=True
+        total_elapsed_ms, True, final=True
     )
     raise FetchError("All retries failed — Wikidata Query Service is unreachable")

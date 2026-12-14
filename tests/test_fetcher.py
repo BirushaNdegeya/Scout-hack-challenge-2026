@@ -135,8 +135,11 @@ def test_run_query_logs_success_telemetry(monkeypatch, caplog):
     assert len(telemetry_logs) == 1
     log = telemetry_logs[0]
     formatted = log.getMessage()
+    assert "attempt=1" in formatted
+    assert "retries=2" in formatted
     assert "status_class=success" in formatted
     assert "status_code=200" in formatted
+    assert "elapsed_ms=" in formatted
     assert "final=True" in formatted
 
 
@@ -232,3 +235,71 @@ def test_run_query_logs_connection_error_telemetry(monkeypatch, caplog):
     third = telemetry_logs[2].getMessage()
     assert "status_class=all_retries_failed" in third
     assert "final=True" in third
+
+
+def test_run_query_logs_transient_server_error_telemetry(monkeypatch, caplog):
+    caplog.set_level(logging.INFO, logger="utils.fetcher")
+
+    responses = [
+        FakeResponse(status_code=503),
+        FakeResponse(json_data=wdqs_result([])),
+    ]
+    monkeypatch.setattr(fetcher.requests, "get", lambda *a, **k: responses.pop(0))
+    monkeypatch.setattr(fetcher.time, "sleep", lambda s: None)
+
+    run_query("SELECT 1")
+
+    telemetry_logs = [r for r in caplog.records if r.msg.startswith("wdqs_telemetry")]
+    assert len(telemetry_logs) == 2
+    first = telemetry_logs[0].getMessage()
+    assert "status_class=server_error" in first
+    assert "status_code=503" in first
+    assert "final=False" in first
+    second = telemetry_logs[1].getMessage()
+    assert "status_class=success" in second
+    assert "status_code=200" in second
+
+
+def test_run_query_logs_client_error_telemetry(monkeypatch, caplog):
+    caplog.set_level(logging.INFO, logger="utils.fetcher")
+    monkeypatch.setattr(
+        fetcher.requests,
+        "get",
+        lambda *a, **k: FakeResponse(status_code=400, text="bad query"),
+    )
+
+    with pytest.raises(FetchError, match="SPARQL error 400"):
+        run_query("SELECT 1")
+
+    telemetry_logs = [r for r in caplog.records if r.msg.startswith("wdqs_telemetry")]
+    assert len(telemetry_logs) == 1
+    formatted = telemetry_logs[0].getMessage()
+    assert "status_class=client_error" in formatted
+    assert "status_code=400" in formatted
+    assert "final=True" in formatted
+
+
+def test_run_query_telemetry_does_not_log_query_or_response_body(
+    monkeypatch,
+    caplog,
+):
+    caplog.set_level(logging.INFO, logger="utils.fetcher")
+    query = "SELECT ?privateValue WHERE { BIND('do-not-log-query' AS ?privateValue) }"
+
+    monkeypatch.setattr(
+        fetcher.requests,
+        "get",
+        lambda *a, **k: FakeResponse(
+            status_code=500,
+            text="do-not-log-response-body",
+        ),
+    )
+    monkeypatch.setattr(fetcher.time, "sleep", lambda s: None)
+
+    with pytest.raises(FetchError):
+        run_query(query)
+
+    formatted = "\n".join(record.getMessage() for record in caplog.records)
+    assert "do-not-log-query" not in formatted
+    assert "do-not-log-response-body" not in formatted
+    assert "wdqs_telemetry" in formatted
