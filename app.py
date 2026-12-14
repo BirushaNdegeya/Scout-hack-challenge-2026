@@ -88,16 +88,14 @@ def inject_current_user():
 def home():
     return render_template("index.html")
 
-
 @app.route("/campaigns")
 def campaigns():
     return render_template("campaigns.html")
- 
-    @app.route("/events")
+
+@app.route("/events")
 def event_landing():
     campaigns = get_campaigns(status="published")
     return render_template("event_landing.html", campaigns=campaigns)
-
 
 @app.route("/campaigns/<campaign_id>")
 def campaign_detail(campaign_id):
