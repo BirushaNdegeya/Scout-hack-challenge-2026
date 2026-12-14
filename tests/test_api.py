@@ -563,3 +563,56 @@ def test_signed_out_home_page_does_not_enable_visit_tracking(client):
     html = client.get("/").get_data(as_text=True)
 
     assert "data-track-visits" not in html
+
+# ================= SPARQL DIAGNOSTIC PREVIEW =================
+
+def test_query_preview_requires_authentication(client):
+    response = client.get("/api/tasks/query-preview")
+
+    assert response.status_code == 401
+    assert "Authentication required" in response.get_json()["error"]
+
+
+def test_query_preview_rejects_invalid_filters(client):
+    sign_in(client)
+
+    response = client.get(
+        "/api/tasks/query-preview?country=nigeria&topic=writers&type=missing_genre"
+    )
+
+    assert response.status_code == 400
+    assert "does not apply" in response.get_json()["error"]
+
+
+def test_query_preview_returns_diagnostic_query_without_execution(
+    client, monkeypatch
+):
+    sign_in(client)
+
+    def fail_if_executed(query):
+        raise AssertionError("Diagnostic preview must never execute SPARQL")
+
+    monkeypatch.setattr(tasks_routes, "run_query", fail_if_executed)
+
+    response = client.get(
+        "/api/tasks/query-preview?country=nigeria&topic=musicians"
+        "&type=missing_birthdate"
+    )
+    body = response.get_json()
+
+    assert response.status_code == 200
+    assert body["diagnostic"] is True
+    assert "not been executed" in body["message"]
+    assert "SELECT" in body["query"]
+    assert "P569" in body["query"]
+
+
+def test_query_preview_rejects_invalid_limit(client):
+    sign_in(client)
+
+    response = client.get(
+        "/api/tasks/query-preview?limit=999"
+    )
+
+    assert response.status_code == 400
+    assert "limit must be between" in response.get_json()["error"]
