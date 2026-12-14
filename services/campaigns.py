@@ -13,7 +13,7 @@ from services.contributions import (
     fetch_contributions,
 )
 from services.country_service import ALL_COUNTRIES, get_countries, resolve_country
-from services.property_catalog import campaign_task_types_are_valid
+from services.property_catalog import campaign_task_types_are_valid, get_topic
 from services.sparql_builder import supports_all_countries
 
 
@@ -286,6 +286,9 @@ def validate_campaign_update(values):
                 f"{max_length} characters or fewer."
             )
         cleaned[field] = value
+
+    if not get_topic(cleaned["topic"]):
+        raise ValueError("Select a supported topic.")
 
     image_url = values.get("image_url", "")
     if image_url is None:

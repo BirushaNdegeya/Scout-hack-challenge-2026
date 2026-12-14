@@ -265,6 +265,52 @@ def test_campaign_update_validation_rejects_invalid_configuration():
         })
 
 
+@pytest.mark.parametrize("topic", ["all", "unsupported_topic"])
+def test_campaign_validation_requires_a_supported_topic(topic):
+    with pytest.raises(ValueError, match="supported topic"):
+        validate_campaign_update({
+            "name": "Valid campaign",
+            "description": "A valid description.",
+            "country": "Nigeria",
+            "geographic_scope": "Nigeria",
+            "topic": topic,
+            "task_types": ["missing_birthdate"],
+        })
+
+
+def test_campaign_edit_topic_selector_only_lists_supported_topics(client):
+    sign_in(client, "Trusted Editor")
+
+    form = client.get("/campaigns/manage/nigerian_musicians/edit")
+
+    assert form.status_code == 200
+    assert b'<option value="" disabled' in form.data
+    assert b">All topics<" not in form.data
+    assert b'value="musicians"' in form.data
+
+
+def test_campaign_edit_rejects_an_unsupported_topic(client):
+    sign_in(client, "Trusted Editor")
+    client.get("/campaigns/manage/nigerian_musicians/edit")
+
+    response = client.post(
+        "/campaigns/manage/nigerian_musicians/edit",
+        data={
+            "csrf_token": _csrf_token(client),
+            "revision": "1",
+            "name": "Nigerian Musicians",
+            "description": "Campaign description.",
+            "country": "Nigeria",
+            "geographic_scope": "Nigeria",
+            "topic": "unsupported_topic",
+            "task_types": ["missing_birthdate"],
+        },
+    )
+
+    assert response.status_code == 400
+    assert b"Select a supported topic." in response.data
+
+
 def test_maintainer_can_publish_a_valid_draft_campaign(client, temp_db):
     sign_in(client, "Trusted Editor")
     client.get("/campaigns/manage")
