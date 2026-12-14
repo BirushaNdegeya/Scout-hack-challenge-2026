@@ -586,6 +586,7 @@ def test_campaigns_page_serves_full_campaign_listing(client):
     assert b"const TASK_LABELS =" in res.data
     assert b'class="campaign-pagination"' in res.data
     assert b"class=\"task-title\"" in res.data
+    assert b"taskDetailUrl(task)" in res.data
     assert b"class=\"task-open\"" in res.data
     assert b"Sign in to see your personal campaign task activity." in res.data
 
@@ -761,10 +762,58 @@ def test_published_campaigns_have_stable_detail_pages(client):
         assert b"taskSearch" in response.data
         assert b"Refresh tasks" in response.data
         assert b"Open in task finder" in response.data
+        assert b"taskDetailUrl(task)" in response.data
 
 
 def test_unknown_campaign_detail_is_404(client):
     assert client.get("/campaigns/not-a-published-campaign").status_code == 404
+
+
+def test_task_detail_shows_catalog_guidance_and_wikidata_link(client):
+    response = client.get(
+        "/tasks/Q42/missing_birthdate"
+        "?label=Example%20Editor&country=Nigeria&topic=musicians"
+    )
+
+    assert response.status_code == 200
+    assert b"Example Editor" in response.data
+    assert b"Q42" in response.data
+    assert b"Missing information" in response.data
+    assert b"Date of Birth (P569)" in response.data
+    assert b"https://www.wikidata.org/wiki/Q42" in response.data
+    assert b"Open and edit this item on Wikidata" in response.data
+    assert b"Nigeria" in response.data
+    assert b"Musicians" in response.data
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/tasks/not-a-qid/missing_birthdate",
+        "/tasks/Q42/unknown_task_type",
+        "/tasks/Q42/missing_genre?topic=writers",
+    ],
+)
+def test_invalid_task_detail_identifiers_and_topics_are_404(client, path):
+    assert client.get(path).status_code == 404
+
+
+def test_task_detail_escapes_query_parameter_label(client):
+    response = client.get(
+        "/tasks/Q42/missing_birthdate?label=%3Cimg%20src%3Dx%3E"
+    )
+
+    assert response.status_code == 200
+    assert b"&lt;img src=x&gt;" in response.data
+    assert b"<img src=x>" not in response.data
+
+
+def test_finder_task_titles_link_to_detail_page(client):
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert b"taskDetailUrl(task)" in response.data
+    assert b"/tasks/${encodeURIComponent(task.qid)}" in response.data
 
 
 def test_home_page_links_to_campaigns_and_features_subset(client):

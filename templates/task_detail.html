@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="{{ task.explanation }}">
+    <title>{{ task.label }} — Scout task details</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/static/style.css?v=13">
+</head>
+<body>
+<header class="site-header">
+    <div class="inner">
+        <a class="brand" href="/">Scout</a>
+        <nav class="site-nav" aria-label="Main navigation">
+            <a href="/">Task finder</a>
+            <a href="/campaigns">Campaigns</a>
+            {% include "_account.html" %}
+        </nav>
+    </div>
+</header>
+
+<main class="task-detail-page">
+    <nav class="campaign-breadcrumb" aria-label="Breadcrumb">
+        <a href="/">Task finder</a>
+        <span aria-hidden="true">/</span>
+        <span>Task details</span>
+    </nav>
+
+    <article class="task-detail-card">
+        <header class="task-detail-heading">
+            <p class="eyebrow">Wikidata task</p>
+            <h1>{{ task.label }}</h1>
+            <p class="task-detail-meta">
+                <code>{{ task.qid }}</code>
+                {% if task.country %}<span>{{ task.country }}</span>{% endif %}
+                {% if task.topic %}<span>{{ task.topic }}</span>{% endif %}
+                <span class="badge badge-{{ task.difficulty }}">
+                    {{ "Difficult" if task.difficulty == "general" else task.difficulty | capitalize }}
+                </span>
+            </p>
+        </header>
+
+        <section class="task-detail-section" aria-labelledby="task-item-heading">
+            <h2 id="task-item-heading">Wikidata item</h2>
+            <p>This task is about <strong>{{ task.label }}</strong> ({{ task.qid }}).</p>
+            <a class="btn-primary task-detail-edit-link"
+               href="{{ task.wikidata_url }}"
+               target="_blank"
+               rel="noopener">Open and edit this item on Wikidata</a>
+        </section>
+
+        <section class="task-detail-section" aria-labelledby="task-missing-heading">
+            <h2 id="task-missing-heading">Missing information</h2>
+            <p class="task-detail-property">{{ task.property }}</p>
+            <p>{{ task.message }}. {{ task.explanation }}</p>
+        </section>
+
+        <section class="task-detail-section" aria-labelledby="task-guidance-heading">
+            <h2 id="task-guidance-heading">How to improve this item</h2>
+            <p>{{ task.action }}</p>
+            {% if task.hint %}
+            <p class="task-detail-hint"><strong>Where to look:</strong> {{ task.hint }}</p>
+            {% endif %}
+        </section>
+    </article>
+
+    <p class="task-detail-back"><a href="/">Back to task finder</a></p>
+</main>
+
+<footer class="site-footer">
+    <div class="inner">
+        <span>Task guidance is based on Scout's property catalog.</span>
+        <span><a href="/campaigns">Browse campaigns</a></span>
+    </div>
+</footer>
+</body>
+</html>

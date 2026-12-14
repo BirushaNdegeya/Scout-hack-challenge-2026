@@ -39,6 +39,8 @@ The task finder can also filter by Beginner, Intermediate, or Difficult; the
 Difficult label maps to the existing `general` difficulty metadata. Results
 can be sorted by task title, difficulty, or freshness; missing sort metadata
 appears last, with task IDs providing a deterministic tie-breaker.
+Selecting a task title opens a detail page with its Wikidata item, missing
+property, editing guidance, and a direct link to edit the item on Wikidata.
 
 ## Run tests
 

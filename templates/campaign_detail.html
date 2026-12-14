@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=10">
+    <link rel="stylesheet" href="/static/style.css?v=13">
     <script src="/static/visit-tracking.js?v=1" defer></script>
     <script src="/static/campaign-image.js?v=1" defer></script>
 </head>
@@ -100,6 +100,16 @@ function escapeHtml(value) {
     }[char]));
 }
 
+function taskDetailUrl(task) {
+    const params = new URLSearchParams();
+    if (task.label) params.set("label", task.label);
+    if (task.country) params.set("country", task.country);
+    if (task.topic) params.set("topic", task.topic);
+    const query = params.toString();
+    const path = `/tasks/${encodeURIComponent(task.qid)}/${encodeURIComponent(task.taskType)}`;
+    return query ? `${path}?${query}` : path;
+}
+
 function formatTaskDate(value) {
     if (!value) return null;
     const date = new Date(value);
@@ -133,7 +143,7 @@ function renderTask(task) {
         ? `<p class="task-message">${escapeHtml(task.message)}</p>` : "";
     return `<li>
         <div class="task-head">
-            <a class="task-title" href="${escapeHtml(task.wikidataUrl)}" data-scout-qid="${escapeHtml(task.qid)}" target="_blank" rel="noopener">${escapeHtml(task.label)}</a>
+            <a class="task-title" href="${escapeHtml(taskDetailUrl(task))}">${escapeHtml(task.label || task.qid)}</a>
             <span class="badge badge-${escapeHtml(task.difficulty)}">${escapeHtml(task.difficulty)}</span>
         </div>
         <p class="task-meta">${meta.join(" · ")}</p>

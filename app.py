@@ -16,6 +16,7 @@ from database.campaigns import CampaignDataError
 from routes.auth import auth_routes, fetch_wikidata_editcount
 from routes.campaign_management import campaign_management_routes
 from routes.contributions import contributions_routes
+from routes.task_detail import task_detail_routes
 from routes.tasks import task_routes
 from services.campaigns import (
     get_campaign,
@@ -64,6 +65,7 @@ app.register_blueprint(task_routes, url_prefix="/api/tasks")
 app.register_blueprint(auth_routes)
 app.register_blueprint(contributions_routes)
 app.register_blueprint(campaign_management_routes)
+app.register_blueprint(task_detail_routes)
 
 
 @app.context_processor
