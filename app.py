@@ -1,10 +1,8 @@
 import logging
 import os
 import secrets
-
-from flask import Flask, abort, render_template, session
-from flask_cors import CORS
-from werkzeug.middleware.proxy_fix import ProxyFix
+from flask import Flask, abort, jsonify, render_template, request, session
+from werkzeug.exceptions import RequestEntityTooLargefrom werkzeug.middleware.proxy_fix import ProxyFix
 
 from database.db import ensure_schema
 from routes.auth import auth_routes, fetch_wikidata_editcount
