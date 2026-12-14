@@ -322,6 +322,37 @@ def test_each_shipped_language_renders(client, code):
     assert f">{translate('scout-finder-submit', code)}</button>" in body
 
 
+def test_finder_strings_are_translated_without_template_changes(client):
+    client.set_cookie(COOKIE_NAME, "fr")
+    body = client.get("/").get_data(as_text=True)
+
+    for expected in (
+        "Difficulté",
+        "Toutes les difficultés",
+        "Chargement des tâches…",
+        "Tâches",
+    ):
+        assert expected in body
+
+    # Task-card guidance is rendered by JavaScript from the same catalog.
+    for expected in (
+        "Manquant :",
+        "À faire :",
+        "Où chercher :",
+        "Ouvrir dans Wikidata ↗",
+    ):
+        assert json.dumps(expected, ensure_ascii=True)[1:-1] in body
+
+    for english in (
+        "Any difficulty",
+        "Loading tasks…",
+        "What to do:",
+        "Where to look:",
+        "Open in Wikidata ↗",
+    ):
+        assert english not in body
+
+
 def test_switching_language_keeps_the_finder_search(client):
     search = "/?country=Q1033&topic=musicians&type=missing_birthdate"
     body = client.get(search).get_data(as_text=True)

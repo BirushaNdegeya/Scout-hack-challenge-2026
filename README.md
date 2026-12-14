@@ -76,6 +76,28 @@ Set `@metadata.name` to the language's own name (for example `Hausa`) and
 `@metadata.dir` to `ltr` or `rtl`, then translate the values. `qqq.json`
 explains what each message is for.
 
+Translation files are JSON objects named after their language code:
+
+- `en.json` is the default catalog and must contain every message.
+- Other languages use the same keys with translated values.
+- `qqq.json` documents each message for translators and is never offered
+  as an interface language.
+
+To add a language:
+
+1. Copy `translations/en.json` to `translations/<code>.json`.
+2. Set `@metadata.name` to the language's own name and `@metadata.dir`
+   to `ltr` or `rtl`.
+3. Translate the values, keeping the keys unchanged.
+4. Keep placeholders such as `$1` and `$2`; Scout replaces them with
+   dynamic values.
+5. Make sure every message in `en.json` has an entry. The tests fail if a
+   shipped translation is incomplete.
+
+Adding a language does not require new page templates: finder labels,
+loading text, errors, pagination and task-card guidance all come from the
+catalog.
+
 ## Label languages
 
 Task cards show each Wikidata item's label in the interface language. The task
