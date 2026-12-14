@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=8">
+    <link rel="stylesheet" href="/static/style.css?v=9">
 </head>
 <body>
 
@@ -79,6 +79,15 @@
                     <option value="beginner">Beginner</option>
                     <option value="intermediate">Intermediate</option>
                     <option value="general">Difficult</option>
+                </select>
+            </div>
+            <div>
+                <label for="sort">Sort by</label>
+                <select id="sort" name="sort">
+                    <option value="">Default order</option>
+                    <option value="title">Task title (A-Z)</option>
+                    <option value="difficulty">Difficulty (easiest first)</option>
+                    <option value="freshness">Freshness (newest first)</option>
                 </select>
             </div>
             <div>
@@ -189,7 +198,9 @@ function formContext() {
         selectedText("country"),
         selectedText("topic"),
         selectedText("type"),
-        ...(difficulty ? [selectedText("difficulty")] : [])
+        ...(difficulty ? [selectedText("difficulty")] : []),
+        ...(document.getElementById("sort").value
+            ? [selectedText("sort")] : [])
     ]
         .filter(Boolean)
         .join(" · ");
@@ -299,11 +310,13 @@ function fetchFormTasks(live, opts = {}) {
     const topic = document.getElementById("topic").value;
     const type = document.getElementById("type").value;
     const difficulty = document.getElementById("difficulty").value;
+    const sort = document.getElementById("sort").value;
 
     const params = new URLSearchParams({
         country, topic, type, meta: "1", limit: String(BATCH_SIZE)
     });
     if (difficulty) params.set("difficulty", difficulty);
+    if (sort) params.set("sort", sort);
     if (live) params.set("live", "1");
 
     return fetchUrl(`/api/tasks/?${params}`, {

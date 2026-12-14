@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime, timezone
 
 import requests
 from flask import Blueprint, jsonify, request, session
@@ -33,6 +34,12 @@ task_routes = Blueprint('tasks', __name__)
 
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 20
+VALID_TASK_SORTS = {"difficulty", "freshness", "title"}
+TASK_DIFFICULTY_ORDER = {
+    "beginner": 0,
+    "intermediate": 1,
+    "general": 2,
+}
 
 
 # ================= HELPERS =================
@@ -79,6 +86,83 @@ def _query_wikidata(resolved, topic, task_type, limit):
     return tasks
 
 
+def _stable_task_key(task):
+    return (
+        str(task.get("qid") or "").strip().casefold(),
+        str(task.get("taskType") or "").strip().casefold(),
+        str(task.get("id") or ""),
+    )
+
+
+def _task_fetched_at(task):
+    value = task.get("fetchedAt")
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    try:
+        return parsed.astimezone(timezone.utc)
+    except (OverflowError, ValueError):
+        return None
+
+
+def _sort_tasks(tasks, sort_by):
+    if sort_by == "title":
+        def title_key(task):
+            title = task.get("label")
+            has_title = isinstance(title, str) and bool(title.strip())
+            return (
+                0 if has_title else 1,
+                title.strip().casefold() if has_title else "",
+                _stable_task_key(task),
+            )
+
+        return sorted(tasks, key=title_key)
+
+    if sort_by == "difficulty":
+        def difficulty_key(task):
+            difficulty = task.get("difficulty")
+            has_difficulty = isinstance(difficulty, str) and bool(difficulty.strip())
+            difficulty = difficulty.strip().casefold() if has_difficulty else ""
+            if difficulty in TASK_DIFFICULTY_ORDER:
+                return (
+                    0,
+                    TASK_DIFFICULTY_ORDER[difficulty],
+                    "",
+                    _stable_task_key(task),
+                )
+            return (
+                1 if has_difficulty else 2,
+                0,
+                difficulty,
+                _stable_task_key(task),
+            )
+
+        return sorted(tasks, key=difficulty_key)
+
+    if sort_by == "freshness":
+        def freshness_key(task):
+            fetched_at = _task_fetched_at(task)
+            if fetched_at is None:
+                return (1, 0, _stable_task_key(task))
+            timestamp = (
+                fetched_at.toordinal() * 86_400_000_000
+                + fetched_at.hour * 3_600_000_000
+                + fetched_at.minute * 60_000_000
+                + fetched_at.second * 1_000_000
+                + fetched_at.microsecond
+            )
+            return (0, -timestamp, _stable_task_key(task))
+
+        return sorted(tasks, key=freshness_key)
+
+    return tasks
+
+
 # ================= LIST COUNTRIES =================
 @task_routes.route('/countries', methods=['GET'])
 def list_countries():
@@ -99,6 +183,7 @@ def get_tasks():
     topic = request.args.get('topic', 'all')
     task_type = request.args.get('type', 'any')
     difficulty = request.args.get('difficulty')
+    sort_by = request.args.get('sort', '')
     live = request.args.get('live', '0').lower() in ('1', 'true')
     want_meta = request.args.get('meta', '0').lower() in ('1', 'true')
 
@@ -110,6 +195,11 @@ def get_tasks():
             raise ValueError(
                 f"Unknown difficulty: '{difficulty}'. "
                 f"Supported: {', '.join(sorted(VALID_DIFFICULTIES))}"
+            )
+        if sort_by and sort_by not in VALID_TASK_SORTS:
+            raise ValueError(
+                f"Unknown sort: '{sort_by}'. "
+                f"Supported: {', '.join(sorted(VALID_TASK_SORTS))}"
             )
 
         validate_selection(topic, task_type)
@@ -191,6 +281,7 @@ def get_tasks():
                 tasks = open_tasks
 
         next_cursor = page_cursor(page)
+        tasks = _sort_tasks(tasks, sort_by)
         payload = {
             "tasks": tasks,
             "total": len(tasks) if direct_error is None and cursor is None

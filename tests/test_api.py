@@ -228,6 +228,78 @@ def test_tasks_difficulty_filter_paginates_matching_results(client, temp_db, mon
                 {task["qid"] for task in second["tasks"]})
 
 
+def test_tasks_sort_by_title_uses_stable_qid_fallback(
+    client,
+    temp_db,
+    monkeypatch,
+):
+    seed_pool([
+        make_task(qid="Q10", label="Zulu", difficulty="general"),
+        make_task(qid="Q2", label="Alpha", difficulty="general"),
+        make_task(qid="Q6", label=None, difficulty="general"),
+        make_task(qid="Q5", label="", difficulty="general"),
+        make_task(qid="Q1", label="Aardvark", difficulty="beginner"),
+    ])
+    monkeypatch.setattr(tasks_routes, "_query_wikidata", fail_direct_query)
+
+    response = client.get(
+        "/api/tasks/?country=nigeria&topic=musicians&type=missing_birthdate"
+        "&difficulty=general&sort=title"
+    )
+
+    assert response.status_code == 200
+    assert [task["qid"] for task in response.get_json()["tasks"]] == [
+        "Q2",
+        "Q10",
+        "Q5",
+        "Q6",
+    ]
+
+
+def test_tasks_sort_by_difficulty_and_freshness(client, temp_db, monkeypatch):
+    seed_pool([
+        make_task(qid="Q4", difficulty=None),
+        make_task(qid="Q3", difficulty="intermediate"),
+        make_task(qid="Q2", difficulty="general"),
+        make_task(qid="Q1", difficulty="beginner"),
+    ])
+    conn = sqlite3.connect(temp_db)
+    conn.executemany(
+        "UPDATE tasks SET fetched_at = ? WHERE qid = ?",
+        [
+            ("2026-01-01T00:00:00+00:00", "Q1"),
+            ("2026-02-01T00:00:00+00:00", "Q2"),
+            ("2026-02-01T00:00:00+00:00", "Q3"),
+            (None, "Q4"),
+        ],
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(tasks_routes, "_query_wikidata", fail_direct_query)
+
+    by_difficulty = client.get(
+        "/api/tasks/?country=nigeria&topic=musicians&type=missing_birthdate"
+        "&sort=difficulty"
+    ).get_json()
+    by_freshness = client.get(
+        "/api/tasks/?country=nigeria&topic=musicians&type=missing_birthdate"
+        "&sort=freshness"
+    ).get_json()
+
+    assert [task["qid"] for task in by_difficulty["tasks"]] == [
+        "Q1",
+        "Q3",
+        "Q2",
+        "Q4",
+    ]
+    assert [task["qid"] for task in by_freshness["tasks"]] == [
+        "Q2",
+        "Q3",
+        "Q1",
+        "Q4",
+    ]
+
+
 def test_task_finder_exposes_difficulty_filter(client):
     response = client.get("/")
     html = response.get_data(as_text=True)
@@ -239,6 +311,10 @@ def test_task_finder_exposes_difficulty_filter(client):
     assert '<option value="general">Difficult</option>' in html
     assert 'params.set("difficulty", difficulty)' in html
     assert 'general: "Difficult"' in html
+    assert '<label for="sort">Sort by</label>' in html
+    assert '<option value="title">Task title (A-Z)</option>' in html
+    assert '<option value="difficulty">Difficulty (easiest first)</option>' in html
+    assert 'params.set("sort", sort)' in html
 
 
 # ================= TASKS ENDPOINT — ERRORS =================
@@ -263,6 +339,13 @@ def test_tasks_invalid_difficulty_is_400(client):
     res = client.get("/api/tasks/?difficulty=impossible")
 
     assert res.status_code == 400
+
+
+def test_tasks_invalid_sort_is_400(client):
+    response = client.get("/api/tasks/?sort=unrecognized")
+
+    assert response.status_code == 400
+    assert "Unknown sort" in response.get_json()["error"]
 
 
 def test_tasks_invalid_limit_is_400(client):
