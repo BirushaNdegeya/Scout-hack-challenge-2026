@@ -305,7 +305,7 @@ def link_combo_tasks(combo_key, task_ids, discovered_at=None):
     conn.close()
 
 
-def get_pool_page(combo_key, cursor=None, limit=20):
+def get_pool_page(combo_key, cursor=None, limit=20, difficulty=None):
     """Keyset page from the pool, newest discoveries first (no SQL OFFSET)."""
     ensure_schema()
 
@@ -314,6 +314,10 @@ def get_pool_page(combo_key, cursor=None, limit=20):
     if cursor is not None:
         cursor_clause = "AND ct.task_id < ?"
         params.append(int(cursor))
+    difficulty_clause = ""
+    if difficulty:
+        difficulty_clause = "AND t.difficulty = ?"
+        params.append(difficulty)
     params.append(limit)
 
     conn = get_connection()
@@ -326,6 +330,7 @@ def get_pool_page(combo_key, cursor=None, limit=20):
     WHERE ct.combo_key = ?
       AND t.resolved_at IS NULL
       {cursor_clause}
+      {difficulty_clause}
     ORDER BY ct.task_id DESC
     LIMIT ?
     """, params).fetchall()
@@ -340,14 +345,20 @@ def get_pool_page(combo_key, cursor=None, limit=20):
     return tasks
 
 
-def count_pool_tasks(combo_key):
+def count_pool_tasks(combo_key, difficulty=None):
     ensure_schema()
+    difficulty_clause = ""
+    params = [combo_key]
+    if difficulty:
+        difficulty_clause = "AND t.difficulty = ?"
+        params.append(difficulty)
     conn = get_connection()
-    count = conn.execute("""
+    count = conn.execute(f"""
     SELECT COUNT(*) FROM combo_tasks ct
     JOIN tasks t ON t.id = ct.task_id
     WHERE ct.combo_key = ? AND t.resolved_at IS NULL
-    """, (combo_key,)).fetchone()[0]
+      {difficulty_clause}
+    """, params).fetchone()[0]
     conn.close()
     return count
 

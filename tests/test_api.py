@@ -154,21 +154,112 @@ def test_tasks_keyset_pagination(client, temp_db):
                 {t["qid"] for t in second["tasks"]})
 
 
-def test_tasks_difficulty_filter(client, temp_db):
-
+@pytest.mark.parametrize(
+    ("difficulty", "expected_qid"),
+    [
+        ("beginner", "Q1"),
+        ("intermediate", "Q2"),
+        ("general", "Q3"),
+    ],
+)
+def test_tasks_difficulty_filter(
+    client,
+    temp_db,
+    monkeypatch,
+    difficulty,
+    expected_qid,
+):
     seed_pool([
         make_task(qid="Q1", difficulty="beginner"),
         make_task(qid="Q2", difficulty="intermediate"),
+        make_task(qid="Q3", difficulty="general"),
     ])
+
+    def unavailable(*args, **kwargs):
+        raise FetchError("WDQS unavailable")
+
+    monkeypatch.setattr(tasks_routes, "_query_wikidata", unavailable)
 
     res = client.get(
         "/api/tasks/?country=nigeria&topic=musicians&type=missing_birthdate"
-        "&difficulty=beginner"
+        f"&difficulty={difficulty}&meta=1"
     )
     body = res.get_json()
 
-    assert len(body["tasks"]) == 1
-    assert body["tasks"][0]["difficulty"] == "beginner"
+    assert [task["qid"] for task in body["tasks"]] == [expected_qid]
+    assert body["total"] == 1
+
+
+def test_tasks_difficulty_filter_paginates_matching_results(
+    client,
+    temp_db,
+    monkeypatch,
+):
+    tasks = [
+        make_task(
+            qid=f"Q{100 + index}",
+            difficulty="general" if index < 6 else "beginner",
+        )
+        for index in range(12)
+    ]
+    seed_pool(tasks)
+
+    def unavailable(*args, **kwargs):
+        raise FetchError("WDQS unavailable")
+
+    monkeypatch.setattr(tasks_routes, "_query_wikidata", unavailable)
+    base = (
+        "/api/tasks/?country=nigeria&topic=musicians&type=missing_birthdate"
+        "&difficulty=general&meta=1&limit=3"
+    )
+
+    first = client.get(base).get_json()
+    second = client.get(f"{base}&cursor={first['nextCursor']}").get_json()
+
+    assert len(first["tasks"]) == 3
+    assert len(second["tasks"]) == 3
+    assert first["total"] == second["total"] == 6
+    assert all(
+        task["difficulty"] == "general"
+        for task in first["tasks"] + second["tasks"]
+    )
+    assert not (
+        {task["qid"] for task in first["tasks"]}
+        & {task["qid"] for task in second["tasks"]}
+    )
+
+
+def test_tasks_difficulty_filter_combines_with_country(
+    client,
+    temp_db,
+    monkeypatch,
+):
+    seed_pool([make_task(qid="Q201", difficulty="beginner")])
+    seed_pool(
+        [make_task(qid="Q202", difficulty="beginner", country="Ghana")],
+        country="Ghana",
+    )
+
+    def unavailable(*args, **kwargs):
+        raise FetchError("WDQS unavailable")
+
+    monkeypatch.setattr(tasks_routes, "_query_wikidata", unavailable)
+
+    body = client.get(
+        "/api/tasks/?country=nigeria&topic=musicians&type=missing_birthdate"
+        "&difficulty=beginner&meta=1"
+    ).get_json()
+
+    assert [task["qid"] for task in body["tasks"]] == ["Q201"]
+
+
+def test_task_finder_exposes_difficulty_filter(client):
+    html = client.get("/").get_data(as_text=True)
+
+    assert '<label for="difficulty">Difficulty</label>' in html
+    assert '<option value="general">Difficult</option>' in html
+    assert 'if (difficulty) params.set("difficulty", difficulty);' in html
+    assert "taskDifficultyLabel(task.difficulty)" in html
 
 
 # ================= TASKS ENDPOINT — ERRORS =================

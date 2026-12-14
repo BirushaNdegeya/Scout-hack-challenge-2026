@@ -76,6 +76,15 @@
                 </select>
             </div>
             <div>
+                <label for="difficulty">Difficulty</label>
+                <select id="difficulty" name="difficulty">
+                    <option value="">Any difficulty</option>
+                    <option value="beginner">Beginner</option>
+                    <option value="intermediate">Intermediate</option>
+                    <option value="general">Difficult</option>
+                </select>
+            </div>
+            <div>
                 <button class="btn-primary" type="submit" id="findBtn">{{ t('scout-finder-submit') }}</button>
             </div>
         </form>
@@ -172,8 +181,22 @@ function selectedText(id) {
     return option ? option.textContent : "";
 }
 
+function taskDifficultyLabel(difficulty) {
+    return {
+        beginner: "Beginner",
+        intermediate: "Intermediate",
+        general: "Difficult"
+    }[difficulty] || difficulty;
+}
+
 function formContext() {
-    return [selectedText("country"), selectedText("topic"), selectedText("type")]
+    const difficulty = document.getElementById("difficulty").value;
+    return [
+        selectedText("country"),
+        selectedText("topic"),
+        selectedText("type"),
+        ...(difficulty ? [selectedText("difficulty")] : [])
+    ]
         .filter(Boolean)
         .join(" · ");
 }
@@ -286,6 +309,7 @@ document.getElementById("clearFiltersBtn").addEventListener("click", function ()
     document.getElementById("country").value = "all";
     document.getElementById("topic").value = "all";
     document.getElementById("type").value = "any";
+    document.getElementById("difficulty").value = "";
     document.getElementById("topic").dispatchEvent(new Event("change"));
     runWithButtonLoader(document.getElementById("findBtn"), () => fetchFormTasks(false), "Finding tasks");
 });
@@ -295,13 +319,15 @@ function fetchFormTasks(live, opts = {}) {
     const country = document.getElementById("country").value;
     const topic = document.getElementById("topic").value;
     const type = document.getElementById("type").value;
+    const difficulty = document.getElementById("difficulty").value;
 
     const params = new URLSearchParams({
         country, topic, type, meta: "1", limit: String(BATCH_SIZE),
         lang: ScoutLabels.language()
     });
+    if (difficulty) params.set("difficulty", difficulty);
     if (live) params.set("live", "1");
-    rememberSearch({ country, topic, type });
+    rememberSearch({ country, topic, type, difficulty });
 
     return fetchUrl(`/api/tasks/?${params}`, {
         live,
@@ -424,7 +450,7 @@ function renderTasks() {
         li.innerHTML = `
             <div class="task-head">
                 <a class="task-title" href="${esc(ScoutLabels.wikidataUrl(task))}" data-scout-qid="${esc(task.qid)}" target="_blank" rel="noopener"${ScoutLabels.titleAttributes(task)}>${esc(task.label)}${ScoutLabels.fallbackBadge(task)}</a>
-                <span class="badge badge-${esc(task.difficulty)}">${esc(task.difficulty)}</span>
+                <span class="badge badge-${esc(task.difficulty)}">${esc(taskDifficultyLabel(task.difficulty))}</span>
             </div>
             <p class="task-meta">${metaBits.join(" · ")}</p>
             <p class="task-missing"><span class="label">Missing: </span>${esc(task.property)}${ScoutLabels.gapLanguage(task)}</p>
@@ -543,10 +569,15 @@ document.getElementById("topic").dispatchEvent(new Event("change"));
 // The current search lives in the address bar (?country=…&topic=…&type=…),
 // so a reload, a language switch or a shared link shows the same results.
 const SEARCH_FIELDS = ["country", "topic", "type"];
+const OPTIONAL_SEARCH_FIELDS = ["difficulty"];
 
 function rememberSearch(search) {
     const url = new URL(window.location.href);
     SEARCH_FIELDS.forEach(field => url.searchParams.set(field, search[field]));
+    OPTIONAL_SEARCH_FIELDS.forEach(field => {
+        if (search[field]) url.searchParams.set(field, search[field]);
+        else url.searchParams.delete(field);
+    });
     url.searchParams.delete("login");  // one-off sign-in notice
     url.hash = "";
     history.replaceState(history.state, "", url);
@@ -569,7 +600,9 @@ function restoreSearch() {
     if (!selectIfAvailable("topic", params.get("topic"))) return false;
     // The topic decides which properties are offered.
     document.getElementById("topic").dispatchEvent(new Event("change"));
-    return selectIfAvailable("type", params.get("type"));
+    if (!selectIfAvailable("type", params.get("type"))) return false;
+    selectIfAvailable("difficulty", params.get("difficulty"));
+    return true;
 }
 
 // ================= INIT =================

@@ -152,7 +152,12 @@ def get_tasks():
                 logger.warning("Direct Wikidata query failed: %s", exc)
 
         if page is None:
-            page = get_pool_page(combo_key, cursor, limit)
+            page = get_pool_page(
+                combo_key,
+                cursor,
+                limit,
+                difficulty=difficulty,
+            )
             if not page and cursor is None:
                 queue_refresh(combo_key)
 
@@ -168,7 +173,12 @@ def get_tasks():
                 return None
             if len(raw_page) < limit:
                 return None
-            following = get_pool_page(combo_key, raw_page[-1]["id"], 1)
+            following = get_pool_page(
+                combo_key,
+                raw_page[-1]["id"],
+                1,
+                difficulty=difficulty,
+            )
             return raw_page[-1]["id"] if following else None
 
         # Recheck the page against Wikidata before showing it (memoized).
@@ -179,7 +189,12 @@ def get_tasks():
             )
             if resolved_keys:
                 mark_resolved(list(resolved_keys))
-                page = get_pool_page(combo_key, cursor, limit)
+                page = get_pool_page(
+                    combo_key,
+                    cursor,
+                    limit,
+                    difficulty=difficulty,
+                )
                 tasks = apply_difficulty(page)
                 tasks, more_resolved = filter_open_tasks(
                     tasks, memoized=True, language=label_language
@@ -193,7 +208,7 @@ def get_tasks():
         payload = {
             "tasks": tasks,
             "total": len(tasks) if direct_error is None and cursor is None
-            else count_pool_tasks(combo_key),
+            else count_pool_tasks(combo_key, difficulty=difficulty),
             "limit": limit,
             "labelLanguage": label_language,
             "cursor": cursor,
