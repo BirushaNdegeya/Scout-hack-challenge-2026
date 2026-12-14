@@ -2,7 +2,8 @@ import logging
 import os
 import secrets
 from flask import Flask, abort, jsonify, render_template, request, session
-from werkzeug.exceptions import RequestEntityTooLargefrom werkzeug.middleware.proxy_fix import ProxyFix
+from werkzeug.exceptions import RequestEntityTooLarge
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from database.db import ensure_schema
 from routes.auth import auth_routes, fetch_wikidata_editcount
@@ -34,7 +35,8 @@ def validate_request_limits():
             return jsonify(error="Query parameter is too long."), 400
 
     if request.content_length and request.content_length > app.config["MAX_CONTENT_LENGTH"]:
-        return jsonify(error="Request body is too large."), 400
+        return 
+        jsonify(error="Request body is too large."), 400
 
 
 @app.errorhandler(RequestEntityTooLarge)
