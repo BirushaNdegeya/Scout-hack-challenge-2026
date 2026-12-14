@@ -51,6 +51,21 @@ python -m pytest
 
 The tests use mocked Wikidata responses and do not require network access.
 
+## SPARQL diagnostic preview
+
+Signed-in users can preview the SPARQL generated from validated filters without executing the query.
+
+Example:
+
+"/api/tasks/query-preview?country=nigeria&topic=musicians&type=missing_birthdate"
+
+Optional parameters:
+
+- "limit": Number of results to include (1–20).
+- "offset": Number of results to skip (0 or greater).
+
+The endpoint returns a JSON response containing "diagnostic: true", a message confirming that the query has not been executed, and the generated SPARQL query. Invalid filters are rejected with an error response.
+
 ## Optional Wikimedia login
 
 Browsing works without login. To enable Wikimedia OAuth locally, set:
