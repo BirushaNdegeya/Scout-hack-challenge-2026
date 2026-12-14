@@ -304,11 +304,28 @@ allowing future properties to be registered safely.
 
 ## Campaign management
 
-To manage campaign visibility, configure the comma-separated
-`CAMPAIGN_MAINTAINERS` environment variable with authorized Wikimedia
-usernames. Maintainers must sign in through Wikimedia OAuth, then use
-`/campaigns/manage` to unpublish or republish campaigns. Publication changes
-are retained in the database history.
+Campaign management is limited to authorised maintainers. Configure the
+comma-separated `CAMPAIGN_MAINTAINERS` environment variable with Wikimedia
+usernames (for example, `CAMPAIGN_MAINTAINERS=Alice,Bob`), then sign in through
+Wikimedia OAuth. Anonymous visitors are redirected to sign in, and signed-in
+users who are not listed receive a `403` response.
+
+Maintainers use `/campaigns/manage` to:
+
+- create private drafts with a title, description, country or region,
+  geographic scope, topic, and one or more missing-property task types drawn
+  from the central property catalog;
+- edit an existing campaign, with revision checks that prevent one editor from
+  overwriting another editor's changes;
+- preview a campaign exactly as contributors will see it; and
+- publish, unpublish, or republish a campaign. Publication changes are retained
+  in `campaign_publication_history`.
+
+New campaigns start as private drafts, so they do not appear in public campaign
+browsing or the task API until published. The stored country, topic, and task
+types are the same configuration used by
+`/api/tasks/campaign/<campaign_id>` to generate contributor tasks, so campaign
+settings stay aligned with Scout's task discovery.
 
 ## Troubleshooting
 
