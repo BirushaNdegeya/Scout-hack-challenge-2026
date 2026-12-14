@@ -1,18 +1,26 @@
 import os
 import re
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from database.db import ensure_schema, get_connection
 from database.seed_campaigns import seed_campaigns
 from services.cache_service import count_pool_tasks, make_search_key
+from services.contributions import (
+    MAX_PAGES,
+    PAGE_LIMIT,
+    fetch_contributions,
+)
 from services.country_service import ALL_COUNTRIES, get_countries, resolve_country
 from services.property_catalog import campaign_task_types_are_valid
 from services.sparql_builder import supports_all_countries
 
 
 VALID_CAMPAIGN_STATUSES = ("draft", "published", "unpublished", "archived")
+CAMPAIGN_ACTIVITY_WINDOW_DAYS = 90
+CAMPAIGN_ACTIVITY_VISIT_LIMIT = 500
+CAMPAIGN_ACTIVITY_CONTRIBUTION_LIMIT = PAGE_LIMIT * MAX_PAGES
 
 
 def get_campaign_country_options(selected=None, include_all=True):
@@ -118,6 +126,135 @@ def get_campaign_task_estimate(campaign):
         for task_type in campaign["task_types"]
     )
     return estimate if estimate else None
+
+
+def get_campaign_activity_window():
+    """Return the 90-day UTC window used for personal campaign activity."""
+    today = datetime.now(timezone.utc).date()
+    period_start = today - timedelta(days=CAMPAIGN_ACTIVITY_WINDOW_DAYS - 1)
+    period_end_exclusive = today + timedelta(days=1)
+    return {
+        "window_days": CAMPAIGN_ACTIVITY_WINDOW_DAYS,
+        "period_start": period_start.isoformat(),
+        "period_end": today.isoformat(),
+        "query_start": f"{period_start.isoformat()}T00:00:00+00:00",
+        "query_end": f"{period_end_exclusive.isoformat()}T00:00:00+00:00",
+    }
+
+
+def _list_editor_campaign_activity_candidates(
+    username,
+    period_start,
+    period_end_exclusive,
+    limit,
+):
+    """Read a bounded set of recent editor visits and cached task metadata."""
+    if limit < 1:
+        raise ValueError("Activity candidate limit must be positive.")
+
+    ensure_schema()
+    with closing(get_connection()) as conn:
+        visit_rows = conn.execute(
+            """
+            SELECT qid, first_seen
+            FROM scout_visits
+            WHERE username = ?
+              AND first_seen >= ?
+              AND first_seen < ?
+            ORDER BY first_seen DESC, qid
+            LIMIT ?
+            """,
+            (username, period_start, period_end_exclusive, limit + 1),
+        ).fetchall()
+
+        truncated = len(visit_rows) > limit
+        visits = visit_rows[:limit]
+        qids = [row["qid"] for row in visits]
+        task_rows = []
+        if qids:
+            placeholders = ",".join("?" for _ in qids)
+            task_rows = conn.execute(
+                f"""
+                SELECT DISTINCT qid, country, topic, task_type
+                FROM tasks
+                WHERE qid IN ({placeholders})
+                """,
+                qids,
+            ).fetchall()
+
+    return {
+        "visits": {row["qid"]: row["first_seen"] for row in visits},
+        "tasks": [dict(row) for row in task_rows],
+        "truncated": truncated,
+    }
+
+
+def get_editor_campaign_activity(username, campaigns):
+    """Count an editor's recent campaign task opens and matched completions."""
+    window = get_campaign_activity_window()
+    candidates = _list_editor_campaign_activity_candidates(
+        username,
+        window["query_start"],
+        window["query_end"],
+        CAMPAIGN_ACTIVITY_VISIT_LIMIT,
+    )
+
+    campaign_ids_by_task = {}
+    qids_by_campaign = {}
+    for campaign in campaigns:
+        qids_by_campaign[campaign["id"]] = set()
+        resolved = resolve_country(campaign["country"])
+        if not resolved:
+            continue
+        country_key = (
+            "*" if resolved["qid"] == "ALL" else resolved["name"].casefold()
+        )
+        for task_type in campaign["task_types"]:
+            key = (
+                country_key,
+                campaign["topic"].casefold(),
+                task_type,
+            )
+            campaign_ids_by_task.setdefault(key, set()).add(campaign["id"])
+
+    campaigns_by_qid = {}
+    for task in candidates["tasks"]:
+        topic = (task.get("topic") or "").casefold()
+        task_type = task.get("task_type")
+        country = (task.get("country") or "").casefold()
+        keys = [(country, topic, task_type), ("*", topic, task_type)]
+        for key in keys:
+            for campaign_id in campaign_ids_by_task.get(key, ()):
+                qids_by_campaign[campaign_id].add(task["qid"])
+                campaigns_by_qid.setdefault(task["qid"], set()).add(campaign_id)
+
+    completed_qids = set()
+    if candidates["visits"] and campaigns_by_qid:
+        edits = fetch_contributions(
+            username,
+            visits=candidates["visits"],
+            display_limit=CAMPAIGN_ACTIVITY_CONTRIBUTION_LIMIT,
+        )
+        completed_qids = {
+            edit["title"]
+            for edit in edits
+            if edit["title"] in campaigns_by_qid
+        }
+
+    return {
+        "window_days": window["window_days"],
+        "period_start": window["period_start"],
+        "period_end": window["period_end"],
+        "campaigns": {
+            campaign_id: {
+                "available": True,
+                "opened_tasks": len(qids),
+                "completed_tasks": len(qids & completed_qids),
+                "truncated": candidates["truncated"],
+            }
+            for campaign_id, qids in qids_by_campaign.items()
+        },
+    }
 
 
 def get_campaign_country_label(value):

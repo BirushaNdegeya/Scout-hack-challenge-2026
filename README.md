@@ -344,7 +344,8 @@ permission matrix, role assignment, and authorization checks. Archive and
 delete actions are not currently available.
 
 Maintainers can download a privacy-preserving, campaign-level 90-day CSV
-export from `/campaigns/manage/analytics.csv`. See
+export from `/campaigns/manage/analytics.csv`. Signed-in editors also see a
+personal 90-day activity summary on the public campaigns page. See
 [Campaign analytics export](docs/campaign-analytics-export.md) for included
 metrics, access checks, privacy guarantees, and retention.
 

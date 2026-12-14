@@ -3,7 +3,12 @@ import logging
 from flask import Blueprint, jsonify, request, session
 
 from services.campaign_analytics import record_campaign_task_open
-from services.campaigns import get_campaign_country_label, get_campaigns
+from services.campaigns import (
+    get_campaign_activity_window,
+    get_campaign_country_label,
+    get_campaigns,
+    get_editor_campaign_activity,
+)
 from services.country_service import get_countries, resolve_country
 from services.property_catalog import resolve_label_language, validate_selection
 from services.sparql_builder import QUERY_LIMIT, build_query
@@ -264,7 +269,40 @@ def list_campaigns():
     )
     for campaign in campaigns:
         campaign["country_label"] = get_campaign_country_label(campaign["country"])
-    return jsonify(campaigns)
+
+    user = session.get("user") or {}
+    username = user.get("username")
+    if not username:
+        return jsonify(campaigns)
+
+    window = get_campaign_activity_window()
+    try:
+        activity = get_editor_campaign_activity(username, campaigns)
+        activity_by_campaign = activity["campaigns"]
+        window = activity
+    except Exception:
+        logger.exception("Could not load signed-in campaign activity")
+        activity_by_campaign = {
+            campaign["id"]: {
+                "available": False,
+                "opened_tasks": None,
+                "completed_tasks": None,
+                "truncated": False,
+            }
+            for campaign in campaigns
+        }
+
+    for campaign in campaigns:
+        campaign["activity"] = {
+            "window_days": window["window_days"],
+            "period_start": window["period_start"],
+            "period_end": window["period_end"],
+            **activity_by_campaign[campaign["id"]],
+        }
+
+    response = jsonify(campaigns)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 # ================= RUN CAMPAIGN =================

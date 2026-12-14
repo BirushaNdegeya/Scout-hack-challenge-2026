@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=13">
+    <link rel="stylesheet" href="/static/style.css?v=14">
     <script src="/static/visit-tracking.js?v=1" defer></script>
     <script src="/static/task-labels.js?v=2" data-fallback-title="{{ t('scout-label-fallback') }}" data-gap-title="{{ t('scout-gap-language') }}"></script>
 </head>
@@ -34,6 +34,11 @@
         <h1>Campaigns</h1>
         <p>Choose a focused set of tasks, then follow the trail to improve
            knowledge about people and communities across Africa.</p>
+        {% if current_user %}
+        <p>Your campaign activity matches your Scout-opened tasks with your recent Wikidata edits.</p>
+        {% else %}
+        <p>Sign in to see your personal campaign task activity.</p>
+        {% endif %}
     </div>
 
     {% if is_campaign_maintainer %}
@@ -94,6 +99,31 @@ function escapeHtml(value) {
     }[char]));
 }
 
+function renderCampaignActivity(activity) {
+    if (!activity) return "";
+    if (!activity.available) {
+        return `<section class="campaign-activity" aria-label="Your campaign activity">
+            <h3>Your activity</h3>
+            <p role="status">Personal activity is unavailable right now.</p>
+        </section>`;
+    }
+
+    const opened = activity.opened_tasks;
+    const completed = activity.completed_tasks;
+    const capNote = activity.truncated
+        ? "<p>Counts include the latest 500 Scout-opened items in this period.</p>"
+        : "";
+    return `<section class="campaign-activity" aria-label="Your campaign activity">
+        <h3>Your activity · Last ${escapeHtml(activity.window_days)} days</h3>
+        <p class="campaign-activity-period">${escapeHtml(activity.period_start)} to ${escapeHtml(activity.period_end)} UTC</p>
+        <dl>
+            <div><dt>Tasks opened</dt><dd>${escapeHtml(opened)}</dd></div>
+            <div><dt>Tasks completed</dt><dd>${escapeHtml(completed)}</dd></div>
+        </dl>
+        ${capNote}
+    </section>`;
+}
+
 async function showCampaigns() {
     const list = document.getElementById("campaignList");
     const status = document.getElementById("campaignsStatus");
@@ -112,6 +142,7 @@ async function showCampaigns() {
             const taskTypes = (campaign.task_types || []).map(type =>
                 `<li>${escapeHtml(TASK_LABELS[type] || type.replace(/_/g, " "))}</li>`
             ).join("");
+            const activity = renderCampaignActivity(campaign.activity);
             const resultsId = `campaign-tasks-${campaign.id}`;
             const statusBadge = campaign.status
                 ? `<span class="badge badge-${escapeHtml(campaign.status)}">${escapeHtml(campaign.status)}</span>`
@@ -128,6 +159,7 @@ async function showCampaigns() {
                         <div><dt>Geographic scope</dt><dd>${escapeHtml(campaign.geographic_scope)}</dd></div>
                         <div><dt>Topic</dt><dd>${escapeHtml(campaign.topic.replace(/_/g, " "))}</dd></div>
                     </dl>
+                    ${activity}
                     <div class="campaign-task-types">
                         <h3>Task types</h3>
                         <ul>${taskTypes}</ul>

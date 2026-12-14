@@ -8,6 +8,27 @@ management dashboard. A signed-in Wikimedia user must also be listed in
 users receive HTTP 403. The response is marked private, non-cacheable, and
 non-indexable.
 
+## Campaign-page personal activity
+
+The public campaign listing optionally shows the signed-in editor's own task
+opens and contribution-matched completions for each published campaign.
+Anonymous visitors still receive the public campaign list; their requests do
+not fetch Wikidata contributions or include personal activity. Signed-in
+responses containing personal activity are marked `private, no-store`.
+
+The summary covers the current UTC date and the previous 89 UTC dates. An
+"opened" task is a distinct Scout visit matched to a campaign by its cached
+country, topic, and task type. A "completed" task is one of those opened items
+with a Wikidata contribution by the signed-in editor after the first Scout
+visit, using the same matching rules as the contributions page. It counts task
+items, not individual edits.
+
+Work is bounded to the editor's 500 most recent visited items in the window and
+at most five pages of 500 Wikidata contribution records. If the visit limit is
+exceeded, the page says the counts are limited to the latest 500 items. If
+Wikidata is unavailable, the campaign listing remains usable and marks personal
+activity unavailable rather than showing zero.
+
 ## Export contents
 
 The CSV contains one aggregate row per campaign with its stable ID, current
@@ -39,7 +60,9 @@ older rows are deleted when analytics are recorded or the export is generated.
 Existing `scout_visits` records remain separate because the contributions page
 uses them to show a signed-in editor their Scout-opened items. That table
 contains username, QID, and first-seen time, is not read by this export, and has
-no automatic expiry in the current application. Existing task-cache resolution
+no automatic expiry in the current application. The campaign-page personal
+summary reads those existing records and public Wikidata contributions but does
+not create new per-event analytics rows. Existing task-cache resolution
 records are also retained according to the task cache's existing behavior;
 refreshes can clear a task's `resolved_at` value, so completion totals are
 cache-derived and may undercount earlier resolutions. The export only counts
