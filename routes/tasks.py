@@ -87,6 +87,43 @@ def list_countries():
         logger.exception("Failed to list countries")
         return jsonify({"error": "Failed to list countries"}), 500
 
+# ================= SPARQL DIAGNOSTIC PREVIEW =================
+@task_routes.route('/query-preview', methods=['GET'])
+def preview_query():
+    """Show a validated SPARQL query without executing it."""
+    if not session.get('user'):
+        return jsonify({"error": "Authentication required"}), 401
+
+    country = request.args.get('country', 'all')
+    topic = request.args.get('topic', 'all')
+    task_type = request.args.get('type', 'any')
+
+    try:
+        validate_selection(topic, task_type)
+
+        resolved = resolve_country(country)
+        if not resolved:
+            raise ValueError(f"Unknown country: '{country}'")
+
+        limit = int(request.args.get('limit', DEFAULT_LIMIT))
+        offset = int(request.args.get('offset', 0))
+
+        query = build_query(
+            resolved["qid"],
+            topic,
+            task_type,
+            limit=limit,
+            offset=offset,
+        )
+
+        return jsonify({
+            "diagnostic": True,
+            "message": "Preview only. This query has not been executed.",
+            "query": query,
+        })
+
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
 # ================= NORMAL TASK GENERATOR =================
 @task_routes.route('/', methods=['GET'])
