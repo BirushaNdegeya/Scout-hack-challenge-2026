@@ -1,6 +1,8 @@
+import csv
 import logging
 import os
 import secrets
+from io import StringIO
 
 from flask import (
     Flask,
@@ -21,6 +23,10 @@ from routes.auth import auth_routes, fetch_wikidata_editcount
 from routes.contributions import contributions_routes
 from routes.language import language_routes
 from routes.tasks import task_routes
+from services.campaign_analytics import (
+    get_campaign_analytics_report,
+    record_campaign_view,
+)
 from services.campaigns import (
     create_campaign,
     get_campaign_country_label,
@@ -199,6 +205,49 @@ def manage_campaigns():
         publication_history=get_campaign_publication_history(),
         csrf_token=_campaign_csrf_token(),
     )
+
+
+@app.route("/campaigns/manage/analytics.csv")
+def export_campaign_analytics():
+    _, response = _require_campaign_maintainer()
+    if response is not None:
+        return response
+
+    report = get_campaign_analytics_report()
+    output = StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(
+        [
+            "campaign_id",
+            "status",
+            "period_start_utc",
+            "period_end_utc",
+            "campaign_views",
+            "task_opens",
+            "task_completions",
+        ]
+    )
+    for campaign in report["campaigns"]:
+        writer.writerow(
+            [
+                campaign["campaign_id"],
+                campaign["status"],
+                report["period_start"],
+                report["period_end"],
+                campaign["campaign_views"],
+                campaign["task_opens"],
+                campaign["task_completions"],
+            ]
+        )
+
+    response = make_response(output.getvalue())
+    response.mimetype = "text/csv"
+    response.headers["Content-Disposition"] = (
+        'attachment; filename="campaign-analytics-90-days.csv"'
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+    return response
 
 
 @app.route("/campaigns/manage/new", methods=["GET", "POST"])
@@ -455,6 +504,10 @@ def campaign_detail(campaign_id):
     )
     if campaign is None:
         abort(404)
+    try:
+        record_campaign_view(campaign_id)
+    except Exception:
+        app.logger.exception("Could not record campaign-view analytics")
     return render_template("campaign_detail.html", campaign=campaign)
 
 

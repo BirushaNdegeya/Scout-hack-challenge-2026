@@ -343,6 +343,11 @@ See [Campaign management permissions](docs/campaign-permissions.md) for the
 permission matrix, role assignment, and authorization checks. Archive and
 delete actions are not currently available.
 
+Maintainers can download a privacy-preserving, campaign-level 90-day CSV
+export from `/campaigns/manage/analytics.csv`. See
+[Campaign analytics export](docs/campaign-analytics-export.md) for included
+metrics, access checks, privacy guarantees, and retention.
+
 ## Troubleshooting
 
 Use these checks when Scout does not start, returns no tasks, or cannot connect

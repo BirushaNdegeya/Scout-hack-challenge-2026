@@ -2,6 +2,7 @@ import logging
 
 from flask import Blueprint, jsonify, request, session
 
+from services.campaign_analytics import record_campaign_task_open
 from services.campaigns import get_campaign_country_label, get_campaigns
 from services.country_service import get_countries, resolve_country
 from services.property_catalog import resolve_label_language, validate_selection
@@ -222,6 +223,7 @@ def track_visit():
 
     payload = request.get_json(silent=True) or {}
     qid = payload.get('qid')
+    campaign_id = payload.get('campaign_id')
     if (
         not isinstance(qid, str)
         or not qid.startswith('Q')
@@ -229,12 +231,26 @@ def track_visit():
         or len(qid) > 20
     ):
         return jsonify({"error": "Invalid qid"}), 400
+    if campaign_id is not None and (
+        not isinstance(campaign_id, str)
+        or not campaign_id.strip()
+        or len(campaign_id) > 120
+    ):
+        return jsonify({"error": "Invalid campaign_id"}), 400
 
     try:
         record_visit(user["username"], qid)
     except Exception:
         logger.exception("Could not record Scout task visit")
         return jsonify({"error": "Could not record visit"}), 500
+
+    if campaign_id is not None:
+        try:
+            if not record_campaign_task_open(campaign_id, qid):
+                return jsonify({"error": "Invalid campaign task"}), 400
+        except Exception:
+            logger.exception("Could not record campaign task-open analytics")
+            return jsonify({"error": "Could not record campaign task open"}), 500
 
     return '', 204
 

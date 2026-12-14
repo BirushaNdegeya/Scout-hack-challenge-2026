@@ -12,7 +12,7 @@
     <script src="/static/visit-tracking.js?v=1" defer></script>
     <script src="/static/task-labels.js?v=2" data-fallback-title="{{ t('scout-label-fallback') }}" data-gap-title="{{ t('scout-gap-language') }}"></script>
 </head>
-<body{% if current_user %} data-track-visits="true"{% endif %}>
+<body data-campaign-id="{{ campaign.id }}"{% if current_user %} data-track-visits="true"{% endif %}>
 <header class="site-header">
     <div class="inner">
         <a class="brand" href="/">Scout</a>
