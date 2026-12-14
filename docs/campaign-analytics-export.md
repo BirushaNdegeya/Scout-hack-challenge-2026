@@ -14,6 +14,27 @@ The maintainer-only analytics dashboard shows campaign-level views, task opens,
 and completions, plus a task-type breakdown of completions for each campaign.
 The CSV download remains a single aggregate row per campaign.
 
+## Campaign-page personal activity
+
+The public campaign listing optionally shows the signed-in editor's own task
+opens and contribution-matched completions for each published campaign.
+Anonymous visitors still receive the public campaign list; their requests do
+not fetch Wikidata contributions or include personal activity. Signed-in
+responses containing personal activity are marked `private, no-store`.
+
+The summary covers the current UTC date and the previous 89 UTC dates. An
+"opened" task is a distinct Scout visit matched to a campaign by its cached
+country, topic, and task type. A "completed" task is one of those opened items
+with a Wikidata contribution by the signed-in editor after the first Scout
+visit, using the same matching rules as the contributions page. It counts task
+items, not individual edits.
+
+Work is bounded to the editor's 500 most recent visited items in the window and
+at most five pages of 500 Wikidata contribution records. If the visit limit is
+exceeded, the page says the counts are limited to the latest 500 items. If
+Wikidata is unavailable, the campaign listing remains usable and marks personal
+activity unavailable rather than showing zero.
+
 Each CSV row contains a campaign's stable ID, current publication status, UTC
 reporting period, and aggregate counts:
 

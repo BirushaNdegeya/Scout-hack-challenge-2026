@@ -82,7 +82,10 @@ permission matrix, role assignment, and authorization checks. Archive and
 delete actions are not currently available.
 The campaign analytics dashboard and CSV export are maintainer-only; see
 [Campaign analytics export](docs/campaign-analytics-export.md) for metric
-definitions, privacy exclusions, and retention.
+definitions, privacy exclusions, and retention. The public campaign listing
+also shows a signed-in editor's own recent opened and contribution-matched
+completed task counts; anonymous browsing remains available without personal
+activity requests.
 
 ## If tasks do not load
 

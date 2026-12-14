@@ -1,6 +1,8 @@
+from datetime import datetime, timedelta, timezone
 import sqlite3
 
 import pytest
+import requests
 
 from routes import tasks as tasks_routes
 import utils.fetcher as fetcher
@@ -11,7 +13,7 @@ from services.cache_service import (
     make_search_key,
     save_tasks,
 )
-from services.visit_service import get_visit_map
+from services.visit_service import get_visit_map, record_visit
 from utils.fetcher import FetchError
 
 
@@ -374,6 +376,19 @@ def test_campaigns_list(client):
     assert "nigerian_musicians" in ids
     assert "women_in_science" in ids
     assert all(c["description"] and c["geographic_scope"] for c in body)
+    assert all("activity" not in campaign for campaign in body)
+
+
+def test_anonymous_campaign_list_does_not_fetch_contributions(client, monkeypatch):
+    def fail_get(*args, **kwargs):
+        raise AssertionError("Anonymous campaign listing must not query Wikidata")
+
+    monkeypatch.setattr("services.contributions.requests.get", fail_get)
+
+    response = client.get("/api/tasks/campaigns")
+
+    assert response.status_code == 200
+    assert all("activity" not in campaign for campaign in response.get_json())
 
 
 def test_campaigns_list_reads_public_records_from_database(client, temp_db):
@@ -420,6 +435,163 @@ def test_campaigns_page_serves_full_campaign_listing(client):
     assert b'class="campaign-pagination"' in res.data
     assert b"class=\"task-title\"" in res.data
     assert b"class=\"task-open\"" in res.data
+    assert b"Sign in to see your personal campaign task activity." in res.data
+
+
+def test_campaign_list_aggregates_signed_in_activity_with_bounded_matching(
+    client,
+    monkeypatch,
+):
+    sign_in(client)
+    now = datetime.now(timezone.utc)
+    first_task = make_task(qid="Q42")
+    second_task = make_task(
+        qid="Q43",
+        task_type="missing_genre",
+    )
+    old_task = make_task(qid="Q44")
+    seed_pool([first_task, second_task, old_task])
+    record_visit(
+        "Example",
+        "Q42",
+        first_seen=(now - timedelta(hours=1)).isoformat(),
+    )
+    record_visit(
+        "Example",
+        "Q43",
+        first_seen=(now + timedelta(hours=1)).isoformat(),
+    )
+    record_visit(
+        "Example",
+        "Q44",
+        first_seen=(now - timedelta(days=100)).isoformat(),
+    )
+
+    requests_seen = []
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "query": {
+                    "usercontribs": [
+                        {
+                            "title": "Q42",
+                            "timestamp": now.isoformat(),
+                            "revid": 123,
+                        },
+                        {
+                            "title": "Q43",
+                            "timestamp": now.isoformat(),
+                            "revid": 124,
+                        },
+                        {
+                            "title": "Q999",
+                            "timestamp": now.isoformat(),
+                            "revid": 125,
+                        },
+                        {
+                            "title": "Q44",
+                            "timestamp": now.isoformat(),
+                            "revid": 126,
+                        },
+                    ]
+                }
+            }
+
+    def fake_get(url, **kwargs):
+        requests_seen.append((url, kwargs))
+        return FakeResponse()
+
+    monkeypatch.setattr("services.contributions.requests.get", fake_get)
+
+    response = client.get("/api/tasks/campaigns")
+
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert len(requests_seen) == 1
+    assert requests_seen[0][1]["params"]["ucuser"] == "Example"
+    assert requests_seen[0][1]["params"]["uclimit"] == "500"
+    campaigns = response.get_json()
+    musicians = next(
+        campaign for campaign in campaigns
+        if campaign["id"] == "nigerian_musicians"
+    )
+    assert musicians["activity"]["window_days"] == 90
+    assert musicians["activity"]["opened_tasks"] == 2
+    assert musicians["activity"]["completed_tasks"] == 1
+    assert musicians["activity"]["period_start"] <= musicians["activity"]["period_end"]
+    assert musicians["activity"]["available"] is True
+
+
+def test_campaign_list_marks_activity_unavailable_if_wikidata_fails(
+    client,
+    monkeypatch,
+):
+    sign_in(client)
+    task = make_task(qid="Q45")
+    save_tasks([task])
+    record_visit("Example", task["qid"])
+
+    def fail_get(*args, **kwargs):
+        raise requests.ConnectionError("Wikidata is unavailable")
+
+    monkeypatch.setattr("services.contributions.requests.get", fail_get)
+
+    response = client.get("/api/tasks/campaigns")
+    musicians = next(
+        campaign for campaign in response.get_json()
+        if campaign["id"] == "nigerian_musicians"
+    )
+
+    assert response.status_code == 200
+    assert musicians["activity"]["available"] is False
+    assert musicians["activity"]["opened_tasks"] is None
+
+
+def test_campaign_activity_caps_recent_visit_candidates(client, monkeypatch, temp_db):
+    sign_in(client)
+    now = datetime.now(timezone.utc).isoformat()
+    task_count = 501
+    tasks = [
+        make_task(qid=f"Q{10000 + index}")
+        for index in range(task_count)
+    ]
+    save_tasks(tasks)
+    conn = sqlite3.connect(temp_db)
+    conn.executemany(
+        """
+        INSERT INTO scout_visits (username, qid, first_seen)
+        VALUES (?, ?, ?)
+        """,
+        [("Example", task["qid"], now) for task in tasks],
+    )
+    conn.commit()
+    conn.close()
+
+    monkeypatch.setattr(
+        "services.contributions.requests.get",
+        lambda *args, **kwargs: type(
+            "FakeResponse",
+            (),
+            {
+                "raise_for_status": lambda self: None,
+                "json": lambda self: {"query": {"usercontribs": []}},
+            },
+        )(),
+    )
+
+    response = client.get("/api/tasks/campaigns")
+    musicians = next(
+        campaign for campaign in response.get_json()
+        if campaign["id"] == "nigerian_musicians"
+    )
+
+    assert response.status_code == 200
+    assert musicians["activity"]["opened_tasks"] == 500
+    assert musicians["activity"]["truncated"] is True
 
 
 def test_published_campaigns_have_stable_detail_pages(client):

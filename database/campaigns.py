@@ -356,6 +356,57 @@ def list_campaign_analytics_totals(retention_start):
     return _campaign_analytics_totals_by_campaign(rows)
 
 
+def list_editor_campaign_activity_candidates(
+    username,
+    period_start,
+    period_end_exclusive,
+    limit,
+):
+    """Read a bounded set of recent editor visits and their cached task fields."""
+    if limit < 1:
+        raise ValueError("Activity candidate limit must be positive.")
+
+    with _connection("read editor campaign activity") as conn:
+        visit_rows = conn.execute(
+            """
+            SELECT qid, first_seen
+            FROM scout_visits
+            WHERE username = ?
+              AND first_seen >= ?
+              AND first_seen < ?
+            ORDER BY first_seen DESC, qid
+            LIMIT ?
+            """,
+            (
+                username,
+                period_start,
+                period_end_exclusive,
+                limit + 1,
+            ),
+        ).fetchall()
+
+        truncated = len(visit_rows) > limit
+        visits = visit_rows[:limit]
+        qids = [row["qid"] for row in visits]
+        task_rows = []
+        if qids:
+            placeholders = ",".join("?" for _ in qids)
+            task_rows = conn.execute(
+                f"""
+                SELECT DISTINCT qid, country, topic, task_type
+                FROM tasks
+                WHERE qid IN ({placeholders})
+                """,
+                qids,
+            ).fetchall()
+
+    return {
+        "visits": {row["qid"]: row["first_seen"] for row in visits},
+        "tasks": [dict(row) for row in task_rows],
+        "truncated": truncated,
+    }
+
+
 def _campaign_analytics_totals_by_campaign(rows):
     totals = {}
     metric_fields = {

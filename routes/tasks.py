@@ -1,9 +1,14 @@
 import logging
 
+import requests
 from flask import Blueprint, jsonify, request, session
 
 from database.campaigns import CampaignDataError
-from services.campaigns import get_campaigns
+from services.campaigns import (
+    get_campaign_activity_window,
+    get_campaigns,
+    get_editor_campaign_activity,
+)
 from services.campaign_analytics import record_campaign_task_open
 from services.country_service import get_countries, resolve_country
 from services.property_catalog import validate_selection
@@ -243,7 +248,40 @@ def track_visit():
 # ================= LIST CAMPAIGNS =================
 @task_routes.route('/campaigns', methods=['GET'])
 def list_campaigns():
-    return jsonify(get_campaigns())
+    campaigns = get_campaigns()
+    user = session.get("user") or {}
+    username = user.get("username")
+    if not username:
+        return jsonify(campaigns)
+
+    window = get_campaign_activity_window()
+    try:
+        activity = get_editor_campaign_activity(username, campaigns)
+        activity_by_campaign = activity["campaigns"]
+        window = activity
+    except (CampaignDataError, requests.RequestException):
+        logger.exception("Could not load signed-in campaign activity")
+        activity_by_campaign = {
+            campaign["id"]: {
+                "available": False,
+                "opened_tasks": None,
+                "completed_tasks": None,
+                "truncated": False,
+            }
+            for campaign in campaigns
+        }
+
+    for campaign in campaigns:
+        campaign["activity"] = {
+            "window_days": window["window_days"],
+            "period_start": window["period_start"],
+            "period_end": window["period_end"],
+            **activity_by_campaign[campaign["id"]],
+        }
+
+    response = jsonify(campaigns)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 # ================= RUN CAMPAIGN =================

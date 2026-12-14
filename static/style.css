@@ -543,6 +543,46 @@ button.is-loading::after {
 
 .campaign-facts dd { margin: 0; text-transform: capitalize; }
 
+.campaign-activity {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-bottom: 20px;
+    max-width: 720px;
+    padding: 14px 16px;
+}
+
+.campaign-activity h3 {
+    font-size: 15px;
+    margin: 0 0 4px;
+}
+
+.campaign-activity-period,
+.campaign-activity > p {
+    color: var(--muted);
+    font-size: 13px;
+    margin: 0 0 8px;
+}
+
+.campaign-activity dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px 36px;
+    margin: 0;
+}
+
+.campaign-activity dt {
+    color: var(--muted);
+    font-size: 12px;
+    text-transform: uppercase;
+}
+
+.campaign-activity dd {
+    font-size: 18px;
+    font-weight: 600;
+    margin: 2px 0 0;
+}
+
 .campaign-task-types h3 { margin-bottom: 6px; }
 
 .campaign-task-types ul {

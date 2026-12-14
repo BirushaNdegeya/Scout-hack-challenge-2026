@@ -1,6 +1,7 @@
 import pytest
 import requests
 from routes import contributions as contributions_routes
+from services import contributions as contribution_service
 from services.visit_service import record_visit
 
 
@@ -62,7 +63,7 @@ def test_contributions_only_show_edits_to_scout_items(client, monkeypatch):
     record_visit("Example", "Q42", first_seen="2026-11-01T00:00:00+00:00")
 
     def fake_get(url, **kwargs):
-        assert url == contributions_routes.WIKIDATA_API_URL
+        assert url == contribution_service.WIKIDATA_API_URL
         assert kwargs["params"]["ucuser"] == "Example"
         return fake_contributions(
             contribution(
@@ -76,7 +77,7 @@ def test_contributions_only_show_edits_to_scout_items(client, monkeypatch):
             contribution("Q42", 111, "2026-10-01T00:00:00Z"),
         )
 
-    monkeypatch.setattr(contributions_routes.requests, "get", fake_get)
+    monkeypatch.setattr(contribution_service.requests, "get", fake_get)
     signed_in(client)
 
     html = client.get("/contributions").get_data(as_text=True)
@@ -99,7 +100,7 @@ def test_contributions_show_an_empty_state_without_scout_visits(client, monkeypa
     def fail_get(url, **kwargs):
         raise AssertionError("Wikidata should not be queried without Scout visits")
 
-    monkeypatch.setattr(contributions_routes.requests, "get", fail_get)
+    monkeypatch.setattr(contribution_service.requests, "get", fail_get)
     signed_in(client)
 
     html = client.get("/contributions").get_data(as_text=True)
@@ -113,7 +114,7 @@ def test_contributions_show_an_empty_state_when_no_scout_edits_exist(
 ):
     record_visit("Example", "Q42", first_seen="2026-11-01T00:00:00+00:00")
     monkeypatch.setattr(
-        contributions_routes.requests,
+        contribution_service.requests,
         "get",
         lambda url, **kwargs: fake_contributions(
             contribution("Q5", 999, "2026-11-23T15:51:45Z")
@@ -132,7 +133,7 @@ def test_contributions_show_a_friendly_error_when_wikidata_fails(client, monkeyp
     def fake_get(url, **kwargs):
         raise requests.ConnectionError("Wikidata is unavailable")
 
-    monkeypatch.setattr(contributions_routes.requests, "get", fake_get)
+    monkeypatch.setattr(contribution_service.requests, "get", fake_get)
     signed_in(client)
 
     html = client.get("/contributions").get_data(as_text=True)
