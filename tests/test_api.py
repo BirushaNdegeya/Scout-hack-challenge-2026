@@ -1,14 +1,14 @@
 import pytest
 
-from routes import tasks as tasks_routes
-import utils.fetcher as fetcher
 from services.cache_service import (
     count_refresh_requests,
+    get_cached_tasks,
+    get_pool_page,
     get_task_ids,
     link_combo_tasks,
     make_search_key,
     save_tasks,
-)
+))
 from services.visit_service import get_visit_map
 from utils.fetcher import FetchError
 
