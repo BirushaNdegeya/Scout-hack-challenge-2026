@@ -16,6 +16,7 @@ from services.campaigns import (
     CAMPAIGN_OPTIONAL_FIELDS,
     CAMPAIGN_REQUIRED_FIELDS,
     create_campaign,
+    get_campaign,
     get_campaign_publication_history,
     get_campaigns,
     get_campaign_task_estimate,
@@ -143,10 +144,10 @@ def edit_campaign(campaign_id):
     if response is not None:
         return response
 
-    campaigns = get_campaigns(include_unpublished=True, seed_if_empty=False)
-    campaign = next(
-        (item for item in campaigns if item["id"] == campaign_id),
-        None,
+    campaign = get_campaign(
+        campaign_id,
+        include_unpublished=True,
+        seed_if_empty=False,
     )
     if campaign is None:
         abort(404)
@@ -188,14 +189,7 @@ def edit_campaign(campaign_id):
     if result is None:
         abort(404)
     if result["status"] == "stale":
-        campaign = next(
-            (
-                item
-                for item in get_campaigns(include_unpublished=True)
-                if item["id"] == campaign_id
-            ),
-            None,
-        )
+        campaign = get_campaign(campaign_id, include_unpublished=True)
         if campaign is None:
             abort(404)
         return render_template(
@@ -251,11 +245,7 @@ def preview_campaign(campaign_id):
     if response is not None:
         return response
 
-    campaigns = get_campaigns(include_unpublished=True)
-    campaign = next(
-        (item for item in campaigns if item["id"] == campaign_id),
-        None,
-    )
+    campaign = get_campaign(campaign_id, include_unpublished=True)
     if campaign is None:
         abort(404)
     if request.method == "GET":

@@ -3,6 +3,7 @@ import sqlite3
 from pathlib import Path
 
 from database.seed_campaigns import seed_campaigns
+from database.campaigns import create_campaign_record
 from services.campaigns import get_campaigns
 
 
@@ -60,3 +61,25 @@ def test_campaign_import_preserves_maintainer_edits(temp_db):
     assert edited["name"] == "Maintainer version"
     assert edited["description"] == "A maintainer-edited description."
     assert edited["task_types"] == ["missing_birthdate"]
+
+
+def test_public_listing_does_not_seed_when_only_drafts_exist(temp_db):
+    create_campaign_record(
+        {
+            "name": "Private Draft",
+            "description": "A private campaign draft.",
+            "country": "Nigeria",
+            "geographic_scope": "Nigeria",
+            "topic": "musicians",
+            "image_url": None,
+            "task_types": ["missing_birthdate"],
+        },
+        creator="Maintainer",
+        created_at="2026-01-01T00:00:00+00:00",
+    )
+
+    assert get_campaigns() == []
+    assert [
+        campaign["id"]
+        for campaign in get_campaigns(include_unpublished=True)
+    ] == ["private_draft"]

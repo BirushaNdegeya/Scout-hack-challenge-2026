@@ -1,10 +1,8 @@
 import os
-import re
-from contextlib import closing
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-from database.db import ensure_schema, get_connection
+from database import campaigns as campaign_data
 from database.seed_campaigns import seed_campaigns
 from services.cache_service import count_pool_tasks, make_search_key
 from services.country_service import resolve_country
@@ -40,70 +38,37 @@ def is_campaign_maintainer(username):
 
 
 def get_campaigns(include_unpublished=False, seed_if_empty=True):
-    ensure_schema()
-    with closing(get_connection()) as conn:
-        has_campaigns = conn.execute(
-            "SELECT EXISTS(SELECT 1 FROM campaigns)"
-        ).fetchone()[0]
-    if not has_campaigns and seed_if_empty:
+    campaigns = campaign_data.list_campaign_records(include_unpublished)
+    if (
+        not campaigns
+        and seed_if_empty
+        and not campaign_data.list_campaign_records(include_unpublished=True)
+    ):
         seed_campaigns()
+        campaigns = campaign_data.list_campaign_records(include_unpublished)
 
-    visibility_filter = "" if include_unpublished else "WHERE c.is_published = 1"
-    with closing(get_connection()) as conn:
-        rows = conn.execute(
-            f"""
-            SELECT c.id, c.name, c.description, c.country, c.geographic_scope,
-                   c.image_url,
-                   c.topic, c.is_published, c.updated_at, c.updated_by,
-                   c.revision,
-                   EXISTS(
-                       SELECT 1 FROM campaign_publication_history AS h
-                       WHERE h.campaign_id = c.id
-                   ) AS has_publication_history,
-                   t.task_type
-            FROM campaigns AS c
-            LEFT JOIN campaign_task_types AS t ON t.campaign_id = c.id
-            {visibility_filter}
-            ORDER BY c.position, t.position
-            """
-        ).fetchall()
-
-    campaigns_by_id = {}
-    for row in rows:
-        campaign = campaigns_by_id.get(row["id"])
-        if campaign is None:
-            campaign = {
-                "id": row["id"],
-                "name": row["name"],
-                "description": row["description"],
-                "country": row["country"],
-                "geographic_scope": row["geographic_scope"],
-                "topic": row["topic"],
-                "task_types": [],
-            }
-            if row["image_url"] is not None or include_unpublished:
-                campaign["image_url"] = row["image_url"]
-            if include_unpublished:
-                campaign["is_published"] = bool(row["is_published"])
-                campaign["status"] = (
-                    "published"
-                    if row["is_published"]
-                    else "unpublished"
-                    if row["has_publication_history"]
-                    else "draft"
-                )
-                campaign["updated_at"] = row["updated_at"]
-                campaign["updated_by"] = row["updated_by"]
-                campaign["revision"] = row["revision"]
-            campaigns_by_id[row["id"]] = campaign
-        if row["task_type"] is not None:
-            campaign["task_types"].append(row["task_type"])
-
-    campaigns = list(campaigns_by_id.values())
     if not campaign_task_types_are_valid(campaigns):
         raise ValueError("A campaign uses a task type that is not applicable")
 
     return campaigns
+
+
+def get_campaign(campaign_id, include_unpublished=False, seed_if_empty=True):
+    campaign = campaign_data.get_campaign_record(
+        campaign_id,
+        include_unpublished=include_unpublished,
+    )
+    if campaign is None and seed_if_empty:
+        if not campaign_data.list_campaign_records(include_unpublished=True):
+            seed_campaigns()
+            campaign = campaign_data.get_campaign_record(
+                campaign_id,
+                include_unpublished=include_unpublished,
+            )
+
+    if campaign and not campaign_task_types_are_valid([campaign]):
+        raise ValueError("A campaign uses a task type that is not applicable")
+    return campaign
 
 
 def get_campaign_task_estimate(campaign):
@@ -242,169 +207,31 @@ def validate_campaign_configuration(values):
 
 def create_campaign(changes, creator):
     changes = validate_campaign_configuration(changes)
-    ensure_schema()
     created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    slug = re.sub(r"[^a-z0-9]+", "_", changes["name"].casefold()).strip("_")
-    slug = slug or "campaign"
-
-    with closing(get_connection()) as conn:
-        with conn:
-            conn.execute("BEGIN IMMEDIATE")
-            campaign_id = slug
-            suffix = 2
-            while conn.execute(
-                "SELECT 1 FROM campaigns WHERE id = ?",
-                (campaign_id,),
-            ).fetchone():
-                campaign_id = f"{slug}_{suffix}"
-                suffix += 1
-
-            position = conn.execute(
-                "SELECT COALESCE(MAX(position), -1) + 1 FROM campaigns"
-            ).fetchone()[0]
-            conn.execute(
-                """
-                INSERT INTO campaigns (
-                    id, name, description, country, geographic_scope, topic,
-                    image_url, position, is_published, updated_at, updated_by,
-                    revision
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 1)
-                """,
-                (
-                    campaign_id,
-                    changes["name"],
-                    changes["description"],
-                    changes["country"],
-                    changes["geographic_scope"],
-                    changes["topic"],
-                    changes["image_url"],
-                    position,
-                    created_at,
-                    creator,
-                ),
-            )
-            conn.executemany(
-                """
-                INSERT INTO campaign_task_types (campaign_id, task_type, position)
-                VALUES (?, ?, ?)
-                """,
-                [
-                    (campaign_id, task_type, task_position)
-                    for task_position, task_type in enumerate(changes["task_types"])
-                ],
-            )
-
-    return campaign_id
+    return campaign_data.create_campaign_record(changes, creator, created_at)
 
 
 def update_campaign(campaign_id, expected_revision, changes, updater):
     changes = validate_campaign_configuration(changes)
-    ensure_schema()
     updated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-    with closing(get_connection()) as conn:
-        with conn:
-            current = conn.execute(
-                "SELECT revision FROM campaigns WHERE id = ?",
-                (campaign_id,),
-            ).fetchone()
-            if current is None:
-                return None
-            if current["revision"] != expected_revision:
-                return {"status": "stale"}
-
-            next_revision = expected_revision + 1
-            result = conn.execute(
-                """
-                UPDATE campaigns
-                SET name = ?, description = ?, country = ?, geographic_scope = ?,
-                    topic = ?, image_url = ?, updated_at = ?, updated_by = ?,
-                    revision = ?
-                WHERE id = ? AND revision = ?
-                """,
-                (
-                    changes["name"],
-                    changes["description"],
-                    changes["country"],
-                    changes["geographic_scope"],
-                    changes["topic"],
-                    changes["image_url"],
-                    updated_at,
-                    updater,
-                    next_revision,
-                    campaign_id,
-                    expected_revision,
-                ),
-            )
-            if result.rowcount != 1:
-                return {"status": "stale"}
-
-            conn.execute(
-                "DELETE FROM campaign_task_types WHERE campaign_id = ?",
-                (campaign_id,),
-            )
-            conn.executemany(
-                """
-                INSERT INTO campaign_task_types (campaign_id, task_type, position)
-                VALUES (?, ?, ?)
-                """,
-                [
-                    (campaign_id, task_type, position)
-                    for position, task_type in enumerate(changes["task_types"])
-                ],
-            )
-
-    return {
-        "status": "updated",
-        "updated_at": updated_at,
-        "revision": next_revision,
-    }
+    return campaign_data.update_campaign_record(
+        campaign_id,
+        expected_revision,
+        changes,
+        updater,
+        updated_at,
+    )
 
 
 def set_campaign_publication(campaign_id, published, actor_username):
-    ensure_schema()
     current_time = datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-    with closing(get_connection()) as conn:
-        with conn:
-            campaign = conn.execute(
-                "SELECT is_published FROM campaigns WHERE id = ?",
-                (campaign_id,),
-            ).fetchone()
-            if campaign is None:
-                return None
-
-            was_published = bool(campaign["is_published"])
-            if was_published == published:
-                return {"is_published": was_published, "changed": False}
-
-            action = "published" if published else "unpublished"
-            conn.execute(
-                "UPDATE campaigns SET is_published = ? WHERE id = ?",
-                (int(published), campaign_id),
-            )
-            conn.execute(
-                """
-                INSERT INTO campaign_publication_history
-                    (campaign_id, action, actor_username, changed_at)
-                VALUES (?, ?, ?, ?)
-                """,
-                (campaign_id, action, actor_username, current_time),
-            )
-
-    return {"is_published": published, "changed": True}
+    return campaign_data.set_campaign_publication_state(
+        campaign_id,
+        published,
+        actor_username,
+        current_time,
+    )
 
 
 def get_campaign_publication_history():
-    ensure_schema()
-    with closing(get_connection()) as conn:
-        rows = conn.execute(
-            """
-            SELECT h.campaign_id, c.name AS campaign_name, h.action,
-                   h.actor_username, h.changed_at
-            FROM campaign_publication_history AS h
-            JOIN campaigns AS c ON c.id = h.campaign_id
-            ORDER BY h.id DESC
-            """
-        ).fetchall()
-    return [dict(row) for row in rows]
+    return campaign_data.list_campaign_publication_history()

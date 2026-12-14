@@ -17,7 +17,7 @@ from routes.campaign_management import campaign_management_routes
 from routes.contributions import contributions_routes
 from routes.tasks import task_routes
 from services.campaigns import (
-    get_campaigns,
+    get_campaign,
     is_campaign_maintainer,
 )
 from services.property_catalog import (
@@ -109,10 +109,7 @@ def campaigns():
 
 @app.route("/campaigns/<campaign_id>")
 def campaign_detail(campaign_id):
-    campaign = next(
-        (item for item in get_campaigns() if item["id"] == campaign_id),
-        None,
-    )
+    campaign = get_campaign(campaign_id)
     if campaign is None:
         abort(404)
     return render_template("campaign_detail.html", campaign=campaign)
