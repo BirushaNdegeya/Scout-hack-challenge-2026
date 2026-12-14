@@ -152,7 +152,7 @@ def manage_campaigns():
     if response is not None:
         return response
 
-    campaigns = get_campaigns(include_unpublished=True)
+    campaigns = get_campaigns(include_unpublished=True, seed_if_empty=False)
     for campaign in campaigns:
         campaign["estimated_task_count"] = get_campaign_task_estimate(campaign)
 
@@ -170,7 +170,6 @@ def create_campaign_form():
     if response is not None:
         return response
 
-    get_campaigns(include_unpublished=True)
     if request.method == "GET":
         return render_template(
             "campaign_create.html",
@@ -218,7 +217,7 @@ def edit_campaign(campaign_id):
     if response is not None:
         return response
 
-    campaigns = get_campaigns(include_unpublished=True)
+    campaigns = get_campaigns(include_unpublished=True, seed_if_empty=False)
     campaign = next(
         (item for item in campaigns if item["id"] == campaign_id),
         None,

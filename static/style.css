@@ -774,6 +774,70 @@ button.campaign-action:disabled { cursor: wait; }
 
 .campaign-create-action { margin-bottom: 16px; }
 
+.campaign-dashboard-count {
+    color: var(--muted);
+    font-size: 14px;
+    margin-top: 8px;
+}
+
+.campaign-dashboard-empty {
+    align-items: center;
+    background: var(--surface);
+    border: 1px dashed var(--border-strong);
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    padding: 44px 24px;
+    text-align: center;
+}
+
+.campaign-empty-mark {
+    align-items: center;
+    background: var(--accent-soft);
+    border-radius: 50%;
+    color: var(--accent-dark);
+    display: flex;
+    font-size: 27px;
+    height: 52px;
+    justify-content: center;
+    margin-bottom: 14px;
+    width: 52px;
+}
+
+.campaign-dashboard-empty h2 {
+    font-family: var(--font-serif);
+    font-size: 22px;
+    margin: 0;
+}
+
+.campaign-dashboard-empty p {
+    color: var(--muted);
+    margin: 7px 0 18px;
+    max-width: 46ch;
+}
+
+.campaign-dashboard-empty .campaign-action {
+    background: var(--accent);
+    border-radius: 5px;
+    color: #fff;
+    font-weight: 600;
+    padding: 7px 12px;
+    text-decoration: none;
+}
+
+.campaign-admin-actions form[aria-busy="true"] button::after {
+    animation: button-spin 0.7s linear infinite;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    border-right-color: transparent;
+    content: "";
+    display: inline-block;
+    height: 0.8em;
+    margin-left: 8px;
+    vertical-align: -0.1em;
+    width: 0.8em;
+}
+
 .campaign-edit-form {
     background: var(--surface);
     border: 1px solid var(--border);

@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=9">
+    <link rel="stylesheet" href="/static/style.css?v=11">
 </head>
 <body>
 <header class="site-header">
@@ -28,6 +28,9 @@
         <p class="eyebrow">Maintainer tools</p>
         <h1>Manage campaigns</h1>
         <p>Create private drafts, edit campaign settings, or change public visibility. Unpublishing hides a campaign without deleting its details or tasks.</p>
+        <p class="campaign-dashboard-count" aria-live="polite">
+            {{ campaigns | length }} campaign{% if campaigns | length != 1 %}s{% endif %} managed
+        </p>
     </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
@@ -46,8 +49,10 @@
         <a class="campaign-action" href="{{ url_for('create_campaign_form') }}">Create campaign</a>
     </div>
 
-    <section aria-labelledby="managed-campaigns-heading">
+    <section aria-labelledby="managed-campaigns-heading"
+             aria-busy="false" id="managedCampaigns">
         <h2 id="managed-campaigns-heading" class="sr-only">All campaigns</h2>
+        {% if campaigns %}
         <ul class="campaign-list campaign-list-full">
             {% for campaign in campaigns %}
             <li class="campaign-entry" id="campaign-{{ campaign.id }}">
@@ -60,6 +65,7 @@
                     </div>
                     <p class="campaign-description">{{ campaign.description }}</p>
                     <dl class="campaign-facts">
+                        <div><dt>Country or region</dt><dd>{{ campaign.country | title }}</dd></div>
                         <div><dt>Geographic scope</dt><dd>{{ campaign.geographic_scope }}</dd></div>
                         <div><dt>Topic</dt><dd>{{ campaign.topic | replace("_", " ") | title }}</dd></div>
                         <div><dt>Stable ID</dt><dd><code>{{ campaign.id }}</code></dd></div>
@@ -67,7 +73,8 @@
                             <dt>Last updated</dt>
                             <dd>
                                 {% if campaign.updated_at %}
-                                {{ campaign.updated_at }} by {{ campaign.updated_by }}
+                                <time datetime="{{ campaign.updated_at }}">{{ campaign.updated_at | replace("T", " ") | replace("+00:00", " UTC") }}</time>
+                                by {{ campaign.updated_by }}
                                 {% else %}
                                 Not edited
                                 {% endif %}
@@ -111,7 +118,8 @@
                               data-campaign-task-types="{{ campaign.task_types | join(',') }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                             <input type="hidden" name="published" value="{{ 0 if campaign.is_published else 1 }}">
-                            <button class="campaign-action" type="submit">
+                            <button class="campaign-action" type="submit"
+                                    data-loading-label="Updating…">
                                 {% if campaign.is_published %}Unpublish{% elif campaign.status == "draft" %}Publish{% else %}Republish{% endif %}
                             </button>
                         </form>
@@ -120,6 +128,14 @@
             </li>
             {% endfor %}
         </ul>
+        {% else %}
+        <div class="campaign-dashboard-empty" role="status">
+            <span class="campaign-empty-mark" aria-hidden="true">+</span>
+            <h2>No campaigns yet</h2>
+            <p>Create a campaign draft to get started. Drafts stay private until you publish them.</p>
+            <a class="campaign-action" href="{{ url_for('create_campaign_form') }}">Create your first campaign</a>
+        </div>
+        {% endif %}
     </section>
 
     <section class="campaign-history-section" aria-labelledby="campaign-history-heading">
@@ -203,6 +219,13 @@ document.querySelectorAll("form[data-publication-form]").forEach(form => {
     form.addEventListener("submit", event => {
         if (form.dataset.confirmed === "true") {
             delete form.dataset.confirmed;
+            const button = form.querySelector("button[type='submit']");
+            if (button) {
+                button.disabled = true;
+                button.textContent = button.dataset.loadingLabel || "Updating…";
+            }
+            form.setAttribute("aria-busy", "true");
+            document.getElementById("managedCampaigns").setAttribute("aria-busy", "true");
             return;
         }
         event.preventDefault();

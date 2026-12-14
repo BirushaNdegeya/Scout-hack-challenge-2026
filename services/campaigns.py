@@ -22,13 +22,13 @@ def is_campaign_maintainer(username):
     return username.strip().casefold() in maintainers
 
 
-def get_campaigns(include_unpublished=False):
+def get_campaigns(include_unpublished=False, seed_if_empty=True):
     ensure_schema()
     with closing(get_connection()) as conn:
         has_campaigns = conn.execute(
             "SELECT EXISTS(SELECT 1 FROM campaigns)"
         ).fetchone()[0]
-    if not has_campaigns:
+    if not has_campaigns and seed_if_empty:
         seed_campaigns()
 
     visibility_filter = "" if include_unpublished else "WHERE c.is_published = 1"
@@ -188,7 +188,6 @@ def validate_campaign_update(values):
 
 def create_campaign(changes, creator):
     ensure_schema()
-    get_campaigns(include_unpublished=True)
     created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     slug = re.sub(r"[^a-z0-9]+", "_", changes["name"].casefold()).strip("_")
     slug = slug or "campaign"

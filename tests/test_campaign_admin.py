@@ -10,11 +10,13 @@ from services.cache_service import (
     save_tasks,
 )
 from services.campaigns import validate_campaign_update
+from database.seed_campaigns import seed_campaigns
 
 
 @pytest.fixture
 def client(temp_db, monkeypatch):
     monkeypatch.setenv("CAMPAIGN_MAINTAINERS", "Trusted Editor")
+    seed_campaigns()
     import app as flask_app
 
     flask_app.app.config["TESTING"] = True
@@ -168,6 +170,39 @@ def test_maintainer_sees_cached_task_estimate_with_staleness_note(client):
     assert response.status_code == 200
     assert b"About 1 available task" in response.data
     assert b"cached estimate; counts may change as Scout refreshes Wikidata" in response.data
+
+
+def test_campaign_dashboard_shows_empty_state_and_create_action(client, temp_db):
+    sign_in(client, "Trusted Editor")
+    conn = sqlite3.connect(temp_db)
+    conn.execute("DELETE FROM campaign_task_types")
+    conn.execute("DELETE FROM campaigns")
+    conn.commit()
+    conn.close()
+
+    response = client.get("/campaigns/manage")
+
+    assert response.status_code == 200
+    assert b"No campaigns yet" in response.data
+    assert b"Create your first campaign" in response.data
+    assert b"/campaigns/manage/new" in response.data
+    assert b"0 campaigns managed" in response.data
+
+
+def test_campaign_dashboard_shows_persistent_campaign_metadata_and_loading_state(client):
+    sign_in(client, "Trusted Editor")
+
+    response = client.get("/campaigns/manage")
+
+    assert response.status_code == 200
+    assert b"Country or region" in response.data
+    assert b"Nigeria" in response.data
+    assert b"Topic" in response.data
+    assert b"Last updated" in response.data
+    assert b'data-loading-label="Updating' in response.data
+    assert b"aria-busy" in response.data
+    assert b"Edit campaign" in response.data
+    assert b"Create campaign" in response.data
 
 
 def test_publication_change_rejects_invalid_csrf_and_invalid_state(client):
