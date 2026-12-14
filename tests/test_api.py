@@ -44,6 +44,10 @@ def seed_pool(tasks, country="Nigeria", topic="musicians", task_type="missing_bi
     return key
 
 
+def fail_direct_query(*args, **kwargs):
+    raise FetchError("Use the local task pool for this test")
+
+
 @pytest.fixture
 def client(temp_db, monkeypatch):
     import app as flask_app
@@ -155,21 +159,86 @@ def test_tasks_keyset_pagination(client, temp_db):
                 {t["qid"] for t in second["tasks"]})
 
 
-def test_tasks_difficulty_filter(client, temp_db):
-
+@pytest.mark.parametrize(
+    ("difficulty", "expected_qid"),
+    [
+        ("beginner", "Q1"),
+        ("intermediate", "Q2"),
+        ("general", "Q3"),
+    ],
+)
+def test_tasks_difficulty_filter(
+    client,
+    temp_db,
+    monkeypatch,
+    difficulty,
+    expected_qid,
+):
     seed_pool([
         make_task(qid="Q1", difficulty="beginner"),
         make_task(qid="Q2", difficulty="intermediate"),
+        make_task(qid="Q3", difficulty="general"),
     ])
+    monkeypatch.setattr(
+        tasks_routes,
+        "_query_wikidata",
+        fail_direct_query,
+    )
 
     res = client.get(
         "/api/tasks/?country=nigeria&topic=musicians&type=missing_birthdate"
-        "&difficulty=beginner"
+        f"&difficulty={difficulty}&meta=1"
     )
     body = res.get_json()
 
+    assert res.status_code == 200
+    assert body["total"] == 1
     assert len(body["tasks"]) == 1
-    assert body["tasks"][0]["difficulty"] == "beginner"
+    assert body["tasks"][0]["qid"] == expected_qid
+    assert body["tasks"][0]["difficulty"] == difficulty
+
+
+def test_tasks_difficulty_filter_paginates_matching_results(client, temp_db, monkeypatch):
+    seed_pool([
+        make_task(
+            qid=f"Q{i}",
+            difficulty="general" if i % 2 == 0 else "beginner",
+        )
+        for i in range(1, 25)
+    ])
+    monkeypatch.setattr(
+        tasks_routes,
+        "_query_wikidata",
+        fail_direct_query,
+    )
+
+    url = (
+        "/api/tasks/?country=nigeria&topic=musicians&type=missing_birthdate"
+        "&difficulty=general&meta=1&limit=5"
+    )
+    first = client.get(url).get_json()
+    second = client.get(
+        url + f"&cursor={first['nextCursor']}"
+    ).get_json()
+
+    assert first["total"] == 12
+    assert len(first["tasks"]) == len(second["tasks"]) == 5
+    assert all(task["difficulty"] == "general" for task in first["tasks"] + second["tasks"])
+    assert not ({task["qid"] for task in first["tasks"]} &
+                {task["qid"] for task in second["tasks"]})
+
+
+def test_task_finder_exposes_difficulty_filter(client):
+    response = client.get("/")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert '<label for="difficulty">Difficulty</label>' in html
+    assert '<option value="beginner">Beginner</option>' in html
+    assert '<option value="intermediate">Intermediate</option>' in html
+    assert '<option value="general">Difficult</option>' in html
+    assert 'params.set("difficulty", difficulty)' in html
+    assert 'general: "Difficult"' in html
 
 
 # ================= TASKS ENDPOINT — ERRORS =================

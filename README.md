@@ -35,6 +35,8 @@ overwritten.
 Open <http://127.0.0.1:5000> in your browser.
 
 The current homepage searches for **Nigerian musicians missing dates of birth**. Scout queries Wikidata directly when you click **Find tasks**.
+The task finder can also filter by Beginner, Intermediate, or Difficult; the
+Difficult label maps to the existing `general` difficulty metadata.
 
 ## Run tests
 
