@@ -173,6 +173,22 @@ def test_tasks_difficulty_filter(client, temp_db):
 
 # ================= TASKS ENDPOINT — ERRORS =================
 
+def test_oversized_query_parameter_is_rejected(client):
+    response = client.get("/api/tasks/?topic=" + ("a" * 257))
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Query parameter is too long."
+
+
+def test_oversized_request_body_is_rejected(client):
+    response = client.post(
+        "/api/tasks/visits",
+        data=b"x" * (16 * 1024 + 1),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Request body is too large."
 def test_tasks_unknown_country_is_400(client):
 
     res = client.get("/api/tasks/?country=atlantis")
