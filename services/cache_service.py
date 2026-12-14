@@ -292,6 +292,7 @@ def get_task_ids(tasks):
 
 
 def link_combo_tasks(combo_key, task_ids, discovered_at=None):
+        limit = max(1, min(int(limit), MAX_CACHE_PAGE_SIZE))
     """Make canonical tasks reachable from a filter combo."""
     if not task_ids:
         return
