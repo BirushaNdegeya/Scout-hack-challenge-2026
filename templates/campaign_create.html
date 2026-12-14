@@ -51,6 +51,11 @@
             <option value="{{ country }}"></option>
             {% endfor %}
         </datalist>
+        <label>Campaign banner image URL (optional)
+            <input name="image_url" type="url" maxlength="2048" value="{{ values.image_url or '' }}"
+                   placeholder="https://upload.wikimedia.org/..." aria-describedby="campaign-image-help">
+            <small id="campaign-image-help">Direct HTTPS JPG, PNG, or WebP image hosted on upload.wikimedia.org. Recommended: 1200 x 400 px (3:1). Leave blank for Scout's fallback artwork.</small>
+        </label>
         <label>Topic
             <select name="topic" required>
                 <option value="" disabled {% if not values.topic %}selected{% endif %}>Select a topic</option>

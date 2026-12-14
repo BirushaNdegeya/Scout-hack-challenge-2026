@@ -212,6 +212,7 @@ def create_campaign_form():
         "description": "",
         "country": "",
         "geographic_scope": "",
+        "image_url": "",
         "topic": "",
         "task_types": [],
     }
@@ -230,6 +231,7 @@ def create_campaign_form():
         "description": request.form.get("description", ""),
         "country": request.form.get("country", ""),
         "geographic_scope": request.form.get("geographic_scope", ""),
+        "image_url": request.form.get("image_url", ""),
         "topic": request.form.get("topic", ""),
         "task_types": request.form.getlist("task_types"),
     }
@@ -296,6 +298,7 @@ def edit_campaign(campaign_id):
         "description": request.form.get("description", ""),
         "country": request.form.get("country", ""),
         "geographic_scope": request.form.get("geographic_scope", ""),
+        "image_url": request.form.get("image_url", ""),
         "topic": request.form.get("topic", ""),
         "task_types": request.form.getlist("task_types"),
     }
@@ -387,6 +390,7 @@ def preview_campaign(campaign_id):
         "description": request.form.get("description", ""),
         "country": request.form.get("country", ""),
         "geographic_scope": request.form.get("geographic_scope", ""),
+        "image_url": request.form.get("image_url", ""),
         "topic": request.form.get("topic", ""),
         "task_types": request.form.getlist("task_types"),
     }

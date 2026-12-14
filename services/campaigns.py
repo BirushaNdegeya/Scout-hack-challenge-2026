@@ -1,6 +1,8 @@
 import os
+import re
 from contextlib import closing
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 from database.db import ensure_schema, get_connection
 from database.seed_campaigns import seed_campaigns
@@ -36,7 +38,7 @@ def get_campaigns(status=None, search=None, include_unpublished=False):
         rows = conn.execute(
             f"""
             SELECT c.id, c.name, c.description, c.country, c.geographic_scope,
-                   c.topic, c.status, c.is_published, c.updated_at, c.updated_by,
+                   c.topic, c.image_url, c.status, c.is_published, c.updated_at, c.updated_by,
                    c.revision, t.task_type
             FROM campaigns AS c
             LEFT JOIN campaign_task_types AS t ON t.campaign_id = c.id
@@ -56,6 +58,7 @@ def get_campaigns(status=None, search=None, include_unpublished=False):
                 "country": row["country"],
                 "geographic_scope": row["geographic_scope"],
                 "topic": row["topic"],
+                "image_url": row["image_url"],
                 "status": row["status"],
                 "task_types": [],
             }
@@ -121,6 +124,39 @@ def validate_campaign_update(values):
             )
         cleaned[field] = value
 
+    image_url = values.get("image_url", "")
+    if image_url is None:
+        image_url = ""
+    if not isinstance(image_url, str):
+        raise ValueError("Image URL must be a valid HTTPS Wikimedia image URL.")
+    image_url = image_url.strip()
+    if len(image_url) > 2048:
+        raise ValueError("Image URL must be 2048 characters or fewer.")
+    if image_url:
+        try:
+            parsed_url = urlsplit(image_url)
+            port = parsed_url.port
+        except ValueError as exc:
+            raise ValueError(
+                "Image URL must be a direct HTTPS JPG, PNG, or WebP image "
+                "hosted on upload.wikimedia.org."
+            ) from exc
+        if (
+            parsed_url.scheme.lower() != "https"
+            or parsed_url.hostname != "upload.wikimedia.org"
+            or parsed_url.username is not None
+            or parsed_url.password is not None
+            or port not in (None, 443)
+            or parsed_url.query
+            or parsed_url.fragment
+            or not parsed_url.path.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
+        ):
+            raise ValueError(
+                "Image URL must be a direct HTTPS JPG, PNG, or WebP image "
+                "hosted on upload.wikimedia.org."
+            )
+    cleaned["image_url"] = image_url or None
+
     task_types = values.get("task_types")
     if not isinstance(task_types, (list, tuple)):
         raise ValueError("Select at least one task type.")
@@ -173,8 +209,8 @@ def create_campaign(changes, creator):
                 """
                 INSERT INTO campaigns (
                     id, name, description, country, geographic_scope, topic,
-                    status, is_published, position, updated_at, updated_by, revision
-                ) VALUES (?, ?, ?, ?, ?, ?, 'draft', 0, ?, ?, ?, 1)
+                    image_url, status, is_published, position, updated_at, updated_by, revision
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 0, ?, ?, ?, 1)
                 """,
                 (
                     campaign_id,
@@ -183,6 +219,7 @@ def create_campaign(changes, creator):
                     changes["country"],
                     changes["geographic_scope"],
                     changes["topic"],
+                    changes.get("image_url"),
                     position,
                     created_at,
                     creator,
@@ -219,13 +256,13 @@ def update_campaign(campaign_id, expected_revision, changes, updater):
                 """
                 UPDATE campaigns
                 SET name = ?, description = ?, country = ?, geographic_scope = ?,
-                    topic = ?, updated_at = ?, updated_by = ?, revision = ?
+                    topic = ?, image_url = ?, updated_at = ?, updated_by = ?, revision = ?
                 WHERE id = ? AND revision = ?
                 """,
                 (
                     changes["name"], changes["description"], changes["country"],
-                    changes["geographic_scope"], changes["topic"], updated_at,
-                    updater, next_revision, campaign_id, expected_revision,
+                    changes["geographic_scope"], changes["topic"], changes.get("image_url"),
+                    updated_at, updater, next_revision, campaign_id, expected_revision,
                 ),
             )
             if result.rowcount != 1:

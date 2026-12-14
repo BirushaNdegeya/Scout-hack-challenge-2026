@@ -33,8 +33,21 @@
     </p>
     {% if error %}<p class="campaign-edit-error" role="alert">{{ error }}</p>{% endif %}
     <section class="campaign-detail" aria-labelledby="campaign-title">
+        <div class="campaign-image-frame">
+            <div class="campaign-image-fallback" role="img" aria-label="Scout campaign artwork" data-campaign-image-fallback{% if campaign.image_url %} hidden{% endif %}>
+                <span class="campaign-image-mark" aria-hidden="true">S</span>
+                <span>Scout campaign</span>
+            </div>
+            {% if campaign.image_url %}
+            <img class="campaign-image" src="{{ campaign.image_url }}" alt="Campaign banner for {{ campaign.name }}"
+                 data-campaign-image loading="lazy" decoding="async" referrerpolicy="no-referrer">
+            {% endif %}
+        </div>
         <p class="eyebrow">Curated Wikidata campaign</p>
-        <h1 id="campaign-title">{{ campaign.name }}</h1>
+        <div class="campaign-detail-heading">
+            <h1 id="campaign-title">{{ campaign.name }}</h1>
+            <span class="campaign-status campaign-status--preview">Preview only</span>
+        </div>
         <p class="campaign-description">{{ campaign.description }}</p>
         <dl class="campaign-facts">
             <div><dt>Geographic scope</dt><dd>{{ campaign.geographic_scope }}</dd></div>
@@ -61,5 +74,6 @@
         <a class="campaign-detail-link" href="{{ url_for('manage_campaigns') }}">Manage campaigns</a>
     </p>
 </main>
+<script src="/static/campaign-image.js?v=1"></script>
 </body>
 </html>

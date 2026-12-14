@@ -68,8 +68,8 @@ def seed_campaigns():
                 inserted = conn.execute(
                     """
                     INSERT INTO campaigns (
-                        id, name, description, country, geographic_scope, topic, status, position
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        id, name, description, country, geographic_scope, topic, image_url, status, position
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(id) DO NOTHING
                     """,
                     (
@@ -79,6 +79,7 @@ def seed_campaigns():
                         campaign["country"],
                         campaign["geographic_scope"],
                         campaign["topic"],
+                        campaign.get("image_url"),
                         campaign["status"],
                         position,
                     ),

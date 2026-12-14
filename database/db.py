@@ -135,6 +135,7 @@ def ensure_schema():
             "ALTER TABLE campaigns ADD COLUMN is_published INTEGER NOT NULL DEFAULT 1"
         )
     for column, definition in (
+        ("image_url", "TEXT"),
         ("updated_at", "TEXT"),
         ("updated_by", "TEXT"),
         ("revision", "INTEGER NOT NULL DEFAULT 1"),

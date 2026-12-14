@@ -356,6 +356,9 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
     assert b'name="action" value="publish"' in form.data
     assert b"Save as draft" in form.data
     assert b"Save and publish" in form.data
+    assert b'name="image_url"' in form.data
+    assert b"upload.wikimedia.org" in form.data
+    assert b"1200 x 400" in form.data
 
     response = client.post(
         "/campaigns/manage/new",
@@ -365,6 +368,7 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
             "description": "A draft campaign for Nigerian musicians.",
             "country": "Nigeria",
             "geographic_scope": "Nigeria",
+            "image_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/1200px-Example.jpg",
             "topic": "musicians",
             "task_types": ["missing_birthdate"],
         },
@@ -385,7 +389,7 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
 
     conn = sqlite3.connect(temp_db)
     campaign = conn.execute(
-        "SELECT name, status, is_published, updated_by, revision "
+        "SELECT name, status, is_published, updated_by, revision, image_url "
         "FROM campaigns WHERE id = 'new_draft_campaign'"
     ).fetchone()
     task_types = conn.execute(
@@ -393,8 +397,43 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
         "WHERE campaign_id = 'new_draft_campaign' ORDER BY position"
     ).fetchall()
     conn.close()
-    assert campaign == ("New Draft Campaign", "draft", 0, "Trusted Editor", 1)
+    assert campaign == (
+        "New Draft Campaign",
+        "draft",
+        0,
+        "Trusted Editor",
+        1,
+        "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/1200px-Example.jpg",
+    )
     assert task_types == [("missing_birthdate",)]
+
+
+def test_invalid_campaign_image_url_is_not_persisted(client, temp_db):
+    sign_in(client, "Trusted Editor")
+    client.get("/campaigns/manage/new")
+
+    response = client.post(
+        "/campaigns/manage/new",
+        data={
+            "csrf_token": _csrf_token(client),
+            "name": "Bad Image Campaign",
+            "description": "Should not be saved.",
+            "country": "Nigeria",
+            "geographic_scope": "Nigeria",
+            "image_url": "https://example.com/banner.jpg",
+            "topic": "musicians",
+            "task_types": ["missing_birthdate"],
+        },
+    )
+
+    assert response.status_code == 400
+    assert b"upload.wikimedia.org" in response.data
+    conn = sqlite3.connect(temp_db)
+    campaign_count = conn.execute(
+        "SELECT COUNT(*) FROM campaigns WHERE id LIKE 'bad_image_campaign%'"
+    ).fetchone()[0]
+    conn.close()
+    assert campaign_count == 0
 
 
 def test_invalid_campaign_draft_is_not_persisted(client, temp_db):
@@ -496,3 +535,36 @@ def test_publish_on_create_rejects_invalid_configuration_without_persisting(clie
     ).fetchone()[0]
     conn.close()
     assert campaign_count == 0
+
+def test_campaign_detail_shows_banner_fallback(client):
+    response = client.get('/campaigns/nigerian_musicians')
+    assert response.status_code == 200
+    assert b'campaign-image-frame' in response.data
+    assert b'Scout campaign' in response.data
+    assert b'data-campaign-image-fallback' in response.data
+    assert b'<img class="campaign-image"' not in response.data
+
+
+def test_campaign_preview_shows_configured_banner(client):
+    sign_in(client, "Trusted Editor")
+    client.get("/campaigns/manage/nigerian_musicians/edit")
+
+    response = client.post(
+        "/campaigns/manage/nigerian_musicians/preview",
+        data={
+            "csrf_token": _csrf_token(client),
+            "revision": "1",
+            "name": "Preview name",
+            "description": "Preview description.",
+            "country": "Nigeria",
+            "geographic_scope": "Nigeria",
+            "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a9/Example.jpg",
+            "topic": "musicians",
+            "task_types": ["missing_birthdate"],
+        },
+    )
+
+    assert response.status_code == 200
+    assert b'campaign-image-frame' in response.data
+    assert b'https://upload.wikimedia.org/wikipedia/commons/a/a9/Example.jpg' in response.data
+    assert b'Campaign banner for Preview name' in response.data

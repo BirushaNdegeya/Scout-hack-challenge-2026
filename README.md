@@ -326,6 +326,7 @@ Maintainers use `/campaigns/manage` to:
   geographic scope, topic, and one or more missing-property task types drawn
   from the central property catalog; the country field suggests supported
   countries and also accepts a Wikidata QID;
+- optionally add a campaign banner image using a direct HTTPS JPG, PNG, or WebP URL hosted on `upload.wikimedia.org` (recommended 1200 x 400 px, 3:1); missing/broken images use Scout's fallback artwork;
 - edit an existing campaign, with revision checks that prevent one editor from
   overwriting another editor's changes;
 - preview a campaign exactly as contributors will see it; and

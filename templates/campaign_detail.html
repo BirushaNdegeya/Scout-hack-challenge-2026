@@ -36,6 +36,16 @@
     </nav>
 
     <section class="campaign-detail" aria-labelledby="campaign-title">
+        <div class="campaign-image-frame">
+            <div class="campaign-image-fallback" role="img" aria-label="Scout campaign artwork" data-campaign-image-fallback{% if campaign.image_url %} hidden{% endif %}>
+                <span class="campaign-image-mark" aria-hidden="true">S</span>
+                <span>Scout campaign</span>
+            </div>
+            {% if campaign.image_url %}
+            <img class="campaign-image" src="{{ campaign.image_url }}" alt="Campaign banner for {{ campaign.name }}"
+                 data-campaign-image loading="lazy" decoding="async" referrerpolicy="no-referrer">
+            {% endif %}
+        </div>
         <p class="eyebrow">Curated Wikidata campaign</p>
         <div class="campaign-detail-heading">
             <h1 id="campaign-title">{{ campaign.name }}</h1>
@@ -239,6 +249,7 @@ document.getElementById("nextPage").addEventListener("click", () => {
 });
 loadTasks();
 </script>
+<script src="/static/campaign-image.js?v=1"></script>
 <script src="/static/language-selector.js?v=3"></script>
 </body>
 </html>
