@@ -1,8 +1,10 @@
 import logging
 from datetime import datetime, timezone
+from typing import Any, Mapping, Optional
 
 import requests
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, Response, jsonify, request, session
+from flask.typing import ResponseReturnValue
 
 from database.campaigns import CampaignDataError
 from services.campaigns import (
@@ -41,9 +43,11 @@ TASK_DIFFICULTY_ORDER = {
     "general": 2,
 }
 
+TaskRecord = dict[str, Any]
+
 
 # ================= HELPERS =================
-def _parse_paging():
+def _parse_paging() -> tuple[int, Optional[int]]:
 
     try:
         limit = int(request.args.get('limit', DEFAULT_LIMIT))
@@ -54,10 +58,13 @@ def _parse_paging():
     if limit < 1 or limit > MAX_LIMIT:
         raise ValueError(f"limit must be between 1 and {MAX_LIMIT}")
 
-    try:
-        cursor = int(raw_cursor) if raw_cursor not in (None, "", "null") else None
-    except ValueError:
-        raise ValueError("cursor must be an integer")
+    if raw_cursor is None or raw_cursor in ("", "null"):
+        cursor = None
+    else:
+        try:
+            cursor = int(raw_cursor)
+        except ValueError:
+            raise ValueError("cursor must be an integer")
 
     if cursor is not None and cursor < 0:
         raise ValueError("cursor must be 0 or greater")
@@ -65,14 +72,22 @@ def _parse_paging():
     return limit, cursor
 
 
-def _json_response(payload, cache_status=None):
+def _json_response(
+    payload: Any,
+    cache_status: Optional[str] = None,
+) -> Response:
     response = jsonify(payload)
     if cache_status:
         response.headers["X-Scout-Cache"] = cache_status
     return response
 
 
-def _query_wikidata(resolved, topic, task_type, limit):
+def _query_wikidata(
+    resolved: Mapping[str, str],
+    topic: str,
+    task_type: str,
+    limit: int,
+) -> list[TaskRecord]:
     """Fetch the requested batch directly from WDQS for interactive searches."""
     query = build_query(
         resolved["qid"],
@@ -86,7 +101,7 @@ def _query_wikidata(resolved, topic, task_type, limit):
     return tasks
 
 
-def _stable_task_key(task):
+def _stable_task_key(task: Mapping[str, Any]) -> tuple[str, str, str]:
     return (
         str(task.get("qid") or "").strip().casefold(),
         str(task.get("taskType") or "").strip().casefold(),
@@ -94,7 +109,7 @@ def _stable_task_key(task):
     )
 
 
-def _task_fetched_at(task):
+def _task_fetched_at(task: Mapping[str, Any]) -> Optional[datetime]:
     value = task.get("fetchedAt")
     if not isinstance(value, str) or not value.strip():
         return None
@@ -110,7 +125,7 @@ def _task_fetched_at(task):
         return None
 
 
-def _sort_tasks(tasks, sort_by):
+def _sort_tasks(tasks: list[TaskRecord], sort_by: str) -> list[TaskRecord]:
     if sort_by == "title":
         def title_key(task):
             title = task.get("label")
@@ -165,7 +180,7 @@ def _sort_tasks(tasks, sort_by):
 
 # ================= LIST COUNTRIES =================
 @task_routes.route('/countries', methods=['GET'])
-def list_countries():
+def list_countries() -> ResponseReturnValue:
     """Serve the cached country list; the scheduled job refreshes it."""
     try:
         return jsonify(get_countries())
@@ -177,7 +192,7 @@ def list_countries():
 # ================= NORMAL TASK GENERATOR =================
 @task_routes.route('/', methods=['GET'])
 @task_routes.route('', methods=['GET'])
-def get_tasks():
+def get_tasks() -> ResponseReturnValue:
 
     country = request.args.get('country', 'all')
     topic = request.args.get('topic', 'all')
@@ -312,7 +327,7 @@ def get_tasks():
 
 # ================= TRACK SCOUT TASK VISITS =================
 @task_routes.route('/visits', methods=['POST'])
-def track_visit():
+def track_visit() -> ResponseReturnValue:
     user = session.get('user')
     if not user:
         return '', 204
@@ -353,7 +368,7 @@ def track_visit():
 
 # ================= LIST CAMPAIGNS =================
 @task_routes.route('/campaigns', methods=['GET'])
-def list_campaigns():
+def list_campaigns() -> ResponseReturnValue:
     campaigns = get_campaigns()
     user = session.get("user") or {}
     username = user.get("username")
@@ -392,7 +407,7 @@ def list_campaigns():
 
 # ================= RUN CAMPAIGN =================
 @task_routes.route('/campaign/<campaign_id>', methods=['GET'])
-def run_campaign(campaign_id):
+def run_campaign(campaign_id: str) -> ResponseReturnValue:
 
     try:
 

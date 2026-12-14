@@ -1,4 +1,5 @@
 import re
+from typing import Optional, TypedDict
 
 from services.property_catalog import (
     get_property,
@@ -7,7 +8,28 @@ from services.property_catalog import (
 )
 
 
-def build_task_detail(qid, task_type, label=None, country=None, topic=None):
+class TaskDetail(TypedDict):
+    qid: str
+    label: str
+    country: Optional[str]
+    topic: Optional[str]
+    task_type: str
+    property: str
+    message: str
+    explanation: str
+    action: str
+    hint: Optional[str]
+    difficulty: str
+    wikidata_url: str
+
+
+def build_task_detail(
+    qid: str,
+    task_type: str,
+    label: Optional[str] = None,
+    country: Optional[str] = None,
+    topic: Optional[str] = None,
+) -> TaskDetail:
     if not isinstance(qid, str) or not re.fullmatch(r"Q\d{1,19}", qid):
         raise ValueError("Invalid Wikidata item ID.")
 

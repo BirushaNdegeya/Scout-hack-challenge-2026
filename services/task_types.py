@@ -1,8 +1,35 @@
 """Task copy and difficulty derived from the central property catalog."""
 
+from collections.abc import Mapping, Sequence
+from typing import Any, Optional, TypedDict, Union
+
 from services.property_catalog import implemented_properties
 
-TASK_DEFINITIONS = {
+
+class TaskDefinition(TypedDict):
+    message: str
+    action: str
+    property: str
+    difficulty: str
+    hint: Optional[str]
+
+
+class GeneratedTask(TypedDict):
+    qid: str
+    label: str
+    country: str
+    topic: str
+    taskType: str
+    message: str
+    action: str
+    property: str
+    wikidataUrl: str
+    difficulty: str
+    hint: Optional[str]
+    fetchedAt: Optional[str]
+
+
+TASK_DEFINITIONS: dict[str, TaskDefinition] = {
     prop.key: {
         "message": prop.message,
         "action": prop.action,
@@ -14,7 +41,7 @@ TASK_DEFINITIONS = {
 }
 
 
-def generate_task_details(task_type):
+def generate_task_details(task_type: str) -> tuple[str, str, str]:
     definition = TASK_DEFINITIONS.get(task_type)
 
     if not definition:
@@ -23,20 +50,26 @@ def generate_task_details(task_type):
     return (definition["message"], definition["action"], definition["property"])
 
 
-def get_difficulty(task_type):
+def get_difficulty(task_type: str) -> str:
     definition = TASK_DEFINITIONS.get(task_type)
     return definition["difficulty"] if definition else "general"
 
 
-def get_hint(task_type):
+def get_hint(task_type: str) -> Optional[str]:
     definition = TASK_DEFINITIONS.get(task_type)
     return definition["hint"] if definition else None
 
 
-def build_tasks(data, country, topic, task_type, fetched_at=None):
-    country_name = country["name"] if isinstance(country, dict) else country
+def build_tasks(
+    data: Sequence[Mapping[str, Any]],
+    country: Union[str, Mapping[str, str]],
+    topic: str,
+    task_type: str,
+    fetched_at: Optional[str] = None,
+) -> list[GeneratedTask]:
+    country_name = country if isinstance(country, str) else country["name"]
 
-    tasks = []
+    tasks: list[GeneratedTask] = []
 
     for item in data:
         qid = item['item']['value'].split('/')[-1]

@@ -6,7 +6,7 @@ task_detail_routes = Blueprint("task_detail", __name__)
 
 
 @task_detail_routes.route("/tasks/<qid>/<task_type>")
-def task_detail(qid, task_type):
+def task_detail(qid: str, task_type: str) -> str:
     try:
         task = build_task_detail(
             qid,

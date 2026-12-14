@@ -52,6 +52,19 @@ python -m pytest
 
 The tests use mocked Wikidata responses and do not require network access.
 
+## Static type checking
+
+With the development requirements installed, run:
+
+```bash
+python -m mypy
+```
+
+The configured scope covers the task API and task-detail route/service
+boundaries listed in `mypy.ini`. Imported dependencies are followed silently
+and missing import stubs are ignored, so third-party packages do not need to
+be typed as part of this check.
+
 ## Optional Wikimedia login
 
 Browsing works without login. To enable Wikimedia OAuth locally, set:
