@@ -92,6 +92,8 @@ def save_tasks(tasks, fetched_at=None):
 
 # ================= GET CACHED TASKS =================
 def get_cached_tasks(country, topic, task_type, difficulty=None, limit=20, offset=0):
+        limit = max(1, min(int(limit), MAX_CACHE_PAGE_SIZE))
+    offset = max(0, int(offset))
 
     ensure_schema()
 
