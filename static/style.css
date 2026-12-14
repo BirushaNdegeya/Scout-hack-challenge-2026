@@ -772,6 +772,14 @@ button.is-loading::after {
 
 .campaign-action { display: inline-flex; gap: 7px; align-items: center; }
 
+.campaign-admin-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 18px;
+}
+
 .campaign-detail-link {
     display: inline-flex;
     gap: 7px;
@@ -782,9 +790,10 @@ button.is-loading::after {
     text-underline-offset: 3px;
 }
 
+.campaign-action--primary,
 button.campaign-action {
     background: var(--accent);
-    border-color: var(--accent);
+    border: 1px solid var(--accent);
     border-radius: 5px;
     color: #fff;
     cursor: pointer;
@@ -795,11 +804,14 @@ button.campaign-action {
     transition: background 0.15s ease, border-color 0.15s ease;
 }
 
+.campaign-action--primary:hover,
 button.campaign-action:hover {
     background: var(--accent-dark);
     border-color: var(--accent-dark);
     color: #fff;
 }
+
+.campaign-action--primary:focus-visible { outline-offset: 4px; }
 
 button.campaign-action:disabled { cursor: wait; }
 

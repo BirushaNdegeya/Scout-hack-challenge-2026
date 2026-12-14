@@ -91,6 +91,26 @@ def test_campaign_creation_form_exposes_required_configuration(client):
     assert b'value="missing_birthdate"' in form.data
 
 
+def test_campaign_setup_button_is_visible_to_maintainers(client):
+    sign_in(client, "Trusted Editor")
+
+    dashboard = client.get("/campaigns/manage")
+    assert dashboard.status_code == 200
+    assert b'href="/campaigns/manage/new"' in dashboard.data
+    assert b"Create a new campaign" in dashboard.data
+
+    campaigns_page = client.get("/campaigns")
+    assert campaigns_page.status_code == 200
+    assert b'href="/campaigns/manage/new"' in campaigns_page.data
+    assert b"+ Create campaign" in campaigns_page.data
+
+    sign_in(client, "Regular Editor")
+    public_page = client.get("/campaigns")
+    assert public_page.status_code == 200
+    assert b'href="/campaigns/manage/new"' not in public_page.data
+    assert b"+ Create campaign" not in public_page.data
+
+
 def test_campaign_foundation_lifecycle(client, temp_db):
     # Public browsing exists before sign-in.
     assert client.get("/campaigns").status_code == 200

@@ -310,6 +310,16 @@ usernames (for example, `CAMPAIGN_MAINTAINERS=Alice,Bob`), then sign in through
 Wikimedia OAuth. Anonymous visitors are redirected to sign in, and signed-in
 users who are not listed receive a `403` response.
 
+Once signed in as a maintainer, the **Campaigns** page and the management
+dashboard show a **Create campaign** button. It opens
+`/campaigns/manage/new`, where you can configure and save the draft. For local
+testing, set the variable in the same shell before starting Scout:
+
+```powershell
+$env:CAMPAIGN_MAINTAINERS="YourWikimediaUsername"
+python app.py
+```
+
 Maintainers use `/campaigns/manage` to:
 
 - create private drafts with a title, description, country or region,
