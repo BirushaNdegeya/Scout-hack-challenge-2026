@@ -31,6 +31,7 @@ from services.campaigns import (
     update_campaign,
     validate_campaign_update,
 )
+from services.country_service import get_countries
 from services.preferences_service import get_preferences, DEFAULT_PREFERENCES
 from services.property_catalog import (
     get_property,
@@ -166,6 +167,11 @@ def _campaign_csrf_token():
     return csrf_token
 
 
+def _campaign_country_options():
+    """Country names offered as suggestions in the campaign forms."""
+    return [country["name"] for country in get_countries()]
+
+
 def _validate_campaign_csrf():
     submitted_token = request.form.get("csrf_token", "")
     expected_token = session.get("campaign_manage_csrf", "")
@@ -215,6 +221,7 @@ def create_campaign_form():
             values=values,
             csrf_token=_campaign_csrf_token(),
             error=None,
+            country_options=_campaign_country_options(),
         )
 
     _validate_campaign_csrf()
@@ -234,6 +241,7 @@ def create_campaign_form():
             values=values,
             csrf_token=_campaign_csrf_token(),
             error=str(exc),
+            country_options=_campaign_country_options(),
         ), 400
 
     campaign_id = create_campaign(changes, creator=username)

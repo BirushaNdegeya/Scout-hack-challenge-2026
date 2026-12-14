@@ -64,6 +64,33 @@ def cache_task(qid, task_type):
     link_combo_tasks(key, get_task_ids([task]))
 
 
+def test_campaign_creation_form_exposes_required_configuration(client):
+    sign_in(client, "Trusted Editor")
+
+    form = client.get("/campaigns/manage/new")
+
+    assert form.status_code == 200
+    for field in (
+        "name",
+        "description",
+        "country",
+        "geographic_scope",
+        "topic",
+        "task_types",
+    ):
+        assert f'name="{field}"'.encode() in form.data
+
+    # Country suggestions come from the country catalog while still allowing
+    # a Wikidata QID to be entered by hand.
+    assert b'list="campaignCountryOptions"' in form.data
+    assert b'<datalist id="campaignCountryOptions">' in form.data
+    assert b'value="Nigeria"' in form.data
+
+    # Topic and task-type choices come from the shared property catalog.
+    assert b'value="musicians"' in form.data
+    assert b'value="missing_birthdate"' in form.data
+
+
 def test_campaign_foundation_lifecycle(client, temp_db):
     # Public browsing exists before sign-in.
     assert client.get("/campaigns").status_code == 200
