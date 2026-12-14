@@ -121,6 +121,12 @@ def test_tasks_response_is_paged(client, temp_db):
 def test_tasks_meta_response(client, temp_db):
 
  def test_cached_tasks_limit_is_capped_at_60(client, temp_db):
+     def test_pool_page_limit_is_capped_at_60(client, temp_db):
+    key = seed_pool([make_task(qid=f"Q{i}") for i in range(1, 71)])
+
+    tasks = get_pool_page(key, limit=1000)
+
+    assert len(tasks) == 60
     seed_pool([make_task(qid=f"Q{i}") for i in range(1, 71)])
 
     tasks = get_cached_tasks(
