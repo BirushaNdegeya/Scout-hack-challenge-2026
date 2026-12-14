@@ -63,6 +63,8 @@ $env:WIKIMEDIA_REDIRECT_URI="your-registered-callback-url"
 
 The OAuth callback must be registered with Wikimedia. Never commit the client secret.
 
+The WDQS query timeout can be configured with `SCOUT_WDQS_TIMEOUT_SECONDS` (default: 20 seconds). Invalid values fall back to the default.
+
 ## Interface languages
 
 The language selector in the header lists every language that has a file in
