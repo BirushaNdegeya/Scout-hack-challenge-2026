@@ -58,5 +58,10 @@
 	"scout-task-missing": "Inakosekana:",
 	"scout-task-action": "Cha kufanya:",
 	"scout-task-hint": "Wapi kutafuta:",
-	"scout-task-open": "Fungua katika Wikidata ↗"
+	"scout-task-open": "Fungua katika Wikidata ↗",
+	"scout-finder-sort": "Panga kwa",
+	"scout-sort-default": "Mpangilio chaguo-msingi",
+	"scout-sort-title": "Jina la kazi (A–Z)",
+	"scout-sort-difficulty": "Ugumu (rahisi kwanza)",
+	"scout-sort-freshness": "Ubichi (mpya zaidi kwanza)"
 }

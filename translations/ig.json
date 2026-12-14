@@ -58,5 +58,10 @@
 	"scout-task-missing": "Na-efu:",
 	"scout-task-action": "Ihe ị ga-eme:",
 	"scout-task-hint": "Ebe ị ga-ele:",
-	"scout-task-open": "Mepee na Wikidata ↗"
+	"scout-task-open": "Mepee na Wikidata ↗",
+	"scout-finder-sort": "Hazie site",
+	"scout-sort-default": "Usoro ndabara",
+	"scout-sort-title": "Isiokwu ọrụ (A–Z)",
+	"scout-sort-difficulty": "Isi ike (nke kachasị mfe mbụ)",
+	"scout-sort-freshness": "Ọhụrụ (nke kachasị ọhụrụ mbụ)"
 }

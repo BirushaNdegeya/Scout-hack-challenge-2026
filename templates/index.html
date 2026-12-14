@@ -85,6 +85,15 @@
                 </select>
             </div>
             <div>
+                <label for="sort">{{ t('scout-finder-sort') }}</label>
+                <select id="sort" name="sort">
+                    <option value="">{{ t('scout-sort-default') }}</option>
+                    <option value="title">{{ t('scout-sort-title') }}</option>
+                    <option value="difficulty">{{ t('scout-sort-difficulty') }}</option>
+                    <option value="freshness">{{ t('scout-sort-freshness') }}</option>
+                </select>
+            </div>
+            <div>
                 <button class="btn-primary" type="submit" id="findBtn">{{ t('scout-finder-submit') }}</button>
             </div>
         </form>
@@ -226,11 +235,13 @@ function taskDifficultyLabel(difficulty) {
 
 function formContext() {
     const difficulty = document.getElementById("difficulty").value;
+    const sort = document.getElementById("sort").value;
     return [
         selectedText("country"),
         selectedText("topic"),
         selectedText("type"),
-        ...(difficulty ? [selectedText("difficulty")] : [])
+        ...(difficulty ? [selectedText("difficulty")] : []),
+        ...(sort ? [selectedText("sort")] : [])
     ]
         .filter(Boolean)
         .join(" · ");
@@ -345,6 +356,7 @@ document.getElementById("clearFiltersBtn").addEventListener("click", function ()
     document.getElementById("topic").value = "all";
     document.getElementById("type").value = "any";
     document.getElementById("difficulty").value = "";
+    document.getElementById("sort").value = "";
     document.getElementById("topic").dispatchEvent(new Event("change"));
     runWithButtonLoader(document.getElementById("findBtn"), () => fetchFormTasks(false), message("findingTasks"));
 });
@@ -355,14 +367,16 @@ function fetchFormTasks(live, opts = {}) {
     const topic = document.getElementById("topic").value;
     const type = document.getElementById("type").value;
     const difficulty = document.getElementById("difficulty").value;
+    const sort = document.getElementById("sort").value;
 
     const params = new URLSearchParams({
         country, topic, type, meta: "1", limit: String(BATCH_SIZE),
         lang: ScoutLabels.language()
     });
     if (difficulty) params.set("difficulty", difficulty);
+    if (sort) params.set("sort", sort);
     if (live) params.set("live", "1");
-    rememberSearch({ country, topic, type, difficulty });
+    rememberSearch({ country, topic, type, difficulty, sort });
 
     return fetchUrl(`/api/tasks/?${params}`, {
         live,
@@ -605,7 +619,7 @@ document.getElementById("topic").dispatchEvent(new Event("change"));
 // The current search lives in the address bar (?country=…&topic=…&type=…),
 // so a reload, a language switch or a shared link shows the same results.
 const SEARCH_FIELDS = ["country", "topic", "type"];
-const OPTIONAL_SEARCH_FIELDS = ["difficulty"];
+const OPTIONAL_SEARCH_FIELDS = ["difficulty", "sort"];
 
 function rememberSearch(search) {
     const url = new URL(window.location.href);
@@ -638,6 +652,7 @@ function restoreSearch() {
     document.getElementById("topic").dispatchEvent(new Event("change"));
     if (!selectIfAvailable("type", params.get("type"))) return false;
     selectIfAvailable("difficulty", params.get("difficulty"));
+    selectIfAvailable("sort", params.get("sort"));
     return true;
 }
 

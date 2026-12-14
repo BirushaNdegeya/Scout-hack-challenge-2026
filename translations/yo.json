@@ -58,5 +58,10 @@
 	"scout-task-missing": "Tó ṣàìsí:",
 	"scout-task-action": "Ohun tí o máa ṣe:",
 	"scout-task-hint": "Ibẹ̀ tí o máa wò:",
-	"scout-task-open": "Ṣí ní Wikidata ↗"
+	"scout-task-open": "Ṣí ní Wikidata ↗",
+	"scout-finder-sort": "Tò lẹ́sẹẹsẹ nípasẹ̀",
+	"scout-sort-default": "Ìtò àìtẹ̀mọ́",
+	"scout-sort-title": "Àkọlé iṣẹ́ (A–Z)",
+	"scout-sort-difficulty": "Ìṣòro (rọrùn jùlọ ní àkọ́kọ́)",
+	"scout-sort-freshness": "Tuntun (tuntun jùlọ ní àkọ́kọ́)"
 }

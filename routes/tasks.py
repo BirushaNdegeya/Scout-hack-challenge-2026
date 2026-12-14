@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime, timezone
 
 from flask import Blueprint, jsonify, request, session
 
@@ -15,9 +16,11 @@ from services.sparql_builder import QUERY_LIMIT, build_query
 from services.task_types import build_tasks
 from services.cache_service import (
     VALID_DIFFICULTIES,
+    VALID_TASK_SORTS,
     count_pool_tasks,
     get_combo_state,
     get_pool_page,
+    get_sorted_pool_page,
     make_search_key,
     mark_resolved,
     queue_refresh,
@@ -32,6 +35,8 @@ task_routes = Blueprint('tasks', __name__)
 
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 20
+
+DIFFICULTY_ORDER = {"beginner": 0, "intermediate": 1, "general": 2}
 
 
 # ================= HELPERS =================
@@ -86,6 +91,67 @@ def _query_wikidata(resolved, topic, task_type, limit, language):
     return tasks
 
 
+def _stable_task_key(task):
+    return (
+        str(task.get("qid") or "").strip().casefold(),
+        str(task.get("taskType") or "").strip().casefold(),
+        str(task.get("id") or ""),
+    )
+
+
+def _task_fetched_at(task):
+    value = task.get("fetchedAt")
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    try:
+        return parsed.astimezone(timezone.utc)
+    except (OverflowError, ValueError):
+        return None
+
+
+def _sort_tasks(tasks, sort_by):
+    """Sort a live WDQS batch with the same rules as the cached pool."""
+    if sort_by == "title":
+        def title_key(task):
+            label = task.get("label")
+            has_label = isinstance(label, str) and bool(label.strip())
+            return (
+                0 if has_label else 1,
+                label.strip().casefold() if has_label else "",
+                _stable_task_key(task),
+            )
+
+        return sorted(tasks, key=title_key)
+
+    if sort_by == "difficulty":
+        def difficulty_key(task):
+            value = task.get("difficulty")
+            has_value = isinstance(value, str) and bool(value.strip())
+            value = value.strip().casefold() if has_value else ""
+            if value in DIFFICULTY_ORDER:
+                return (0, DIFFICULTY_ORDER[value], "", _stable_task_key(task))
+            return (1 if has_value else 2, 0, value, _stable_task_key(task))
+
+        return sorted(tasks, key=difficulty_key)
+
+    if sort_by == "freshness":
+        def freshness_key(task):
+            fetched_at = _task_fetched_at(task)
+            if fetched_at is None:
+                return (1, 0, _stable_task_key(task))
+            return (0, -fetched_at.timestamp(), _stable_task_key(task))
+
+        return sorted(tasks, key=freshness_key)
+
+    return tasks
+
+
 # ================= LIST COUNTRIES =================
 @task_routes.route('/countries', methods=['GET'])
 def list_countries():
@@ -106,6 +172,7 @@ def get_tasks():
     topic = request.args.get('topic', 'all')
     task_type = request.args.get('type', 'any')
     difficulty = request.args.get('difficulty')
+    sort_by = request.args.get('sort', '').strip()
     live = request.args.get('live', '0').lower() in ('1', 'true')
     want_meta = request.args.get('meta', '0').lower() in ('1', 'true')
     label_language = _label_language()
@@ -118,6 +185,12 @@ def get_tasks():
             raise ValueError(
                 f"Unknown difficulty: '{difficulty}'. "
                 f"Supported: {', '.join(sorted(VALID_DIFFICULTIES))}"
+            )
+
+        if sort_by and sort_by not in VALID_TASK_SORTS:
+            raise ValueError(
+                f"Unknown sort: '{sort_by}'. "
+                f"Supported: {', '.join(sorted(VALID_TASK_SORTS))}"
             )
 
         validate_selection(topic, task_type)
@@ -152,12 +225,21 @@ def get_tasks():
                 logger.warning("Direct Wikidata query failed: %s", exc)
 
         if page is None:
-            page = get_pool_page(
-                combo_key,
-                cursor,
-                limit,
-                difficulty=difficulty,
-            )
+            if sort_by:
+                page = get_sorted_pool_page(
+                    combo_key,
+                    cursor or 0,
+                    limit,
+                    difficulty=difficulty,
+                    sort=sort_by,
+                )
+            else:
+                page = get_pool_page(
+                    combo_key,
+                    cursor,
+                    limit,
+                    difficulty=difficulty,
+                )
             if not page and cursor is None:
                 queue_refresh(combo_key)
 
@@ -182,6 +264,7 @@ def get_tasks():
             return raw_page[-1]["id"] if following else None
 
         # Recheck the page against Wikidata before showing it (memoized).
+        removed_for_cursor = 0
         tasks = apply_difficulty(page)
         if tasks:
             open_tasks, resolved_keys = filter_open_tasks(
@@ -189,26 +272,54 @@ def get_tasks():
             )
             if resolved_keys:
                 mark_resolved(list(resolved_keys))
-                page = get_pool_page(
-                    combo_key,
-                    cursor,
-                    limit,
-                    difficulty=difficulty,
-                )
-                tasks = apply_difficulty(page)
-                tasks, more_resolved = filter_open_tasks(
-                    tasks, memoized=True, language=label_language
-                )
-                if more_resolved:
-                    mark_resolved(list(more_resolved))
+                if sort_by:
+                    # The sorted page already excludes resolved rows, so keep
+                    # the remaining tasks instead of refetching the offset.
+                    tasks = open_tasks
+                    removed_for_cursor = len(resolved_keys)
+                else:
+                    page = get_pool_page(
+                        combo_key,
+                        cursor,
+                        limit,
+                        difficulty=difficulty,
+                    )
+                    tasks = apply_difficulty(page)
+                    tasks, more_resolved = filter_open_tasks(
+                        tasks, memoized=True, language=label_language
+                    )
+                    if more_resolved:
+                        mark_resolved(list(more_resolved))
             else:
                 tasks = open_tasks
 
-        next_cursor = page_cursor(page)
+        if sort_by and direct_error is None and cursor is None:
+            tasks = _sort_tasks(tasks, sort_by)
+
+        total = (
+            len(tasks)
+            if direct_error is None and cursor is None
+            else count_pool_tasks(combo_key, difficulty=difficulty)
+        )
+
+        if sort_by:
+            if direct_error is None and cursor is None:
+                next_cursor = None
+            else:
+                consumed = (
+                    (cursor or 0) + len(page) - removed_for_cursor
+                )
+                next_cursor = (
+                    consumed
+                    if len(page) == limit and consumed < total
+                    else None
+                )
+        else:
+            next_cursor = page_cursor(page)
+
         payload = {
             "tasks": tasks,
-            "total": len(tasks) if direct_error is None and cursor is None
-            else count_pool_tasks(combo_key, difficulty=difficulty),
+            "total": total,
             "limit": limit,
             "labelLanguage": label_language,
             "cursor": cursor,

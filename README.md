@@ -131,14 +131,19 @@ The trailing slash is optional. Supported query parameters are:
 | `topic` | Topic filter, or `all`. | `all` |
 | `type` | Missing-property task type, or `any`. | `any` |
 | `difficulty` | Optional difficulty: `beginner`, `intermediate`, or `general`. | No filter |
+| `sort` | Optional ordering: `title` (A–Z), `difficulty` (easiest first), or `freshness` (newest first). | Default order |
 | `lang` | Preferred task-label language when supported by Scout. | Server default |
 | `limit` | Number of results, from 1 through 20. | `20` |
-| `cursor` | Non-negative cursor for the next cached page. | No cursor |
+| `cursor` | Non-negative pagination cursor returned as `nextCursor` by the previous page. | No cursor |
 | `live` | `1` or `true` changes fallback cache-status handling. | `0` |
 | `meta` | Accepted as a compatibility flag; it does not currently change the response. | `0` |
 
-Successful responses are JSON objects. This is an illustrative response
-shape; task availability depends on Wikidata and the local cache:
+Successful responses are JSON objects. `sort` orders the whole filtered pool
+before pagination: difficulty ranks `beginner`, `intermediate`, then `general`,
+freshness uses the most recent check first, and tasks with missing sort metadata
+sort last. QID and task order provide deterministic tie-breaks. This is an
+illustrative response shape; task availability depends on Wikidata and the local
+cache:
 
 ```json
 {

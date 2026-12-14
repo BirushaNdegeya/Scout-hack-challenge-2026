@@ -58,5 +58,10 @@
 	"scout-task-missing": "Babu:",
 	"scout-task-action": "Abin da za a yi:",
 	"scout-task-hint": "Inda za a duba:",
-	"scout-task-open": "Buɗe a Wikidata ↗"
+	"scout-task-open": "Buɗe a Wikidata ↗",
+	"scout-finder-sort": "Tsara ta",
+	"scout-sort-default": "Tsari na asali",
+	"scout-sort-title": "Taken aiki (A–Z)",
+	"scout-sort-difficulty": "Matsayin wahala (mafi sauƙi da farko)",
+	"scout-sort-freshness": "Sabuntawa (mafi sabo da farko)"
 }

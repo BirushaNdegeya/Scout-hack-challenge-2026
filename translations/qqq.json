@@ -55,5 +55,10 @@
 	"scout-task-missing": "Label before the missing property on a task card.",
 	"scout-task-action": "Label before the suggested action on a task card.",
 	"scout-task-hint": "Label before the hint about where to look on a task card.",
-	"scout-task-open": "Link on a task card that opens the Wikidata item in a new tab."
+	"scout-task-open": "Link on a task card that opens the Wikidata item in a new tab.",
+	"scout-finder-sort": "Label of the sorting dropdown in the task finder.",
+	"scout-sort-default": "Sort option that keeps the default order of tasks.",
+	"scout-sort-title": "Sort option that orders tasks alphabetically by title.",
+	"scout-sort-difficulty": "Sort option that orders tasks from easiest to hardest.",
+	"scout-sort-freshness": "Sort option that orders tasks by when their data was last checked, newest first."
 }

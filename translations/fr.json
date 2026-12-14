@@ -58,5 +58,10 @@
 	"scout-task-missing": "Manquant :",
 	"scout-task-action": "À faire :",
 	"scout-task-hint": "Où chercher :",
-	"scout-task-open": "Ouvrir dans Wikidata ↗"
+	"scout-task-open": "Ouvrir dans Wikidata ↗",
+	"scout-finder-sort": "Trier par",
+	"scout-sort-default": "Ordre par défaut",
+	"scout-sort-title": "Titre de la tâche (A–Z)",
+	"scout-sort-difficulty": "Difficulté (la plus facile d’abord)",
+	"scout-sort-freshness": "Fraîcheur (la plus récente d’abord)"
 }
