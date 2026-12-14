@@ -784,6 +784,164 @@ button.campaign-action:disabled { cursor: wait; }
     padding: 24px;
 }
 
+.campaign-create-layout {
+    align-items: start;
+    display: grid;
+    gap: 24px;
+    grid-template-columns: minmax(0, 1fr) 270px;
+    margin: 0 auto;
+    max-width: 1100px;
+}
+
+.campaign-create-layout > div { min-width: 0; }
+
+.campaign-create-form {
+    gap: 0;
+    max-width: none;
+    padding: 0 24px;
+}
+
+.campaign-create-section {
+    border-bottom: 1px solid var(--border);
+    display: grid;
+    gap: 18px;
+    padding: 24px 0;
+}
+
+.campaign-create-section-heading {
+    align-items: flex-start;
+    display: flex;
+    gap: 12px;
+}
+
+.campaign-create-section-heading h2 {
+    font-family: var(--font-serif);
+    font-size: 20px;
+    line-height: 1.25;
+    margin: 0;
+}
+
+.campaign-create-section-heading p {
+    color: var(--muted);
+    font-size: 14px;
+    margin: 4px 0 0;
+}
+
+.campaign-create-step {
+    align-items: center;
+    background: var(--accent-soft);
+    border-radius: 50%;
+    color: var(--accent-dark);
+    display: inline-flex;
+    flex: none;
+    font-size: 13px;
+    font-weight: 600;
+    height: 28px;
+    justify-content: center;
+    width: 28px;
+}
+
+.campaign-optional {
+    color: var(--muted);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 400;
+}
+
+.campaign-create-form .campaign-edit-field input:focus-visible,
+.campaign-create-form .campaign-edit-field textarea:focus-visible,
+.campaign-create-form .campaign-edit-field select:focus-visible,
+.campaign-create-form .campaign-edit-checkboxes input:focus-visible {
+    outline: 3px solid rgba(166, 60, 28, 0.3);
+    outline-offset: 2px;
+}
+
+.campaign-create-form .campaign-edit-field label span { color: var(--accent-dark); }
+
+.campaign-create-form .campaign-edit-grid {
+    align-items: start;
+    gap: 14px;
+}
+
+.campaign-create-form .campaign-edit-task-types {
+    border: 0;
+    padding: 0;
+}
+
+.campaign-create-form .campaign-edit-checkboxes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.campaign-create-form .campaign-edit-checkboxes label {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    min-height: 42px;
+    padding: 8px 10px;
+}
+
+.campaign-create-form .campaign-edit-checkboxes label:has(input:checked) {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+}
+
+.campaign-create-actions { padding: 20px 0 24px; }
+
+.campaign-create-actions > p {
+    color: var(--muted);
+    font-size: 13px;
+    margin: 0 0 14px;
+}
+
+.campaign-create-actions .campaign-edit-actions { gap: 18px; }
+
+.campaign-create-aside {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+}
+
+.campaign-create-aside h2 {
+    font-family: var(--font-serif);
+    font-size: 19px;
+    margin: 0 0 8px;
+}
+
+.campaign-create-aside p,
+.campaign-create-aside li {
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.campaign-create-aside > p { margin: 0; }
+
+.campaign-create-aside ul {
+    display: grid;
+    gap: 9px;
+    margin: 14px 0 20px;
+    padding-left: 20px;
+}
+
+.campaign-create-aside-note {
+    background: var(--mid-bg);
+    border-radius: 6px;
+    color: var(--mid-text);
+    padding: 12px;
+}
+
+.campaign-create-aside-note p {
+    color: inherit;
+    margin: 5px 0 0;
+}
+
+.campaign-create-error {
+    margin: 0 0 16px;
+    max-width: none;
+}
+
+.campaign-create-error p { margin: 4px 0 0; }
+
 .campaign-edit-field { min-width: 0; }
 
 .campaign-edit-field input,
@@ -1325,6 +1483,11 @@ button.campaign-action:disabled { cursor: wait; }
 
 /* ================= RESPONSIVE ================= */
 
+@media (max-width: 900px) {
+    .campaign-create-layout { grid-template-columns: minmax(0, 1fr) 230px; }
+    .campaign-create-form { padding: 0 18px; }
+}
+
 @media (max-width: 600px) {
     main { padding-top: 28px; }
 
@@ -1346,6 +1509,15 @@ button.campaign-action:disabled { cursor: wait; }
     .campaign-edit-grid,
     .campaign-edit-checkboxes { grid-template-columns: 1fr; }
     .campaign-edit-form { padding: 18px; }
+    .campaign-create-layout { grid-template-columns: 1fr; }
+    .campaign-create-form { padding: 0 16px; }
+    .campaign-create-section { gap: 14px; padding: 20px 0; }
+    .campaign-create-aside { grid-row: 1; }
+    .campaign-create-form .campaign-edit-checkboxes { grid-template-columns: 1fr; }
+    .campaign-create-actions .campaign-edit-actions {
+        align-items: flex-start;
+        flex-direction: column;
+    }
 
     .account {
         margin-left: 0;

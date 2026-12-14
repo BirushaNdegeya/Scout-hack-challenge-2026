@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=10">
+    <link rel="stylesheet" href="/static/style.css?v=11">
 </head>
 <body>
 <header class="site-header">
@@ -27,79 +27,164 @@
     <div class="page-intro page-intro--left">
         <p class="eyebrow">Maintainer tools</p>
         <h1>Create campaign</h1>
-        <p>Save a private draft now. It will not appear on public pages until you publish it.</p>
+        <p>Set up the details and task filters. You can review the campaign before publishing.</p>
     </div>
 
-    {% if error %}
-    <p class="campaign-edit-error" role="alert">{{ error }}</p>
-    {% endif %}
+    <div class="campaign-create-layout">
+        <div>
+            {% if error %}
+            <div class="campaign-edit-error campaign-create-error" id="create-campaign-error"
+                 role="alert" aria-live="assertive" tabindex="-1">
+                <strong>We couldn’t save this campaign yet.</strong>
+                <p>{{ error }}</p>
+            </div>
+            {% endif %}
 
-    <form class="campaign-edit-form" method="post">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <form class="campaign-edit-form campaign-create-form" method="post"
+                  aria-describedby="campaign-draft-note">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
-        <div class="campaign-edit-field">
-            <label for="campaign-name">Campaign name</label>
-            <input id="campaign-name" name="name" type="text" maxlength="120"
-                   required value="{{ values.name or '' }}">
+                <section class="campaign-create-section" aria-labelledby="campaign-basics-heading">
+                    <div class="campaign-create-section-heading">
+                        <span class="campaign-create-step" aria-hidden="true">1</span>
+                        <div>
+                            <h2 id="campaign-basics-heading">Campaign details</h2>
+                            <p>Give your campaign a clear name and purpose.</p>
+                        </div>
+                    </div>
+                    <div class="campaign-edit-field">
+                        <label for="campaign-name">Campaign name <span aria-hidden="true">*</span></label>
+                        <input id="campaign-name" name="name" type="text" maxlength="120"
+                               autocomplete="off" required value="{{ values.name or '' }}"
+                               aria-describedby="campaign-name-help">
+                        <p class="campaign-field-help" id="campaign-name-help">
+                            Use a short title people can recognize on the campaigns page.
+                        </p>
+                    </div>
+                    <div class="campaign-edit-field">
+                        <label for="campaign-description">Description <span aria-hidden="true">*</span></label>
+                        <textarea id="campaign-description" name="description" rows="4"
+                                  maxlength="1000" required
+                                  aria-describedby="campaign-description-help">{{ values.description or '' }}</textarea>
+                        <p class="campaign-field-help" id="campaign-description-help">
+                            Explain what this campaign is for and what contributors will improve.
+                        </p>
+                    </div>
+                </section>
+
+                <section class="campaign-create-section" aria-labelledby="campaign-scope-heading">
+                    <div class="campaign-create-section-heading">
+                        <span class="campaign-create-step" aria-hidden="true">2</span>
+                        <div>
+                            <h2 id="campaign-scope-heading">Scope and topic</h2>
+                            <p>Choose the geographic area and subject for matching tasks.</p>
+                        </div>
+                    </div>
+                    <div class="campaign-edit-grid">
+                        <div class="campaign-edit-field">
+                            <label for="campaign-country">Country or region <span aria-hidden="true">*</span></label>
+                            <input id="campaign-country" name="country" type="text" maxlength="100"
+                                   required value="{{ values.country or '' }}"
+                                   aria-describedby="campaign-country-help">
+                            <p class="campaign-field-help" id="campaign-country-help">
+                                Use a country or region recognized by Scout for task matching.
+                            </p>
+                        </div>
+                        <div class="campaign-edit-field">
+                            <label for="campaign-scope">Geographic scope <span aria-hidden="true">*</span></label>
+                            <input id="campaign-scope" name="geographic_scope" type="text" maxlength="120"
+                                   required value="{{ values.geographic_scope or '' }}"
+                                   aria-describedby="campaign-scope-help">
+                            <p class="campaign-field-help" id="campaign-scope-help">
+                                This label is shown to contributors, for example “Across Ghana”.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="campaign-edit-field">
+                        <label for="campaign-topic">Topic <span aria-hidden="true">*</span></label>
+                        <select id="campaign-topic" name="topic" required
+                                aria-describedby="campaign-topic-help">
+                            <option value="" disabled{% if not values.topic %} selected{% endif %}>Select a topic</option>
+                            {% for value, label in topic_options %}
+                            {% if value != "all" %}
+                            <option value="{{ value }}"{% if values.topic == value %} selected{% endif %}>{{ label }}</option>
+                            {% endif %}
+                            {% endfor %}
+                        </select>
+                        <p class="campaign-field-help" id="campaign-topic-help">
+                            Task type choices are checked against this topic.
+                        </p>
+                    </div>
+                </section>
+
+                <section class="campaign-create-section" aria-labelledby="campaign-tasks-heading">
+                    <div class="campaign-create-section-heading">
+                        <span class="campaign-create-step" aria-hidden="true">3</span>
+                        <div>
+                            <h2 id="campaign-tasks-heading">Task types</h2>
+                            <p>Select at least one type of missing information to include.</p>
+                        </div>
+                    </div>
+                    <fieldset class="campaign-edit-task-types">
+                        <legend class="sr-only">Choose campaign task types</legend>
+                        <div class="campaign-edit-checkboxes">
+                            {% for value, label in property_options %}
+                            {% if value != "any" %}
+                            <label>
+                                <input type="checkbox" name="task_types" value="{{ value }}"
+                                       {% if value in values.task_types %}checked{% endif %}>
+                                {{ label }}
+                            </label>
+                            {% endif %}
+                            {% endfor %}
+                        </div>
+                    </fieldset>
+                </section>
+
+                <section class="campaign-create-section" aria-labelledby="campaign-banner-heading">
+                    <div class="campaign-create-section-heading">
+                        <span class="campaign-create-step" aria-hidden="true">4</span>
+                        <div>
+                            <h2 id="campaign-banner-heading">Campaign banner <span class="campaign-optional">(optional)</span></h2>
+                            <p>Add visual context, or use Scout’s built-in artwork.</p>
+                        </div>
+                    </div>
+                    <div class="campaign-edit-field">
+                        <label for="campaign-image-url">Banner image URL</label>
+                        <input id="campaign-image-url" name="image_url" type="url" maxlength="2048"
+                               value="{{ values.image_url or '' }}"
+                               aria-describedby="campaign-image-help">
+                        <p class="campaign-field-help" id="campaign-image-help">
+                            Direct HTTPS JPG, PNG, or WebP image from upload.wikimedia.org.
+                            Recommended banner size: 1200 x 400 pixels (3:1).
+                        </p>
+                    </div>
+                </section>
+
+                <div class="campaign-create-actions">
+                    <p id="campaign-draft-note">Your campaign is saved as a private draft. It will not appear publicly until published.</p>
+                    <div class="campaign-edit-actions">
+                        <button class="campaign-action" type="submit">Save as draft</button>
+                        <a class="campaign-detail-link" href="{{ url_for('manage_campaigns') }}">Cancel</a>
+                    </div>
+                </div>
+            </form>
         </div>
-        <div class="campaign-edit-field">
-            <label for="campaign-description">Description</label>
-            <textarea id="campaign-description" name="description" rows="4"
-                      maxlength="1000" required>{{ values.description or '' }}</textarea>
-        </div>
-        <div class="campaign-edit-grid">
-            <div class="campaign-edit-field">
-                <label for="campaign-country">Country or region</label>
-                <input id="campaign-country" name="country" type="text" maxlength="100"
-                       required value="{{ values.country or '' }}">
+
+        <aside class="campaign-create-aside" aria-labelledby="campaign-create-guide-heading">
+            <h2 id="campaign-create-guide-heading">Before you begin</h2>
+            <p>Campaigns bring related Wikidata tasks together around one topic and scope.</p>
+            <ul>
+                <li>Choose task types that match your topic.</li>
+                <li>Use a clear scope label so contributors know which area is covered.</li>
+                <li>Preview the campaign before making it public.</li>
+            </ul>
+            <div class="campaign-create-aside-note">
+                <strong>Private by default</strong>
+                <p>Saving creates a draft. You can edit, preview, and publish it later from the campaign dashboard.</p>
             </div>
-            <div class="campaign-edit-field">
-                <label for="campaign-scope">Geographic scope</label>
-                <input id="campaign-scope" name="geographic_scope" type="text" maxlength="120"
-                       required value="{{ values.geographic_scope or '' }}">
-            </div>
-        </div>
-        <div class="campaign-edit-field">
-            <label for="campaign-image-url">Campaign banner image URL (optional)</label>
-            <input id="campaign-image-url" name="image_url" type="url" maxlength="2048"
-                   value="{{ values.image_url or '' }}"
-                   aria-describedby="campaign-image-help">
-            <p class="campaign-field-help" id="campaign-image-help">
-                Use a direct HTTPS JPG, PNG, or WebP image from upload.wikimedia.org.
-                Recommended banner size: 1200 x 400 pixels (3:1).
-            </p>
-        </div>
-        <div class="campaign-edit-field">
-            <label for="campaign-topic">Topic</label>
-            <select id="campaign-topic" name="topic" required>
-                <option value="" disabled{% if not values.topic %} selected{% endif %}>Select a topic</option>
-                {% for value, label in topic_options %}
-                {% if value != "all" %}
-                <option value="{{ value }}"{% if values.topic == value %} selected{% endif %}>{{ label }}</option>
-                {% endif %}
-                {% endfor %}
-            </select>
-        </div>
-        <fieldset class="campaign-edit-task-types">
-            <legend>Task types</legend>
-            <p>Select one or more task types that apply to the selected topic.</p>
-            <div class="campaign-edit-checkboxes">
-                {% for value, label in property_options %}
-                {% if value != "any" %}
-                <label>
-                    <input type="checkbox" name="task_types" value="{{ value }}"
-                           {% if value in values.task_types %}checked{% endif %}>
-                    {{ label }}
-                </label>
-                {% endif %}
-                {% endfor %}
-            </div>
-        </fieldset>
-        <div class="campaign-edit-actions">
-            <button class="campaign-action" type="submit">Save as draft</button>
-            <a class="campaign-detail-link" href="{{ url_for('manage_campaigns') }}">Cancel</a>
-        </div>
-    </form>
+        </aside>
+    </div>
 </main>
 
 <footer class="site-footer">

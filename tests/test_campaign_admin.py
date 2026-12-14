@@ -211,6 +211,12 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
     assert form.status_code == 200
     assert b"Save as draft" in form.data
     assert b"private draft" in form.data
+    assert b"Campaign details" in form.data
+    assert b"Scope and topic" in form.data
+    assert b"Task types" in form.data
+    assert b"Campaign banner" in form.data
+    assert b'aria-describedby="campaign-country-help"' in form.data
+    assert b"Recommended banner size: 1200 x 400 pixels (3:1)." in form.data
 
     response = client.post(
         "/campaigns/manage/new",
@@ -285,6 +291,8 @@ def test_invalid_campaign_draft_is_not_persisted(client, temp_db):
 
     assert response.status_code == 400
     assert b"Scout recognizes" in response.data
+    assert b'role="alert"' in response.data
+    assert b'value="Invalid Draft"' in response.data
     conn = sqlite3.connect(temp_db)
     campaign_count = conn.execute(
         "SELECT COUNT(*) FROM campaigns WHERE id LIKE 'invalid_draft%'"
