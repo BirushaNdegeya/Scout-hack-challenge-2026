@@ -339,6 +339,10 @@ types are the same configuration used by
 `/api/tasks/campaign/<campaign_id>` to generate contributor tasks, so campaign
 settings stay aligned with Scout's task discovery.
 
+See [Campaign management permissions](docs/campaign-permissions.md) for the
+permission matrix, role assignment, and authorization checks. Archive and
+delete actions are not currently available.
+
 ## Troubleshooting
 
 Use these checks when Scout does not start, returns no tasks, or cannot connect
