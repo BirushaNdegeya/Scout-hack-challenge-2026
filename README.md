@@ -50,6 +50,19 @@ python -m pytest
 ```
 
 The tests use mocked Wikidata responses and do not require network access.
+## Development checks
+
+Install the development dependencies:
+
+```bash
+python -m pip install -r requirements.txt -r requirements-dev.txt
+
+Install the pre-commit hook:
+
+```bash
+pre-commit install
+
+The checks include Ruff linting, formatting verification, Python syntax checks, and the test suite. The Ruff checks use check-only mode and do not rewrite files or modify generated data.
 
 ## Optional Wikimedia login
 
