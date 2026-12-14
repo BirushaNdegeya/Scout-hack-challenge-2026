@@ -10,7 +10,11 @@ from services.cache_service import (
     save_tasks,
 )
 from database.seed_campaigns import seed_campaigns
-from services.campaigns import validate_campaign_update
+from services.campaigns import (
+    create_campaign,
+    update_campaign,
+    validate_campaign_configuration,
+)
 
 
 @pytest.fixture
@@ -360,6 +364,29 @@ def test_invalid_campaign_draft_is_not_persisted(client, temp_db):
     assert campaign_count == 0
 
 
+def test_campaign_form_rejects_fields_outside_supported_configuration(client):
+    sign_in(client, "Trusted Editor")
+    client.get("/campaigns/manage/new")
+
+    response = client.post(
+        "/campaigns/manage/new",
+        data={
+            "csrf_token": _csrf_token(client),
+            "name": "Unsupported field campaign",
+            "description": "A valid description.",
+            "country": "Nigeria",
+            "geographic_scope": "Nigeria",
+            "topic": "musicians",
+            "task_types": ["missing_birthdate"],
+            "is_published": "true",
+        },
+    )
+
+    assert response.status_code == 400
+    assert b"Unsupported campaign field" in response.data
+    assert b"is_published" in response.data
+
+
 def test_maintainer_can_edit_campaign_and_changes_are_public(client, temp_db):
     sign_in(client, "Trusted Editor")
     edit_page = client.get("/campaigns/manage/nigerian_musicians/edit")
@@ -561,7 +588,7 @@ def test_invalid_campaign_edits_are_not_saved(client, updates, message):
 
 def test_campaign_update_validation_rejects_duplicate_task_types():
     with pytest.raises(ValueError, match="only be selected once"):
-        validate_campaign_update({
+        validate_campaign_configuration({
             "name": "Valid campaign",
             "description": "A valid description.",
             "country": "Nigeria",
@@ -569,3 +596,63 @@ def test_campaign_update_validation_rejects_duplicate_task_types():
             "topic": "musicians",
             "task_types": ["missing_birthdate", "missing_birthdate"],
         })
+
+
+@pytest.mark.parametrize(
+    ("updates", "message"),
+    [
+        ({"unexpected": "value"}, "Unsupported campaign field"),
+        ({"name": "x" * 121}, "120 characters or fewer"),
+        ({"topic": "all"}, "Choose a supported campaign topic"),
+        ({"task_types": ["unknown_task"]}, "Unknown task type"),
+        (
+            {"topic": "writers", "task_types": ["missing_genre"]},
+            "do not apply to the selected topic",
+        ),
+    ],
+)
+def test_campaign_configuration_rejects_unsupported_values(updates, message):
+    values = {
+        "name": "Valid campaign",
+        "description": "A valid description.",
+        "country": "Nigeria",
+        "geographic_scope": "Nigeria",
+        "topic": "musicians",
+        "task_types": ["missing_birthdate"],
+    }
+    values.update(updates)
+
+    with pytest.raises(ValueError, match=message):
+        validate_campaign_configuration(values)
+
+
+def test_campaign_data_layer_validates_create_and_update_inputs(client, temp_db):
+    valid_changes = {
+        "name": "Validated service campaign",
+        "description": "A valid description.",
+        "country": "Nigeria",
+        "geographic_scope": "Nigeria",
+        "topic": "musicians",
+        "task_types": ["missing_birthdate"],
+    }
+    with pytest.raises(ValueError, match="Unsupported campaign field"):
+        create_campaign({**valid_changes, "unexpected": True}, "Trusted Editor")
+
+    with pytest.raises(ValueError, match="Unknown task type"):
+        update_campaign(
+            "nigerian_musicians",
+            1,
+            {**valid_changes, "task_types": ["unknown_task"]},
+            "Trusted Editor",
+        )
+
+    conn = sqlite3.connect(temp_db)
+    campaign_count = conn.execute(
+        "SELECT COUNT(*) FROM campaigns WHERE id LIKE 'validated_service_campaign%'"
+    ).fetchone()[0]
+    revision = conn.execute(
+        "SELECT revision FROM campaigns WHERE id = 'nigerian_musicians'"
+    ).fetchone()[0]
+    conn.close()
+    assert campaign_count == 0
+    assert revision == 1

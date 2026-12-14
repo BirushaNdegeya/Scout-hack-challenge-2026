@@ -13,6 +13,8 @@ from flask import (
 )
 
 from services.campaigns import (
+    CAMPAIGN_OPTIONAL_FIELDS,
+    CAMPAIGN_REQUIRED_FIELDS,
     create_campaign,
     get_campaign_publication_history,
     get_campaigns,
@@ -20,11 +22,28 @@ from services.campaigns import (
     is_campaign_maintainer,
     set_campaign_publication,
     update_campaign,
-    validate_campaign_update,
+    validate_campaign_configuration,
 )
 from services.property_catalog import get_property, get_topic
 
 campaign_management_routes = Blueprint("campaign_management", __name__)
+
+
+def _campaign_form_values():
+    values = {
+        "name": request.form.get("name", ""),
+        "description": request.form.get("description", ""),
+        "country": request.form.get("country", ""),
+        "geographic_scope": request.form.get("geographic_scope", ""),
+        "image_url": request.form.get("image_url", ""),
+        "topic": request.form.get("topic", ""),
+        "task_types": request.form.getlist("task_types"),
+    }
+    allowed_fields = CAMPAIGN_REQUIRED_FIELDS | CAMPAIGN_OPTIONAL_FIELDS
+    metadata_fields = {"csrf_token", "revision"}
+    for field in set(request.form.keys()) - allowed_fields - metadata_fields:
+        values[field] = request.form.get(field, "")
+    return values
 
 
 def _require_campaign_maintainer():
@@ -91,17 +110,9 @@ def create_campaign_form():
         )
 
     _validate_campaign_csrf()
-    values = {
-        "name": request.form.get("name", ""),
-        "description": request.form.get("description", ""),
-        "country": request.form.get("country", ""),
-        "geographic_scope": request.form.get("geographic_scope", ""),
-        "image_url": request.form.get("image_url", ""),
-        "topic": request.form.get("topic", ""),
-        "task_types": request.form.getlist("task_types"),
-    }
+    values = _campaign_form_values()
     try:
-        changes = validate_campaign_update(values)
+        changes = validate_campaign_configuration(values)
     except ValueError as exc:
         return render_template(
             "campaign_create.html",
@@ -156,17 +167,9 @@ def edit_campaign(campaign_id):
     except (TypeError, ValueError):
         abort(400, description="Invalid campaign revision")
 
-    values = {
-        "name": request.form.get("name", ""),
-        "description": request.form.get("description", ""),
-        "country": request.form.get("country", ""),
-        "geographic_scope": request.form.get("geographic_scope", ""),
-        "image_url": request.form.get("image_url", ""),
-        "topic": request.form.get("topic", ""),
-        "task_types": request.form.getlist("task_types"),
-    }
+    values = _campaign_form_values()
     try:
-        changes = validate_campaign_update(values)
+        changes = validate_campaign_configuration(values)
     except ValueError as exc:
         return render_template(
             "campaign_edit.html",
@@ -283,7 +286,7 @@ def preview_campaign(campaign_id):
         "task_types": request.form.getlist("task_types"),
     }
     try:
-        changes = validate_campaign_update(values)
+        changes = validate_campaign_configuration(values)
     except ValueError as exc:
         return render_template(
             "campaign_edit.html",
