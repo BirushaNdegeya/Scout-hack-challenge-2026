@@ -95,7 +95,7 @@
         </form>
 
         <p id="campaignTaskStatus" class="section-desc" role="status" aria-live="polite">Loading campaign tasks…</p>
-        <ul class="task-list" id="campaignTaskList" aria-label="Campaign tasks"></ul>
+        <ul class="task-list{% if user_preferences.task_density == 'compact' %} is-compact{% endif %}" id="campaignTaskList" aria-label="Campaign tasks"></ul>
         <nav class="campaign-pagination" id="campaignPagination" aria-label="Campaign task pages" hidden>
             <button type="button" id="previousPage" disabled>Previous</button>
             <span id="pageStatus" aria-live="polite"></span>

@@ -31,6 +31,7 @@ from services.campaigns import (
     update_campaign,
     validate_campaign_update,
 )
+from services.preferences_service import get_preferences, DEFAULT_PREFERENCES
 from services.property_catalog import (
     get_property,
     get_topic,
@@ -89,6 +90,27 @@ def inject_property_catalog():
     }
 
 
+def _load_user_preferences(user):
+    preferences = dict(DEFAULT_PREFERENCES)
+    if not user:
+        return preferences
+    preferences = session.get("preferences")
+    if not preferences:
+        try:
+            preferences = get_preferences(user.get("username", ""))
+        except Exception:
+            preferences = dict(DEFAULT_PREFERENCES)
+        session["preferences"] = preferences
+    return preferences
+
+
+@app.before_request
+def load_preferences_for_signed_in_user():
+    user = session.get("user")
+    if user and not session.get("preferences"):
+        session["preferences"] = _load_user_preferences(user)
+
+
 @app.context_processor
 def inject_current_user():
     user = session.get("user")
@@ -104,11 +126,14 @@ def inject_current_user():
         user["editcount"] = editcount
         user["editcount_site"] = "wikidata"
         session["user"] = user
+
+    preferences = _load_user_preferences(user)
     return {
         "current_user": user,
         "is_campaign_maintainer": bool(
             user and is_campaign_maintainer(user.get("username"))
         ),
+        "user_preferences": preferences,
     }
 
 

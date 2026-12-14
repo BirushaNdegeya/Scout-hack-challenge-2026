@@ -346,3 +346,27 @@ def test_home_upgrades_a_legacy_global_edit_count(client, monkeypatch):
     with client.session_transaction() as session:
         assert session["user"]["editcount"] == 5088
         assert session["user"]["editcount_site"] == "wikidata"
+
+
+def test_preferences_are_not_stored_in_oauth_session(client, configured, monkeypatch):
+    monkeypatch.setattr(auth_routes, "client_secret", lambda: "test-secret")
+    monkeypatch.setattr(auth_routes, "redirect_uri", lambda: CALLBACK)
+    monkeypatch.setattr(auth_routes.requests, "post", lambda url, **kwargs: FakeResponse(
+        {"access_token": "token-123", "token_type": "Bearer"}
+    ))
+    monkeypatch.setattr(auth_routes.requests, "get", lambda url, **kwargs: FakeResponse(
+        {"username": "Example", "sub": 12345}
+    ))
+    monkeypatch.setattr(auth_routes, "fetch_wikidata_editcount", lambda username: 5088)
+
+    with client.session_transaction() as session:
+        session["oauth_state"] = "state-1"
+        session["oauth_next"] = "/contributions"
+
+    response = client.get("/auth/callback?code=abc&state=state-1")
+    assert response.status_code == 302
+    with client.session_transaction() as session:
+        assert session["user"]["username"] == "Example"
+        assert "access_token" not in str(session)
+        assert "token-123" not in str(session)
+        assert session.get("preferences") == {"locale": "en", "task_density": "comfortable"}

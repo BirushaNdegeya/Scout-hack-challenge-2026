@@ -180,6 +180,15 @@ def ensure_schema():
     )
     """)
 
+    # ================= USER PREFERENCES =================
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS user_preferences (
+        username TEXT PRIMARY KEY,
+        locale TEXT NOT NULL,
+        task_density TEXT NOT NULL
+    )
+    """)
+
     # ================= DISCOVERY STATE =================
     # One row per concrete (country, topic, task type) query. The cursor is the
     # WDQS OFFSET used by the background job only; interactive pages never see it.

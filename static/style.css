@@ -1431,6 +1431,60 @@ button.campaign-action:disabled { cursor: wait; }
     font-size: 14px;
 }
 
+/* ================= PREFERENCES ================= */
+
+.preferences-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    margin: 0 0 24px;
+}
+
+.preferences-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+    align-items: end;
+    margin-top: 16px;
+}
+
+.preferences-form label {
+    display: grid;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.preferences-form select {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+}
+
+.task-list.is-compact > li {
+    padding: 10px 14px;
+    margin-bottom: 8px;
+}
+
+.task-list.is-compact .task-title {
+    font-size: 16px;
+}
+
+.task-list.is-compact .task-detail,
+.task-list.is-compact .task-hint {
+    margin: 6px 0;
+}
+
+.contribution-list.is-compact > li {
+    padding: 10px 0;
+}
+
+
 /* ================= FOOTER ================= */
 
 .site-footer {

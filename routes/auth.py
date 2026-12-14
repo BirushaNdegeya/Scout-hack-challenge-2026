@@ -220,6 +220,12 @@ def callback():
         "editcount": editcount,
         "editcount_site": "wikidata",
     }
+    try:
+        from services.preferences_service import get_preferences
+
+        session["preferences"] = get_preferences(username)
+    except Exception:
+        session.pop("preferences", None)
     return redirect(post_login_target(session.pop("oauth_next", None)))
 
 

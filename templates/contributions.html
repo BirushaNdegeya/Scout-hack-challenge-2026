@@ -34,6 +34,48 @@
            {% endif %}</p>
     </div>
 
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="campaign-notices" role="status">
+        {% for category, message in messages %}
+        <p class="notice notice--{{ category }}">{{ message }}</p>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    <section class="preferences-panel" aria-labelledby="preferences-heading">
+        <div class="section-heading-row">
+            <div>
+                <p class="eyebrow">Account preferences</p>
+                <h2 id="preferences-heading">Preferences</h2>
+                <p class="section-desc">Save non-sensitive display settings for your Scout account. OAuth tokens are never stored here.</p>
+            </div>
+        </div>
+        <form method="post" action="{{ url_for('contributions.save_user_preferences') }}" class="preferences-form">
+            <label>
+                Preferred language
+                <select name="locale">
+                    {% for language in available_languages %}
+                    <option value="{{ language.code }}"{% if preferences.locale == language.code %} selected{% endif %}>
+                        {{ language.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>
+                Task display density
+                <select name="task_density">
+                    <option value="comfortable"{% if preferences.task_density == 'comfortable' %} selected{% endif %}>Comfortable</option>
+                    <option value="compact"{% if preferences.task_density == 'compact' %} selected{% endif %}>Compact</option>
+                </select>
+            </label>
+            <div>
+                <button class="btn-primary" type="submit">Save preferences</button>
+            </div>
+        </form>
+    </section>
+
     {% if error %}
     <div class="state" role="alert">
         <p>{{ error }}</p>
@@ -49,7 +91,7 @@
             </div>
         </div>
 
-        <ul class="contribution-list">
+        <ul class="contribution-list{% if user_preferences.task_density == 'compact' %} is-compact{% endif %}">
             {% for item in contributions %}
             <li>
                 <div class="contribution-head">

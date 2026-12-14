@@ -87,7 +87,7 @@
             </div>
         </div>
 
-        <ul class="task-list" id="taskList"></ul>
+        <ul class="task-list{% if user_preferences.task_density == 'compact' %} is-compact{% endif %}" id="taskList"></ul>
 
         <nav class="pagination" id="pagination" aria-label="Task result pages" hidden>
             <button type="button" id="previousPageBtn">Previous</button>
