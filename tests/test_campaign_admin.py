@@ -323,6 +323,30 @@ def test_campaign_preview_can_render_unsaved_valid_edits(client):
     assert b"Preview description." in response.data
 
 
+
+def test_campaign_management_navigation_is_only_shown_to_maintainers(client):
+    public_paths = ["/", "/campaigns", "/campaigns/nigerian_musicians", "/auth/help"]
+
+    for path in public_paths:
+        response = client.get(path)
+        assert response.status_code == 200
+        assert b'href="/campaigns"' in response.data
+        assert b'href="/campaigns/manage"' not in response.data
+
+    sign_in(client, "Regular Editor")
+    for path in [*public_paths, "/contributions"]:
+        response = client.get(path)
+        assert response.status_code == 200
+        assert b'href="/campaigns"' in response.data
+        assert b'href="/campaigns/manage"' not in response.data
+
+    sign_in(client, "Trusted Editor")
+    for path in [*public_paths, "/contributions"]:
+        response = client.get(path)
+        assert response.status_code == 200
+        assert b'href="/campaigns"' in response.data
+        assert b'href="/campaigns/manage"' in response.data
+
 def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
     sign_in(client, "Trusted Editor")
     form = client.get("/campaigns/manage/new")
