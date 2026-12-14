@@ -92,6 +92,11 @@ def home():
 @app.route("/campaigns")
 def campaigns():
     return render_template("campaigns.html")
+ 
+    @app.route("/events")
+def event_landing():
+    campaigns = get_campaigns(status="published")
+    return render_template("event_landing.html", campaigns=campaigns)
 
 
 @app.route("/campaigns/<campaign_id>")
