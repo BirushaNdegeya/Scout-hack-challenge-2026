@@ -95,8 +95,8 @@ To add a language:
    shipped translation is incomplete.
 
 Adding a language does not require new page templates: finder labels,
-loading text, errors, pagination and task-card guidance all come from the
-catalog.
+loading text, empty and error states, sign-in notices, account links,
+pagination and task-card guidance all come from the catalog.
 
 ## Label languages
 

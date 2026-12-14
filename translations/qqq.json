@@ -60,5 +60,13 @@
 	"scout-sort-default": "Sort option that keeps the default order of tasks.",
 	"scout-sort-title": "Sort option that orders tasks alphabetically by title.",
 	"scout-sort-difficulty": "Sort option that orders tasks from easiest to hardest.",
-	"scout-sort-freshness": "Sort option that orders tasks by when their data was last checked, newest first."
+	"scout-sort-freshness": "Sort option that orders tasks by when their data was last checked, newest first.",
+	"scout-login-cancelled": "Message shown on the finder when the user cancels the Wikimedia sign-in flow.",
+	"scout-login-not-configured": "Message shown on the finder when Wikimedia sign-in is not configured on this Scout server.",
+	"scout-login-failed": "Message shown on the finder when the Wikimedia sign-in flow fails for another reason.",
+	"scout-account-user-page": "Tooltip of the signed-in user's name, which links to their Wikidata user page.",
+	"scout-account-editor": "Fallback description in the account menu when the signed-in user's edit count is unknown.",
+	"scout-account-edits": "Edit count in the account menu. $1 is the formatted number of edits.",
+	"scout-account-edits-one": "Edit count in the account menu when the user has exactly one edit. $1 is the number 1.",
+	"scout-account-oauth-help": "Link to the help page explaining why Scout requests Wikimedia access."
 }

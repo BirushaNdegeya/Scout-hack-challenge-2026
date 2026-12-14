@@ -63,5 +63,13 @@
 	"scout-sort-default": "Ìtò àìtẹ̀mọ́",
 	"scout-sort-title": "Àkọlé iṣẹ́ (A–Z)",
 	"scout-sort-difficulty": "Ìṣòro (rọrùn jùlọ ní àkọ́kọ́)",
-	"scout-sort-freshness": "Tuntun (tuntun jùlọ ní àkọ́kọ́)"
+	"scout-sort-freshness": "Tuntun (tuntun jùlọ ní àkọ́kọ́)",
+	"scout-login-cancelled": "A ti fagilé ìwọlé.",
+	"scout-login-not-configured": "A kò ṣètò ìwọlé lórí sáfà yìí.",
+	"scout-login-failed": "Ìwọlé kò parí. Jọ̀wọ́ gbìyànjú lẹ́ẹ̀kan si.",
+	"scout-account-user-page": "Ojú-ìwé olùmúlò Wikidata rẹ",
+	"scout-account-editor": "Olùṣàtúnṣe Wikimedia",
+	"scout-account-edits": "$1 àwọn àtúnṣe",
+	"scout-account-edits-one": "$1 àtúnṣe",
+	"scout-account-oauth-help": "Kí ni ìdí tí Scout fi ń béèrè ààyè Wikimedia?"
 }

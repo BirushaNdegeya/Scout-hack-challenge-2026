@@ -63,5 +63,13 @@
 	"scout-sort-default": "Usoro ndabara",
 	"scout-sort-title": "Isiokwu ọrụ (A–Z)",
 	"scout-sort-difficulty": "Isi ike (nke kachasị mfe mbụ)",
-	"scout-sort-freshness": "Ọhụrụ (nke kachasị ọhụrụ mbụ)"
+	"scout-sort-freshness": "Ọhụrụ (nke kachasị ọhụrụ mbụ)",
+	"scout-login-cancelled": "A kagburu nbanye.",
+	"scout-login-not-configured": "A hazighị nbanye na sava a.",
+	"scout-login-failed": "Nbanye agwụghị. Biko nwaa ọzọ.",
+	"scout-account-user-page": "Ibe onye ọrụ Wikidata gị",
+	"scout-account-editor": "Onye ndezi Wikimedia",
+	"scout-account-edits": "$1 ndezi",
+	"scout-account-edits-one": "$1 ndezi",
+	"scout-account-oauth-help": "Gịnị mere Scout ji arịọ ohere Wikimedia?"
 }

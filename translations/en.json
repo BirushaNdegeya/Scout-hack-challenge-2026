@@ -63,5 +63,13 @@
 	"scout-sort-default": "Default order",
 	"scout-sort-title": "Task title (A–Z)",
 	"scout-sort-difficulty": "Difficulty (easiest first)",
-	"scout-sort-freshness": "Freshness (newest first)"
+	"scout-sort-freshness": "Freshness (newest first)",
+	"scout-login-cancelled": "Sign-in was cancelled.",
+	"scout-login-not-configured": "Sign-in is not configured on this server.",
+	"scout-login-failed": "Sign-in did not complete. Please try again.",
+	"scout-account-user-page": "Your Wikidata user page",
+	"scout-account-editor": "Wikimedia editor",
+	"scout-account-edits": "$1 edits",
+	"scout-account-edits-one": "$1 edit",
+	"scout-account-oauth-help": "Why does Scout request Wikimedia access?"
 }

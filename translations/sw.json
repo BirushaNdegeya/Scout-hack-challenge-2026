@@ -63,5 +63,13 @@
 	"scout-sort-default": "Mpangilio chaguo-msingi",
 	"scout-sort-title": "Jina la kazi (A–Z)",
 	"scout-sort-difficulty": "Ugumu (rahisi kwanza)",
-	"scout-sort-freshness": "Ubichi (mpya zaidi kwanza)"
+	"scout-sort-freshness": "Ubichi (mpya zaidi kwanza)",
+	"scout-login-cancelled": "Kuingia kumeghairiwa.",
+	"scout-login-not-configured": "Kuingia hakujasanidiwa kwenye seva hii.",
+	"scout-login-failed": "Kuingia hakukamilika. Tafadhali jaribu tena.",
+	"scout-account-user-page": "Ukurasa wako wa mtumiaji wa Wikidata",
+	"scout-account-editor": "Mhariri wa Wikimedia",
+	"scout-account-edits": "$1 hariri",
+	"scout-account-edits-one": "$1 hariri",
+	"scout-account-oauth-help": "Kwa nini Scout inaomba ufikiaji wa Wikimedia?"
 }

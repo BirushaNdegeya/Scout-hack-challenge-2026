@@ -34,11 +34,11 @@
     {% if login_status %}
     <div class="notice{% if login_status != 'denied' %} notice--error{% endif %}" role="alert">
         {% if login_status == 'denied' %}
-        Sign-in was cancelled.
+        {{ t('scout-login-cancelled') }}
         {% elif login_status == 'not-configured' %}
-        Sign-in is not configured on this server.
+        {{ t('scout-login-not-configured') }}
         {% else %}
-        Sign-in did not complete. Please try again.
+        {{ t('scout-login-failed') }}
         {% endif %}
     </div>
     {% endif %}
