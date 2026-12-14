@@ -77,6 +77,9 @@ Scout's built-in fallback artwork.
 The **Preview appearance** action shows a private,
 non-indexed rendering of a saved campaign; the edit form can preview unsaved
 changes in a separate tab before saving or publishing.
+See [Campaign management permissions](docs/campaign-permissions.md) for the
+permission matrix, role assignment, and authorization checks. Archive and
+delete actions are not currently available.
 
 ## If tasks do not load
 
