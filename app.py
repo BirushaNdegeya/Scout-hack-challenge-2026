@@ -12,6 +12,7 @@ from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from database.db import ensure_schema
+from database.campaigns import CampaignDataError
 from routes.auth import auth_routes, fetch_wikidata_editcount
 from routes.campaign_management import campaign_management_routes
 from routes.contributions import contributions_routes
@@ -20,6 +21,7 @@ from services.campaigns import (
     get_campaign,
     is_campaign_maintainer,
 )
+from services.campaign_analytics import record_campaign_view
 from services.property_catalog import (
     property_applicability_map,
     property_options,
@@ -112,6 +114,10 @@ def campaign_detail(campaign_id):
     campaign = get_campaign(campaign_id)
     if campaign is None:
         abort(404)
+    try:
+        record_campaign_view(campaign_id)
+    except CampaignDataError:
+        app.logger.exception("Could not record campaign-view analytics")
     return render_template("campaign_detail.html", campaign=campaign)
 
 

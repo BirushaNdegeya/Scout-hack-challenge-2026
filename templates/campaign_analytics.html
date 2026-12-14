@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <meta name="description" content="Private campaign engagement analytics for Scout maintainers.">
+    <title>Campaign analytics — Scout</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/static/style.css?v=12">
+</head>
+<body>
+<header class="site-header">
+    <div class="inner">
+        <a class="brand" href="/">Scout</a>
+        <nav class="site-nav" aria-label="Main navigation">
+            <a href="/">Task finder</a>
+            <a href="/campaigns">Campaigns</a>
+            <a href="{{ url_for('campaign_management.manage_campaigns') }}">Manage campaigns</a>
+            {% include "_account.html" %}
+        </nav>
+    </div>
+</header>
+
+<main class="campaign-analytics-page">
+    <div class="page-intro page-intro--left">
+        <p class="eyebrow">Maintainer tools</p>
+        <h1>Campaign analytics</h1>
+        <p>Privacy-preserving campaign activity for {{ report.period_start }} through {{ report.period_end }} UTC.</p>
+    </div>
+
+    <div class="campaign-admin-actions campaign-analytics-actions">
+        <a class="campaign-detail-link" href="{{ url_for('campaign_management.manage_campaigns') }}">Back to campaigns</a>
+        <a class="campaign-action" href="{{ url_for('campaign_management.export_campaign_analytics') }}">Download CSV</a>
+    </div>
+    <p class="campaign-analytics-note">
+        Counts are aggregated by campaign. Task completions reflect resolved task records and are not attributed to individual contributors.
+    </p>
+
+    {% if report.campaigns %}
+    <ul class="campaign-analytics-list">
+        {% for campaign in report.campaigns %}
+        <li>
+            <article class="campaign-analytics-card">
+                <header class="campaign-analytics-heading">
+                    <div>
+                        <p class="campaign-analytics-id">{{ campaign.campaign_id }}</p>
+                        <h2>{{ campaign.name }}</h2>
+                    </div>
+                    <span class="campaign-status{% if campaign.status == 'draft' %} campaign-status--draft{% elif campaign.status == 'unpublished' %} campaign-status--unpublished{% endif %}">
+                        {{ campaign.status | capitalize }}
+                    </span>
+                </header>
+
+                <dl class="campaign-analytics-metrics">
+                    <div>
+                        <dt>Campaign views</dt>
+                        <dd>{{ campaign.campaign_views }}</dd>
+                    </div>
+                    <div>
+                        <dt>Task opens</dt>
+                        <dd>{{ campaign.task_opens }}</dd>
+                    </div>
+                    <div>
+                        <dt>Task completions</dt>
+                        <dd>{{ campaign.task_completions }}</dd>
+                    </div>
+                </dl>
+
+                <section class="campaign-analytics-breakdown" aria-labelledby="breakdown-{{ campaign.campaign_id }}">
+                    <h3 id="breakdown-{{ campaign.campaign_id }}">Task completion breakdown</h3>
+                    {% if campaign.task_breakdown %}
+                    <table>
+                        <thead>
+                            <tr>
+                                <th scope="col">Task type</th>
+                                <th scope="col">Completions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for task in campaign.task_breakdown %}
+                            <tr>
+                                <th scope="row">{{ task.label }}</th>
+                                <td>{{ task.completions }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <p>No task types are configured for this campaign.</p>
+                    {% endif %}
+                </section>
+            </article>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <div class="campaign-dashboard-empty" role="status">
+        <h2>No campaigns to report</h2>
+        <p>Campaign analytics will appear here after campaigns are created.</p>
+    </div>
+    {% endif %}
+</main>
+
+<footer class="site-footer">
+    <div class="inner">
+        <span>90-day rolling report; older daily aggregates are removed.</span>
+        <span><a href="{{ url_for('campaign_management.manage_campaigns') }}">Campaign dashboard</a></span>
+    </div>
+</footer>
+</body>
+</html>

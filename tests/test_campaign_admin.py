@@ -69,6 +69,8 @@ def test_campaign_management_routes_use_their_own_blueprint(client):
     }
     assert management_endpoints == {
         "campaign_management.manage_campaigns",
+        "campaign_management.campaign_analytics_dashboard",
+        "campaign_management.export_campaign_analytics",
         "campaign_management.create_campaign_form",
         "campaign_management.edit_campaign",
         "campaign_management.preview_campaign",

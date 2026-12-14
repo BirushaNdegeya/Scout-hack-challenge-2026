@@ -80,6 +80,9 @@ changes in a separate tab before saving or publishing.
 See [Campaign management permissions](docs/campaign-permissions.md) for the
 permission matrix, role assignment, and authorization checks. Archive and
 delete actions are not currently available.
+The campaign analytics dashboard and CSV export are maintainer-only; see
+[Campaign analytics export](docs/campaign-analytics-export.md) for metric
+definitions, privacy exclusions, and retention.
 
 ## If tasks do not load
 

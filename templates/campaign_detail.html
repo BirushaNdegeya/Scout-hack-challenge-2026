@@ -12,7 +12,7 @@
     <script src="/static/visit-tracking.js?v=1" defer></script>
     <script src="/static/campaign-image.js?v=1" defer></script>
 </head>
-<body{% if current_user %} data-track-visits="true"{% endif %}>
+<body data-campaign-id="{{ campaign.id }}"{% if current_user %} data-track-visits="true"{% endif %}>
 <header class="site-header">
     <div class="inner">
         <a class="brand" href="/">Scout</a>

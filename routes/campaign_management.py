@@ -1,4 +1,6 @@
+import csv
 import secrets
+from io import StringIO
 
 from flask import (
     Blueprint,
@@ -25,6 +27,7 @@ from services.campaigns import (
     update_campaign,
     validate_campaign_configuration,
 )
+from services.campaign_analytics import get_campaign_analytics_report
 from services.property_catalog import get_property, get_topic
 
 campaign_management_routes = Blueprint("campaign_management", __name__)
@@ -91,6 +94,66 @@ def manage_campaigns():
         publication_history=get_campaign_publication_history(),
         csrf_token=_campaign_csrf_token(),
     )
+
+
+@campaign_management_routes.route("/campaigns/manage/analytics")
+def campaign_analytics_dashboard():
+    _, response = _require_campaign_maintainer()
+    if response is not None:
+        return response
+
+    response = make_response(
+        render_template(
+            "campaign_analytics.html",
+            report=get_campaign_analytics_report(),
+        )
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+    return response
+
+
+@campaign_management_routes.route("/campaigns/manage/analytics.csv")
+def export_campaign_analytics():
+    _, response = _require_campaign_maintainer()
+    if response is not None:
+        return response
+
+    report = get_campaign_analytics_report()
+    output = StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(
+        [
+            "campaign_id",
+            "status",
+            "period_start_utc",
+            "period_end_utc",
+            "campaign_views",
+            "task_opens",
+            "task_completions",
+        ]
+    )
+    for campaign in report["campaigns"]:
+        writer.writerow(
+            [
+                campaign["campaign_id"],
+                campaign["status"],
+                report["period_start"],
+                report["period_end"],
+                campaign["campaign_views"],
+                campaign["task_opens"],
+                campaign["task_completions"],
+            ]
+        )
+
+    response = make_response(output.getvalue())
+    response.mimetype = "text/csv"
+    response.headers["Content-Disposition"] = (
+        'attachment; filename="campaign-analytics-90-days.csv"'
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+    return response
 
 
 @campaign_management_routes.route(

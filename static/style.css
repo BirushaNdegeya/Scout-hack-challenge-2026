@@ -1545,6 +1545,115 @@ button.campaign-action:disabled { cursor: wait; }
     color: var(--border-strong);
 }
 
+.campaign-analytics-page { max-width: 1040px; }
+
+.campaign-analytics-actions { margin: 20px 0 8px; }
+
+.campaign-analytics-note {
+    color: var(--muted);
+    font-size: 13px;
+    margin-bottom: 24px;
+}
+
+.campaign-analytics-list {
+    display: grid;
+    gap: 18px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.campaign-analytics-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 8px;
+    padding: 22px 24px;
+}
+
+.campaign-analytics-heading {
+    align-items: center;
+    display: flex;
+    gap: 16px;
+    justify-content: space-between;
+}
+
+.campaign-analytics-heading h2 {
+    font-family: var(--font-serif);
+    font-size: 22px;
+    margin: 0;
+}
+
+.campaign-analytics-id {
+    color: var(--muted);
+    font-size: 12px;
+    margin: 0 0 3px;
+}
+
+.campaign-analytics-metrics {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 20px 0;
+}
+
+.campaign-analytics-metrics > div {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px 14px;
+}
+
+.campaign-analytics-metrics dt {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.campaign-analytics-metrics dd {
+    font-family: var(--font-serif);
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.2;
+    margin: 4px 0 0;
+}
+
+.campaign-analytics-breakdown h3 {
+    font-family: var(--font-serif);
+    font-size: 18px;
+    margin: 0 0 8px;
+}
+
+.campaign-analytics-breakdown table {
+    border-collapse: collapse;
+    width: 100%;
+}
+
+.campaign-analytics-breakdown th,
+.campaign-analytics-breakdown td {
+    border-bottom: 1px solid var(--border);
+    padding: 8px 10px;
+    text-align: left;
+}
+
+.campaign-analytics-breakdown thead th {
+    color: var(--muted);
+    font-size: 12px;
+    text-transform: uppercase;
+}
+
+.campaign-analytics-breakdown tbody td {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.campaign-analytics-breakdown tbody tr:last-child th,
+.campaign-analytics-breakdown tbody tr:last-child td {
+    border-bottom: 0;
+}
+
 /* ================= RESPONSIVE ================= */
 
 @media (max-width: 900px) {
@@ -1568,6 +1677,9 @@ button.campaign-action:disabled { cursor: wait; }
     .section-heading-row { align-items: flex-start; flex-direction: column; }
 
     .campaign-entry article { padding: 18px; }
+    .campaign-analytics-card { padding: 18px; }
+    .campaign-analytics-metrics { grid-template-columns: 1fr; }
+    .campaign-analytics-heading { align-items: flex-start; }
     .campaign-filters { grid-template-columns: 1fr; }
     .campaign-detail { padding: 18px; }
     .campaign-edit-grid,

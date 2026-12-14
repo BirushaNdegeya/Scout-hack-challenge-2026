@@ -47,7 +47,10 @@
 
     <div class="campaign-admin-actions campaign-create-action">
         <a class="campaign-action" href="{{ url_for('campaign_management.create_campaign_form') }}">Create campaign</a>
+        <a class="campaign-action" href="{{ url_for('campaign_management.campaign_analytics_dashboard') }}">Campaign analytics</a>
+        <a class="campaign-detail-link" href="{{ url_for('campaign_management.export_campaign_analytics') }}">Export 90-day CSV</a>
     </div>
+    <p class="section-desc">Export includes campaign-level counts only; usernames, task IDs, and OAuth secrets are excluded.</p>
 
     <section aria-labelledby="managed-campaigns-heading"
              aria-busy="false" id="managedCampaigns">

@@ -1,6 +1,7 @@
 import re
 import sqlite3
 from contextlib import closing, contextmanager
+from datetime import date, timedelta
 
 from database.db import ensure_schema, get_connection
 
@@ -266,3 +267,138 @@ def list_campaign_publication_history():
             """
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def _increment_campaign_metric(conn, campaign_id, metric, metric_date):
+    conn.execute(
+        """
+        INSERT INTO campaign_analytics_daily (
+            campaign_id, metric, metric_date, event_count
+        ) VALUES (?, ?, ?, 1)
+        ON CONFLICT(campaign_id, metric, metric_date)
+        DO UPDATE SET event_count = event_count + 1
+        """,
+        (campaign_id, metric, metric_date),
+    )
+
+
+def _prune_campaign_metrics(conn, retention_start):
+    conn.execute(
+        "DELETE FROM campaign_analytics_daily WHERE metric_date < ?",
+        (retention_start,),
+    )
+
+
+def record_campaign_view(campaign_id, metric_date):
+    retention_start = (
+        date.fromisoformat(metric_date) - timedelta(days=89)
+    ).isoformat()
+    with _connection("record campaign view") as conn:
+        with conn:
+            _prune_campaign_metrics(conn, retention_start)
+            _increment_campaign_metric(
+                conn,
+                campaign_id,
+                "campaign_view",
+                metric_date,
+            )
+
+
+def record_campaign_task_open(campaign_id, qid, country, metric_date):
+    retention_start = (
+        date.fromisoformat(metric_date) - timedelta(days=89)
+    ).isoformat()
+    with _connection("record campaign task open") as conn:
+        with conn:
+            task_matches_campaign = conn.execute(
+                """
+                SELECT EXISTS(
+                    SELECT 1
+                    FROM campaigns AS c
+                    JOIN campaign_task_types AS ct ON ct.campaign_id = c.id
+                    JOIN tasks AS t
+                      ON t.task_type = ct.task_type
+                     AND t.topic = c.topic
+                     AND t.country = ?
+                    WHERE c.id = ?
+                      AND c.is_published = 1
+                      AND t.qid = ?
+                )
+                """,
+                (country, campaign_id, qid),
+            ).fetchone()[0]
+            if not task_matches_campaign:
+                return False
+
+            _prune_campaign_metrics(conn, retention_start)
+            _increment_campaign_metric(
+                conn,
+                campaign_id,
+                "task_open",
+                metric_date,
+            )
+    return True
+
+
+def list_campaign_analytics_totals(retention_start):
+    with _connection("read campaign analytics") as conn:
+        with conn:
+            _prune_campaign_metrics(conn, retention_start)
+            rows = conn.execute(
+                """
+                SELECT campaign_id, metric, SUM(event_count) AS event_count
+                FROM campaign_analytics_daily
+                WHERE metric_date >= ?
+                GROUP BY campaign_id, metric
+                """,
+                (retention_start,),
+            ).fetchall()
+    return _campaign_analytics_totals_by_campaign(rows)
+
+
+def _campaign_analytics_totals_by_campaign(rows):
+    totals = {}
+    metric_fields = {
+        "campaign_view": "campaign_views",
+        "task_open": "task_opens",
+    }
+    for row in rows:
+        campaign_totals = totals.setdefault(
+            row["campaign_id"],
+            {"campaign_views": 0, "task_opens": 0},
+        )
+        campaign_totals[metric_fields[row["metric"]]] = row["event_count"]
+    return totals
+
+
+def list_resolved_campaign_task_breakdown(
+    campaign_id,
+    country,
+    topic,
+    period_start,
+    period_end_exclusive,
+):
+    with _connection("count resolved campaign tasks") as conn:
+        rows = conn.execute(
+            """
+            SELECT t.task_type, COUNT(DISTINCT t.id) AS task_count
+            FROM campaigns AS c
+            JOIN campaign_task_types AS ct ON ct.campaign_id = c.id
+            JOIN tasks AS t
+              ON t.task_type = ct.task_type
+             AND t.country = ?
+             AND t.topic = ?
+            WHERE c.id = ?
+              AND t.resolved_at >= ?
+              AND t.resolved_at < ?
+            GROUP BY t.task_type
+            """,
+            (
+                country,
+                topic,
+                campaign_id,
+                period_start,
+                period_end_exclusive,
+            ),
+        ).fetchall()
+    return {row["task_type"]: row["task_count"] for row in rows}
