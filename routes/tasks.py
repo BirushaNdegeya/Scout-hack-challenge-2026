@@ -2,7 +2,13 @@ import logging
 
 from flask import Blueprint, jsonify, request, session
 
-from services.campaigns import get_campaigns
+from services.campaign_analytics import record_campaign_task_open
+from services.campaigns import (
+    get_campaign_activity_window,
+    get_campaign_country_label,
+    get_campaigns,
+    get_editor_campaign_activity,
+)
 from services.country_service import get_countries, resolve_country
 from services.property_catalog import resolve_label_language, validate_selection
 from services.sparql_builder import QUERY_LIMIT, build_query
@@ -70,9 +76,12 @@ def _query_wikidata(resolved, topic, task_type, limit, language):
         topic,
         task_type,
         limit=limit,
+        language=language,
     )
     raw_tasks = run_query(query)
-    tasks = build_tasks(raw_tasks, resolved, topic, task_type)
+    tasks = build_tasks(
+        raw_tasks, resolved, topic, task_type, language=language
+    )
     tasks, _ = filter_open_tasks(tasks, memoized=True, language=language)
     return tasks
 
@@ -219,6 +228,7 @@ def track_visit():
 
     payload = request.get_json(silent=True) or {}
     qid = payload.get('qid')
+    campaign_id = payload.get('campaign_id')
     if (
         not isinstance(qid, str)
         or not qid.startswith('Q')
@@ -226,6 +236,12 @@ def track_visit():
         or len(qid) > 20
     ):
         return jsonify({"error": "Invalid qid"}), 400
+    if campaign_id is not None and (
+        not isinstance(campaign_id, str)
+        or not campaign_id.strip()
+        or len(campaign_id) > 120
+    ):
+        return jsonify({"error": "Invalid campaign_id"}), 400
 
     try:
         record_visit(user["username"], qid)
@@ -233,13 +249,60 @@ def track_visit():
         logger.exception("Could not record Scout task visit")
         return jsonify({"error": "Could not record visit"}), 500
 
+    if campaign_id is not None:
+        try:
+            if not record_campaign_task_open(campaign_id, qid):
+                return jsonify({"error": "Invalid campaign task"}), 400
+        except Exception:
+            logger.exception("Could not record campaign task-open analytics")
+            return jsonify({"error": "Could not record campaign task open"}), 500
+
     return '', 204
 
 
 # ================= LIST CAMPAIGNS =================
 @task_routes.route('/campaigns', methods=['GET'])
 def list_campaigns():
-    return jsonify(get_campaigns(status=request.args.get("status")))
+    campaigns = get_campaigns(
+        status=request.args.get("status"),
+        search=request.args.get("search"),
+    )
+    for campaign in campaigns:
+        campaign["country_label"] = get_campaign_country_label(campaign["country"])
+
+    user = session.get("user") or {}
+    username = user.get("username")
+    if not username:
+        return jsonify(campaigns)
+
+    window = get_campaign_activity_window()
+    try:
+        activity = get_editor_campaign_activity(username, campaigns)
+        activity_by_campaign = activity["campaigns"]
+        window = activity
+    except Exception:
+        logger.exception("Could not load signed-in campaign activity")
+        activity_by_campaign = {
+            campaign["id"]: {
+                "available": False,
+                "opened_tasks": None,
+                "completed_tasks": None,
+                "truncated": False,
+            }
+            for campaign in campaigns
+        }
+
+    for campaign in campaigns:
+        campaign["activity"] = {
+            "window_days": window["window_days"],
+            "period_start": window["period_start"],
+            "period_end": window["period_end"],
+            **activity_by_campaign[campaign["id"]],
+        }
+
+    response = jsonify(campaigns)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 # ================= RUN CAMPAIGN =================
@@ -259,18 +322,38 @@ def run_campaign(campaign_id):
         if not resolved:
             return jsonify({"error": "Campaign country could not be resolved"}), 500
 
+        raw_cursor = request.args.get("cursor")
+        if raw_cursor is not None:
+            try:
+                cursor = int(raw_cursor)
+            except ValueError:
+                raise ValueError("Invalid campaign cursor")
+            if cursor < 0:
+                raise ValueError("Invalid campaign cursor")
+        else:
+            cursor = None
+        try:
+            limit = int(request.args.get("limit", QUERY_LIMIT))
+        except ValueError:
+            raise ValueError("Invalid campaign limit")
+        if not 1 <= limit <= QUERY_LIMIT:
+            raise ValueError(f"Campaign limit must be between 1 and {QUERY_LIMIT}")
+
         all_tasks = []
         seen = set()
+        has_more = False
 
         for task_type in campaign["task_types"]:
 
             combo_key = make_search_key(
                 resolved["name"], campaign["topic"], task_type
             )
-            tasks = get_pool_page(combo_key, None, QUERY_LIMIT)
+            tasks = get_pool_page(combo_key, cursor, limit)
 
-            if not tasks:
+            if not tasks and cursor is None:
                 queue_refresh(combo_key)
+            if len(tasks) == limit:
+                has_more = True
 
             for task in tasks:
                 key = (task["qid"], task_type)
@@ -278,7 +361,14 @@ def run_campaign(campaign_id):
                     seen.add(key)
                     all_tasks.append(task)
 
-        return jsonify(localize_labels(all_tasks[:QUERY_LIMIT], _label_language()))
+        page_tasks = all_tasks[:limit]
+        next_cursor = page_tasks[-1]["id"] if has_more and page_tasks else None
+        return jsonify({
+            "tasks": localize_labels(page_tasks, _label_language()),
+            "nextCursor": next_cursor,
+            "hasMore": next_cursor is not None,
+            "discovering": not page_tasks and cursor is None,
+        })
 
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
@@ -286,3 +376,45 @@ def run_campaign(campaign_id):
     except Exception as e:
         logger.exception("Campaign failed")
         return jsonify({"error": "Campaign failed"}), 500
+
+
+# ================= REFRESH CAMPAIGN TASKS =================
+@task_routes.route("/campaign/<campaign_id>/refresh", methods=["POST"])
+def refresh_campaign(campaign_id):
+    try:
+        campaign = next(
+            (item for item in get_campaigns() if item["id"] == campaign_id),
+            None,
+        )
+        if campaign is None:
+            return jsonify({"error": "Campaign not found"}), 404
+
+        resolved = resolve_country(campaign["country"])
+        if not resolved:
+            return jsonify({"error": "Campaign country could not be resolved"}), 500
+
+        refreshes = []
+        for task_type in campaign["task_types"]:
+            combo_key = make_search_key(
+                resolved["name"], campaign["topic"], task_type
+            )
+            cached_count = count_pool_tasks(combo_key)
+            state = get_combo_state(combo_key)
+            queue_refresh(combo_key)
+            refreshes.append({
+                "task_type": task_type,
+                "status": "queued",
+                "cached_count": cached_count,
+                "last_refresh": state.get("last_refresh") if state else None,
+            })
+
+        return jsonify({
+            "campaign_id": campaign_id,
+            "status": "queued",
+            "refreshes": refreshes,
+        })
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        logger.exception("Campaign refresh failed")
+        return jsonify({"error": "Failed to refresh campaign tasks"}), 500

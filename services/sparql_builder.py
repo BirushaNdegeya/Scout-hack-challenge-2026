@@ -51,6 +51,10 @@ def _offset_clause(offset):
     return f"\nOFFSET {offset}" if offset else ""
 
 
+def supports_all_countries():
+    return True
+
+
 def _country_clause_for(resolved_country):
     if resolved_country["qid"] == "ALL":
         return ""
@@ -143,14 +147,14 @@ def _indent(text, spaces):
     return text.replace("\n", "\n" + pad)
 
 
-def _any_bind(properties, guarded):
+def _any_bind(properties, guarded, language=None):
     """Build the nested IF expression that assigns an `any` task type."""
     def expression(index, indent):
         if index >= len(properties):
             return '""'
 
         prop = properties[index]
-        condition = prop.generation.sparql_condition()
+        condition = prop.generation.sparql_condition(language)
 
         if guarded and prop.topics is not None:
             allowed = applicable_topics(prop.key)
@@ -171,7 +175,8 @@ def _any_bind(properties, guarded):
     return f"  BIND(\n    {expression(0, 4)} AS ?taskType\n  )"
 
 
-def build_query(country, topic, task_type, limit=QUERY_LIMIT, offset=0):
+def build_query(country, topic, task_type, limit=QUERY_LIMIT, offset=0,
+                language=None):
     try:
         limit = int(limit)
     except (TypeError, ValueError):
@@ -237,7 +242,9 @@ def build_query(country, topic, task_type, limit=QUERY_LIMIT, offset=0):
             )]
 
         candidates = "\nUNION\n".join(branches)
-        task_bind = _any_bind(applicable_properties(topic), guarded=all_topics)
+        task_bind = _any_bind(
+            applicable_properties(topic), guarded=all_topics, language=language
+        )
 
         return f"""SELECT ?item ?topicName ?taskType WHERE {{
   {{
@@ -255,7 +262,7 @@ def build_query(country, topic, task_type, limit=QUERY_LIMIT, offset=0):
   {country_clause}
   {_all_topics_pattern()}
   {{
-    {gap_sparql(task_type)}
+            {gap_sparql(task_type, language)}
     {_topic_guard(task_type)}BIND("{task_type}" AS ?taskType)
   }}
 }}
@@ -272,7 +279,7 @@ def build_query(country, topic, task_type, limit=QUERY_LIMIT, offset=0):
     return f"""SELECT ?item ?topicName ?taskType WHERE {{
   {candidates}
   hint:Prior hint:runFirst true.
-  {gap_sparql(task_type)}
+        {gap_sparql(task_type, language)}
   BIND("{topic}" AS ?topicName)
   BIND("{task_type}" AS ?taskType)
 }}

@@ -5,6 +5,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from database.db import ensure_schema, get_connection
+from services.property_catalog import POOL_LANGUAGE, gap_language
 from services.task_types import get_hint
 
 logger = logging.getLogger(__name__)
@@ -535,6 +536,7 @@ def _row_to_task(row):
         "country": row["country"],
         "topic": row["topic"],
         "taskType": row["task_type"],
+        "gapLanguage": gap_language(row["task_type"], POOL_LANGUAGE),
         "message": row["message"],
         "action": row["action"],
         "property": row["property"],
