@@ -352,8 +352,10 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
     form = client.get("/campaigns/manage/new")
 
     assert form.status_code == 200
+    assert b'name="action" value="draft"' in form.data
+    assert b'name="action" value="publish"' in form.data
     assert b"Save as draft" in form.data
-    assert b"private draft" in form.data
+    assert b"Save and publish" in form.data
 
     response = client.post(
         "/campaigns/manage/new",
@@ -417,6 +419,80 @@ def test_invalid_campaign_draft_is_not_persisted(client, temp_db):
     conn = sqlite3.connect(temp_db)
     campaign_count = conn.execute(
         "SELECT COUNT(*) FROM campaigns WHERE id LIKE 'invalid_draft%'"
+    ).fetchone()[0]
+    conn.close()
+    assert campaign_count == 0
+
+
+def test_maintainer_can_publish_campaign_during_creation(client, temp_db):
+    sign_in(client, "Trusted Editor")
+    client.get("/campaigns/manage/new")
+
+    response = client.post(
+        "/campaigns/manage/new",
+        data={
+            "csrf_token": _csrf_token(client),
+            "name": "Published On Create",
+            "description": "Created and published immediately.",
+            "country": "Nigeria",
+            "geographic_scope": "Nigeria",
+            "topic": "musicians",
+            "task_types": ["missing_birthdate"],
+            "action": "publish",
+        },
+        follow_redirects=True,
+    )
+
+    assert response.status_code == 200
+    assert b"Campaign published: Published On Create." in response.data
+    assert b"public campaigns page" in response.data
+
+    public_campaign_ids = {
+        campaign["id"] for campaign in client.get("/api/tasks/campaigns").get_json()
+    }
+    assert "published_on_create" in public_campaign_ids
+    assert client.get("/campaigns/published_on_create").status_code == 200
+    api_response = client.get("/api/tasks/campaign/published_on_create")
+    assert api_response.status_code == 200
+
+    conn = sqlite3.connect(temp_db)
+    campaign = conn.execute(
+        "SELECT status, is_published, updated_by FROM campaigns WHERE id = 'published_on_create'"
+    ).fetchone()
+    history = conn.execute(
+        "SELECT action, actor_username FROM campaign_publication_history WHERE campaign_id = 'published_on_create'"
+    ).fetchall()
+    campaign_count = conn.execute(
+        "SELECT COUNT(*) FROM campaigns WHERE id = 'published_on_create'"
+    ).fetchone()[0]
+    conn.close()
+    assert campaign == ("published", 1, "Trusted Editor")
+    assert history == [("published", "Trusted Editor")]
+    assert campaign_count == 1
+
+
+def test_publish_on_create_rejects_invalid_configuration_without_persisting(client, temp_db):
+    sign_in(client, "Trusted Editor")
+    client.get("/campaigns/manage/new")
+
+    response = client.post(
+        "/campaigns/manage/new",
+        data={
+            "csrf_token": _csrf_token(client),
+            "name": "Invalid Publish",
+            "description": "Should not be saved.",
+            "country": "Not a real country",
+            "geographic_scope": "Somewhere",
+            "topic": "musicians",
+            "task_types": ["missing_birthdate"],
+            "action": "publish",
+        },
+    )
+
+    assert response.status_code == 400
+    conn = sqlite3.connect(temp_db)
+    campaign_count = conn.execute(
+        "SELECT COUNT(*) FROM campaigns WHERE id LIKE 'invalid_publish%'"
     ).fetchone()[0]
     conn.close()
     assert campaign_count == 0
