@@ -10,7 +10,7 @@ from services.task_types import get_hint
 logger = logging.getLogger(__name__)
 
 VALID_DIFFICULTIES = {"beginner", "intermediate", "general"}
-MAX_CACHE_PAGE_SIZE = 20
+MAX_CACHE_PAGE_SIZE = 60
 SEARCH_TTL_SECONDS = int(os.environ.get("SCOUT_SEARCH_TTL", str(6 * 60 * 60)))
 
 # A fresh filter selection must not wait behind leftovers from an earlier broad
