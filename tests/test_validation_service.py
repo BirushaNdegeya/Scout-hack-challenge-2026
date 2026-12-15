@@ -144,3 +144,65 @@ def test_missing_entity_is_treated_as_unknown_not_resolved(monkeypatch):
 
     assert [t["qid"] for t in open_tasks] == ["Q1"]
     assert resolved == []
+def test_filter_open_tasks_reports_safe_fallback_metadata(monkeypatch):
+    def failing(qids, **_):
+        raise WikidataApiError("API down: private exception details")
+
+    monkeypatch.setattr(validation, "get_entities", failing)
+
+    tasks = [task("Q1")]
+
+    open_tasks, resolved, metadata = validation.filter_open_tasks(
+        tasks,
+        return_metadata=True,
+    )
+
+    assert [t["qid"] for t in open_tasks] == ["Q1"]
+    assert resolved == []
+    assert metadata == {
+        "labelHydrationFallback": True,
+        "gapValidationFallback": True,
+    }
+    assert "API down" not in str(metadata)
+def test_label_failure_does_not_report_gap_validation_failure(monkeypatch):
+    now = validation.time.time()
+    validation._memo[("Q1", "missing_birthdate", None)] = (now, True)
+
+    def failing(qids, **_):
+        raise WikidataApiError("API unavailable")
+
+    monkeypatch.setattr(validation, "get_entities", failing)
+
+    tasks = [{"qid": "Q1", "taskType": "missing_birthdate"}]
+
+    _, _, metadata = validation.filter_open_tasks(
+        tasks, memoized=True, return_metadata=True
+    )
+
+    assert metadata["labelHydrationFallback"] is True
+    assert metadata["gapValidationFallback"] is False
+
+
+def test_gap_failure_does_not_report_label_hydration_failure(monkeypatch):
+    now = validation.time.time()
+    validation._label_memo[("Q1", "en")] = (
+        now, "Ada Lovelace", "en"
+    )
+
+    def failing(qids, **_):
+        raise WikidataApiError("API unavailable")
+
+    monkeypatch.setattr(validation, "get_entities", failing)
+
+    tasks = [{
+        "qid": "Q1",
+        "taskType": "missing_birthdate",
+        "label": "Ada Lovelace",
+    }]
+
+    _, _, metadata = validation.filter_open_tasks(
+        tasks, memoized=True, return_metadata=True
+    )
+
+    assert metadata["gapValidationFallback"] is True
+    assert metadata["labelHydrationFallback"] is False

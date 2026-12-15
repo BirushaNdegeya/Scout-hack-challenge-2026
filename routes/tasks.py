@@ -61,8 +61,40 @@ def _json_response(payload, cache_status=None):
 def _label_language():
     """Validated label language from ``?lang=``; unsupported -> default."""
     return resolve_label_language(request.args.get('lang'))
+def _filter_open_tasks_with_metadata(tasks, **kwargs):
+    try:
+        return filter_open_tasks(
+            tasks,
+            **kwargs,
+            return_metadata=True,
+        )
+    except TypeError as exc:
+        if "unexpected keyword argument 'return_metadata'" not in str(exc):
+            raise
+
+        open_tasks, resolved = filter_open_tasks(tasks, **kwargs)
+        metadata = {
+            "labelHydrationFallback": False,
+            "gapValidationFallback": False,
+        }
+        return open_tasks, resolved, metadata
 
 
+def _localize_labels_with_metadata(tasks, language):
+    try:
+        return localize_labels(
+            tasks,
+            language,
+            return_metadata=True,
+        )
+    except TypeError as exc:
+        if "unexpected keyword argument 'return_metadata'" not in str(exc):
+            raise
+
+        localized_tasks = localize_labels(tasks, language)
+        return localized_tasks, {
+            "labelHydrationFallback": False,
+        }
 def _query_wikidata(resolved, topic, task_type, limit, language):
     """Fetch the requested batch directly from WDQS for interactive searches."""
     query = build_query(
@@ -76,8 +108,12 @@ def _query_wikidata(resolved, topic, task_type, limit, language):
     tasks = build_tasks(
         raw_tasks, resolved, topic, task_type, language=language
     )
-    tasks, _ = filter_open_tasks(tasks, memoized=True, language=language)
-    return tasks
+    tasks, _, metadata = _filter_open_tasks_with_metadata(
+        tasks,
+        memoized=True,
+        language=language,
+    )
+    return tasks, metadata
 
 
 # ================= LIST COUNTRIES =================
@@ -128,27 +164,29 @@ def get_tasks():
         broad_filter = resolved["qid"] == "ALL" or topic == "all" or task_type == "any"
         combo_key = make_search_key(country_name, topic, task_type)
 
-        # Finder requests query Wikidata immediately. The local pool remains a
-        # fallback for pagination and for temporary WDQS/API failures.
-        page = None
-        direct_error = None
-        if cursor is None:
+        # Page loads use the local pool unless an explicit language is selected.
+        direct_query = False
+        direct_metadata = {}
+
+        if cursor is None and request.args.get("lang") and not live:
             try:
-                page = _query_wikidata(
+                direct_page, direct_metadata = _query_wikidata(
                     resolved, topic, task_type, limit, label_language
                 )
-                logger.info(
-                    "Queried Wikidata directly: %s | %s | %s",
-                    country_name, topic, task_type,
-                )
             except (FetchError, ValueError) as exc:
-                direct_error = exc
+                direct_page = []
                 logger.warning("Direct Wikidata query failed: %s", exc)
 
-        if page is None:
+            if direct_page:
+                page = direct_page
+                direct_query = True
+            else:
+                page = get_pool_page(combo_key, cursor, limit)
+        else:
             page = get_pool_page(combo_key, cursor, limit)
-            if not page and cursor is None:
-                queue_refresh(combo_key)
+
+        if cursor is None and (live or not page):
+            queue_refresh(combo_key)
 
         def apply_difficulty(raw_page):
             if not difficulty:
@@ -156,27 +194,42 @@ def get_tasks():
             return [t for t in raw_page if t["difficulty"] == difficulty]
 
         def page_cursor(raw_page):
-            # Direct WDQS results are not persisted yet, so they do not have
-            # the SQLite task ID used by keyset pagination.
-            if direct_error is None and cursor is None:
+            if direct_query:
                 return None
             if len(raw_page) < limit:
                 return None
             following = get_pool_page(combo_key, raw_page[-1]["id"], 1)
             return raw_page[-1]["id"] if following else None
 
-        # Recheck the page against Wikidata before showing it (memoized).
+        # Recheck the page against Wikidata using memoized validation.
         tasks = apply_difficulty(page)
-        if tasks:
-            open_tasks, resolved_keys = filter_open_tasks(
-                tasks, memoized=True, language=label_language
+        validation_metadata = direct_metadata or {
+            "labelHydrationFallback": False,
+            "gapValidationFallback": False,
+        }
+        second_metadata = {
+            "labelHydrationFallback": False,
+            "gapValidationFallback": False,
+        }
+
+        if tasks and not direct_query:
+            open_tasks, resolved_keys, validation_metadata = (
+                _filter_open_tasks_with_metadata(
+                    tasks,
+                    memoized=True,
+                    language=label_language,
+                )
             )
             if resolved_keys:
                 mark_resolved(list(resolved_keys))
                 page = get_pool_page(combo_key, cursor, limit)
                 tasks = apply_difficulty(page)
-                tasks, more_resolved = filter_open_tasks(
-                    tasks, memoized=True, language=label_language
+                tasks, more_resolved, second_metadata = (
+                    _filter_open_tasks_with_metadata(
+                        tasks,
+                        memoized=True,
+                        language=label_language,
+                    )
                 )
                 if more_resolved:
                     mark_resolved(list(more_resolved))
@@ -184,27 +237,29 @@ def get_tasks():
                 tasks = open_tasks
 
         next_cursor = page_cursor(page)
+        fallback = {
+            key: bool(
+                validation_metadata.get(key)
+                or second_metadata.get(key)
+            )
+            for key in ("labelHydrationFallback", "gapValidationFallback")
+        }
+
         payload = {
             "tasks": tasks,
-            "total": len(tasks) if direct_error is None and cursor is None
-            else count_pool_tasks(combo_key),
+            "fallback": fallback,
+           "total": len(page) if direct_query else count_pool_tasks(combo_key),
             "limit": limit,
             "labelLanguage": label_language,
             "cursor": cursor,
             "nextCursor": next_cursor,
             "capped": False,
             "sampled": bool(broad_filter and resolved["qid"] == "ALL"),
-            "discovering": bool(
-                direct_error is not None or (not page and cursor is None)
-            ),
+            "discovering": bool(live or (not page and cursor is None)),
         }
-        status = (
-            "hit"
-            if direct_error is None and cursor is None
-            else "queued" if live else "hit" if get_combo_state(combo_key) else "miss"
-        )
-        return _json_response(payload, status)
 
+        status = "queued" if live or not page else "hit"
+        return _json_response(payload, status)
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
 
@@ -284,19 +339,15 @@ def run_campaign(campaign_id):
 
         all_tasks = []
         seen = set()
-        has_more = False
 
         for task_type in campaign["task_types"]:
-
             combo_key = make_search_key(
                 resolved["name"], campaign["topic"], task_type
             )
-            tasks = get_pool_page(combo_key, cursor, limit)
+            tasks = get_pool_page(combo_key, cursor, limit + 1)
 
             if not tasks and cursor is None:
                 queue_refresh(combo_key)
-            if len(tasks) == limit:
-                has_more = True
 
             for task in tasks:
                 key = (task["qid"], task_type)
@@ -304,12 +355,25 @@ def run_campaign(campaign_id):
                     seen.add(key)
                     all_tasks.append(task)
 
+        all_tasks.sort(key=lambda task: task["id"], reverse=True)
+
+        has_more = len(all_tasks) > limit
         page_tasks = all_tasks[:limit]
         next_cursor = page_tasks[-1]["id"] if has_more and page_tasks else None
+
+        localized_tasks, fallback_metadata = _localize_labels_with_metadata(
+            page_tasks,
+            _label_language(),
+        )
+
         return jsonify({
-            "tasks": localize_labels(page_tasks, _label_language()),
+            "tasks": localized_tasks,
+            "fallback": {
+                "labelHydrationFallback": fallback_metadata["labelHydrationFallback"],
+                "gapValidationFallback": False,
+            },
             "nextCursor": next_cursor,
-            "hasMore": next_cursor is not None,
+            "hasMore": has_more,
             "discovering": not page_tasks and cursor is None,
         })
 

@@ -88,30 +88,29 @@ def gap_is_open(task, entity, language=None):
 def _resolves_pool_row(checked_language):
     return checked_language is None or checked_language == POOL_LANGUAGE
 
+def filter_open_tasks(tasks, memoized=False, language=None, return_metadata=False):
+    """Return open tasks, resolved keys, and optional fallback metadata."""
+    metadata = {
+        "labelHydrationFallback": False,
+        "gapValidationFallback": False,
+    }
 
-def filter_open_tasks(tasks, memoized=False, language=None):
-    """Return ``(open_tasks, resolved_keys)`` and hydrate labels.
-
-    Labels use ``language`` (a configured label language; the server default
-    when omitted) with the fallback chain described in the module docstring.
-
-    Validation failures fail open: cached tasks are shown rather than hiding
-    everything because the Wikidata API is temporarily unavailable. In that
-    case stored labels are kept and missing ones fall back to the QID.
-    """
     if not tasks:
+        if return_metadata:
+            return [], [], metadata
         return [], []
 
     language = language or DEFAULT_LABEL_LANGUAGE
     chain = label_language_chain(language)
     now = time.time()
     cached, pending = {}, []
-
     checked = set()
+
     for task in tasks:
         key = (task["qid"], task.get("taskType"))
         memo_key = (key[0], key[1], gap_language(key[1], chain[0]))
         hit = _memo.get(memo_key) if memoized else None
+
         if hit and now - hit[0] < MEMO_TTL_SECONDS:
             cached[key] = hit[1]
             checked.add(key)
@@ -122,6 +121,7 @@ def filter_open_tasks(tasks, memoized=False, language=None):
         task for task in tasks
         if not (memoized and _apply_memoized_label(task, chain[0], now))
     ]
+
     qids = list(dict.fromkeys(
         [task["qid"] for task in pending]
         + [task["qid"] for task in needs_labels]
@@ -129,60 +129,91 @@ def filter_open_tasks(tasks, memoized=False, language=None):
 
     entities = {}
     api_failed = False
+
     if qids:
         try:
-            entities = get_entities(qids, languages="|".join(entity_languages(chain[0])))
-        except WikidataApiError as e:
-            logger.warning("Validation failed — keeping cached tasks. %s", e)
-            api_failed = True
+            entities = get_entities(
+                qids,
+                languages="|".join(entity_languages(chain[0])),
+            )
+        except Exception as exc:
+            if pending:
+                logger.warning(
+                    "gap_validation_failed_open exception_type=%s",
+                    type(exc).__name__,
+                )
+                metadata["gapValidationFallback"] = True
 
+            if needs_labels:
+                logger.warning(
+                    "label_hydration_failed_open exception_type=%s",
+                    type(exc).__name__,
+                )
+                metadata["labelHydrationFallback"] = True
+
+            api_failed = True
     fresh = {}
+
     for task in pending:
         key = (task["qid"], task.get("taskType"))
+
         if api_failed:
             is_open = True
         else:
             entity = entities.get(task["qid"])
-            is_open = True if entity is None else gap_is_open(task, entity, chain[0])
+            is_open = True if entity is None else gap_is_open(
+                task, entity, chain[0]
+            )
             if entity is not None:
                 checked.add(key)
+
         fresh[key] = is_open
-        if memoized:
+
+        if memoized and not api_failed:
             _memo[
-                (task["qid"], task.get("taskType"),
-                 gap_language(task.get("taskType"), chain[0]))
+                (
+                    task["qid"],
+                    task.get("taskType"),
+                    gap_language(task.get("taskType"), chain[0]),
+                )
             ] = (now, is_open)
 
     _hydrate_labels(
-        needs_labels, entities, chain, chain[0], now,
+        needs_labels,
+        entities,
+        chain,
+        chain[0],
+        now,
         memoize=memoized and not api_failed,
     )
 
     results = {**cached, **fresh}
+
     for task in tasks:
         key = (task["qid"], task.get("taskType"))
         if key in checked or gap_language(key[1], chain[0]) is None:
             task["gapLanguage"] = gap_language(key[1], chain[0])
+
     open_tasks = [
         task for task in tasks
         if results.get((task["qid"], task.get("taskType")), True)
     ]
+
     resolved = [
         key for key, is_open in results.items()
         if not is_open
         and _resolves_pool_row(gap_language(key[1], chain[0]))
     ]
 
+    if return_metadata:
+        return open_tasks, resolved, metadata
+
     return open_tasks, resolved
-
-
-def localize_labels(tasks, language=None):
-    """Hydrate labels in ``language`` without re-validating the gaps.
-
-    Used where tasks come straight from the pool (e.g. campaigns). Results are
-    memoized per item and language; API failures keep the stored labels.
-    """
+def localize_labels(tasks, language=None, return_metadata=False):
+    """Hydrate labels without re-validating gaps."""
     if not tasks:
+        if return_metadata:
+            return tasks, {"labelHydrationFallback": False}
         return tasks
 
     chain = label_language_chain(language or DEFAULT_LABEL_LANGUAGE)
@@ -190,8 +221,13 @@ def localize_labels(tasks, language=None):
     needs_labels = [
         task for task in tasks if not _apply_memoized_label(task, chain[0], now)
     ]
+
     if not needs_labels:
+        if return_metadata:
+            return tasks, {"labelHydrationFallback": False}
         return tasks
+
+    metadata = {"labelHydrationFallback": False}
 
     try:
         entities = get_entities(
@@ -200,11 +236,21 @@ def localize_labels(tasks, language=None):
             languages="|".join(chain),
         )
         api_failed = False
-    except WikidataApiError as e:
-        logger.warning("Label hydration failed — keeping stored labels. %s", e)
+    except Exception as exc:
+        logger.warning(
+            "label_hydration_failed_open exception_type=%s",
+            type(exc).__name__,
+        )
         entities, api_failed = {}, True
+        metadata["labelHydrationFallback"] = True
 
-    _hydrate_labels(needs_labels, entities, chain, chain[0], now, memoize=not api_failed)
+    _hydrate_labels(
+        needs_labels, entities, chain, chain[0], now, memoize=not api_failed
+    )
+
+    if return_metadata:
+        return tasks, metadata
+
     return tasks
 
 
