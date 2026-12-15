@@ -59,7 +59,10 @@ continent query. Use `resolve_region()` and `get_region_countries()` in
 membership.
 Topic labels, descriptions, and entity-type metadata are defined in the
 property catalog and exposed at `GET /api/tasks/topics`. The task finder
-selector and its topic help text use the same catalog metadata.
+selector and its topic help text use the same catalog metadata. Topics are
+configured as `TopicDef` entries without query-builder branches; the catalog
+currently includes musicians, writers, politicians, actors, scientists, women
+scientists, footballers, and journalists (Q1930187).
 Missing-property tasks are defined in `services/property_catalog.py` through
 `PropertyDef` and `GenerationRule`. The catalog drives WDQS query generation,
 wbgetentities validation, task copy, selectors, discovery combos, and campaign

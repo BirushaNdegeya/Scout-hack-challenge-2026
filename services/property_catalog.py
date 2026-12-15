@@ -246,6 +246,13 @@ TOPICS: dict[str, TopicDef] = {
         entity_types=("person",),
         occupation_qid="Q937857",
     ),
+    "journalists": TopicDef(
+        key="journalists",
+        label="Journalists",
+        description="People whose occupation is journalist (Q1930187).",
+        entity_types=("person",),
+        occupation_qid="Q1930187",
+    ),
 }
 
 

@@ -68,6 +68,9 @@ def test_applicability_is_derived_from_topics_and_entity_types():
     assert property_applicability_map()["missing_place_of_birth"] == ["*"]
     assert property_applies_to_topic("missing_place_of_birth", "writers") is True
     assert property_applies_to_topic("missing_place_of_birth", "all") is True
+    assert property_applies_to_topic("missing_place_of_birth", "journalists") is True
+    assert property_applies_to_topic("missing_birthdate", "journalists") is True
+    assert property_applies_to_topic("missing_genre", "journalists") is False
 
 
 def test_validate_selection_rejects_an_irrelevant_property():
@@ -139,6 +142,7 @@ def test_ui_options_come_from_the_catalog():
 
     assert topic_values["all"] == "All topics"
     assert topic_values["footballers"] == "Footballers"
+    assert topic_values["journalists"] == "Journalists"
     assert property_values["any"] == "Any missing property"
     assert property_values["missing_reference"] == "References"
     assert property_values["missing_official_website"] == "Official website"

@@ -3,6 +3,7 @@ import pytest
 from database.db import ensure_schema
 from services.property_catalog import (
     PROPERTIES,
+    TOPICS,
     property_applies_to_topic,
     property_task_types,
 )
@@ -148,7 +149,7 @@ def test_global_country_query_lists_worldwide_countries():
 def test_all_supported_filter_combinations_build_queries():
     countries = ["all", "africa", "nigeria"]
     topics = ["all", "musicians", "writers", "politicians", "actors",
-              "scientists", "women_scientists", "footballers"]
+              "scientists", "women_scientists", "footballers", "journalists"]
     task_types = ["any"] + property_task_types()
 
     assert len(PROPERTIES) == 6
@@ -161,7 +162,7 @@ def test_all_supported_filter_combinations_build_queries():
                 query = build_query(country, topic, task_type)
                 assert "SELECT ?item" in query
                 assert f"LIMIT {QUERY_LIMIT}" in query
-                assert query.count("UNION") <= 6
+                assert query.count("UNION") <= len(TOPICS) - 1
                 assert "SERVICE wikibase:label" not in query
 
 
@@ -217,6 +218,21 @@ def test_query_footballers_topic():
 
     assert "wdt:P106 wd:Q937857" in query
     assert 'BIND("footballers" AS ?topicName)' in query
+
+
+def test_query_journalists_topic():
+    query = build_query("nigeria", "journalists", "missing_birthdate")
+
+    assert "wdt:P106 wd:Q1930187" in query
+    assert 'BIND("journalists" AS ?topicName)' in query
+    assert "wdt:P106 wd:Q639669" not in query
+
+
+def test_all_topics_any_query_includes_journalists():
+    query = build_query("nigeria", "all", "any")
+
+    assert "wdt:P106 wd:Q1930187" in query
+    assert 'BIND("journalists" AS ?topicName)' in query
 
 
 def test_large_topic_scan_is_bounded_but_batch_stays_twenty():
