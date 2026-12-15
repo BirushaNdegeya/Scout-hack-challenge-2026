@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 from database.db import ensure_schema
 from services.cache_service import (
     FOLLOWUP_REQUEST_PRIORITY,
+    count_orphaned_tasks,
+    delete_orphaned_tasks,
     ensure_combo_state,
     filter_unseen,
     get_combo_state,
