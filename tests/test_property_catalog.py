@@ -1,6 +1,7 @@
 from services.campaigns import get_campaigns
 from services.property_catalog import (
     CATALOG_VERSION,
+    CATEGORY_CLAIM,
     CATEGORY_DESCRIPTION,
     CATEGORY_REFERENCE,
     ENTITY_TYPES,
@@ -28,6 +29,7 @@ def test_catalog_has_a_version_and_stable_task_ids():
         "missing_description",
         "missing_reference",
         "missing_official_website",
+        "missing_place_of_birth",
     ]
 
 
@@ -48,7 +50,9 @@ def test_property_ids_and_categories_are_explicit():
     assert PROPERTIES["missing_description"].property_id == "schema:description"
     assert PROPERTIES["missing_reference"].property_id == "P27"
     assert PROPERTIES["missing_official_website"].property_id == "P856"
+    assert PROPERTIES["missing_place_of_birth"].property_id == "P19"
 
+    assert PROPERTIES["missing_place_of_birth"].category == CATEGORY_CLAIM
     assert PROPERTIES["missing_description"].category == CATEGORY_DESCRIPTION
     assert PROPERTIES["missing_reference"].category == CATEGORY_REFERENCE
 
@@ -61,6 +65,9 @@ def test_applicability_is_derived_from_topics_and_entity_types():
 
     assert property_applicability_map()["missing_genre"] == ["musicians"]
     assert property_applicability_map()["missing_birthdate"] == ["*"]
+    assert property_applicability_map()["missing_place_of_birth"] == ["*"]
+    assert property_applies_to_topic("missing_place_of_birth", "writers") is True
+    assert property_applies_to_topic("missing_place_of_birth", "all") is True
 
 
 def test_validate_selection_rejects_an_irrelevant_property():
@@ -117,11 +124,14 @@ def test_gap_sparql_is_generated_from_rules():
     assert gap_sparql("missing_official_website") == (
         "FILTER NOT EXISTS { ?item wdt:P856 ?officialWebsite. }"
     )
+    assert gap_sparql("missing_place_of_birth") == (
+        "FILTER NOT EXISTS { ?item wdt:P19 ?placeOfBirth. }"
+    )
 
 
 def test_any_mode_conditions_are_boolean_expressions():
     for key in ("missing_birthdate", "missing_genre", "missing_description",
-                "missing_official_website"):
+                "missing_official_website", "missing_place_of_birth"):
         condition = PROPERTIES[key].generation.sparql_condition()
         assert condition.startswith("NOT EXISTS")
         assert not condition.startswith("FILTER")
@@ -143,6 +153,11 @@ def test_validation_uses_the_same_rules():
     assert is_gap_open("missing_description", entity) is False
     assert is_gap_open("missing_reference", entity) is True
     assert is_gap_open("missing_official_website", entity) is True
+    assert is_gap_open("missing_place_of_birth", entity) is True
+    assert is_gap_open(
+        "missing_place_of_birth",
+        {"claims": {"P19": [{}]}},
+    ) is False
     assert is_gap_open("unknown_task", entity) is True
 
 
@@ -155,6 +170,7 @@ def test_ui_options_come_from_the_catalog():
     assert property_values["any"] == "Any missing property"
     assert property_values["missing_reference"] == "References"
     assert property_values["missing_official_website"] == "Official website"
+    assert property_values["missing_place_of_birth"] == "Place of birth"
     assert task_labels()["missing_genre"] == "Genre"
 
 
@@ -163,8 +179,16 @@ def test_task_copy_and_difficulty_come_from_the_catalog():
     assert TASK_DEFINITIONS["missing_official_website"]["property"] == (
         "Official website (P856)"
     )
+    assert TASK_DEFINITIONS["missing_place_of_birth"]["property"] == (
+        "Place of birth (P19)"
+    )
+    assert TASK_DEFINITIONS["missing_place_of_birth"]["message"] == (
+        "Missing place of birth"
+    )
     assert get_difficulty("missing_genre") == "intermediate"
+    assert get_difficulty("missing_place_of_birth") == "beginner"
     assert "streaming service" in get_hint("missing_genre")
+    assert "Wikipedia" in get_hint("missing_place_of_birth")
 
 
 def test_campaigns_still_use_valid_task_ids():

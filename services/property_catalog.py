@@ -381,6 +381,30 @@ PROPERTIES: dict[str, PropertyDef] = {
             value_variable="officialWebsite",
         ),
     ),
+    "missing_place_of_birth": PropertyDef(
+        key="missing_place_of_birth",
+        label="Place of birth",
+        description="The person's place of birth (P19).",
+        category=CATEGORY_CLAIM,
+        property_id="P19",
+        display_label="Place of birth (P19)",
+        message="Missing place of birth",
+        action="Find and add the person's place of birth from a reliable source",
+        difficulty="beginner",
+        hint=(
+            "Check the person's Wikipedia article, obituaries, interviews, "
+            "or official biographies. Use the specific city or town and cite "
+            "the source."
+        ),
+        entity_types=("person",),
+        topics=None,
+        sort_order=60,
+        generation=GenerationRule(
+            kind=RULE_MISSING_CLAIM,
+            property_id="P19",
+            value_variable="placeOfBirth",
+        ),
+    ),
 }
 
 

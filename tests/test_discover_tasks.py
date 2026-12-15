@@ -44,11 +44,13 @@ def test_concrete_pairs_expand_broad_filters():
     pairs = concrete_pairs("all", "any")
 
     assert ("musicians", "missing_genre") in pairs
+    assert ("musicians", "missing_place_of_birth") in pairs
     assert ("writers", "missing_birthdate") in pairs
+    assert ("writers", "missing_place_of_birth") in pairs
     assert ("writers", "missing_genre") not in pairs
     assert ("footballers", "missing_birthdate") in pairs
     assert ("footballers", "missing_genre") not in pairs
-    assert len(pairs) == 29
+    assert len(pairs) == 36
 
 
 def test_combo_aliases_cover_broad_and_narrow_keys():
@@ -68,7 +70,7 @@ def test_next_cursor_advances_only_on_a_full_batch():
 def test_expand_request_key_seeds_concrete_combos(temp_db):
     keys = expand_request_key("all|all|any")
 
-    assert len(keys) == 29
+    assert len(keys) == 36
     assert all(get_combo_state(key) is not None for key in keys)
 
 

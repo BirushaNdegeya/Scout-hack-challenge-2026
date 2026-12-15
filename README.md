@@ -62,6 +62,14 @@ a region with more cached members is rejected rather than building an
 unbounded query. `resolve_region()` and `get_region_countries()` in
 `services/country_service.py` expose the same cache to other callers.
 
+Missing-property tasks are defined in `services/property_catalog.py` through
+`PropertyDef` and `GenerationRule`. The catalog drives WDQS query generation,
+wbgetentities validation, task copy, selectors, discovery combos, and campaign
+task choices. It currently includes date of birth (P569), genre (P136), English
+description, references (P27), official website (P856), and place of birth
+(P19). A property is shown to users only when its generation rule is
+implemented.
+
 Campaign definitions support optional `start_date` and `end_date` values in
 `YYYY-MM-DD` format. Dates are compared using the UTC calendar, and an end
 date is inclusive. Campaigns outside their date range are labeled as upcoming
