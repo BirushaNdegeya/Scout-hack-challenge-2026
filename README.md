@@ -76,6 +76,20 @@ Required fields are `qid`, `label`, `country`, `topic`, `taskType`, `message`,
 `action`, `property`, `wikidataUrl`, and `difficulty`; `hint` and `fetchedAt`
 are optional. Malformed tasks raise `TaskSchemaError` naming the task and every
 missing or invalid field.
+Discovery worker cycles record structured metrics in the `discovery_metrics`
+SQLite table and as `discovery_cycle_metrics {...}` JSON log lines. Each cycle
+records `mode`, `started_at`, `finished_at`, `duration_ms`, `query_count`,
+`query_duration_ms`, `successes`, `failures`, `queued_requests`,
+`queued_requests_remaining`, and `tasks_saved`. Only allowlisted numeric and
+timestamp fields are stored, so credentials, tokens, query text, and request
+payloads are never written to metrics. Inspect recent cycles locally without a
+third-party service:
+
+```bash
+python discover_tasks.py --show-metrics
+```
+
+Use `--metrics-limit N` to change the number of recent cycles printed.
 Campaign definitions support optional `start_date` and `end_date` values in
 `YYYY-MM-DD` format. Dates are compared using the UTC calendar, and an end
 date is inclusive. Campaigns outside their date range are labeled as upcoming

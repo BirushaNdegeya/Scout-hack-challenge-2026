@@ -1,5 +1,9 @@
+import json
+from argparse import Namespace
+
 import pytest
 
+import discover_tasks
 from discover_tasks import (
     _drain_queue,
     combo_aliases,
@@ -14,10 +18,12 @@ from services.cache_service import (
     count_refresh_requests,
     ensure_combo_state,
     get_combo_state,
+    get_discovery_metrics,
     get_pool_page,
     pop_refresh_request_items,
     pop_refresh_requests,
     queue_refresh,
+    record_discovery_metrics,
 )
 from services.sparql_builder import QUERY_LIMIT
 from services.task_schema import TaskSchemaError
@@ -38,6 +44,19 @@ def bindings(count):
 
 def seed_combo(key, country="nigeria", topic="musicians", task_type="missing_birthdate"):
     ensure_combo_state(key, country, topic, task_type)
+
+
+def worker_args(**overrides):
+    values = {
+        "sleep": 0,
+        "interval": 999999,
+        "max_requests": 10,
+        "poll": 0,
+        "worker_max_queries": 2,
+        "worker_sweep_queries": 2,
+    }
+    values.update(overrides)
+    return Namespace(**values)
 
 
 def test_concrete_pairs_expand_broad_filters():
@@ -263,3 +282,191 @@ def test_drain_queue_keeps_direct_selection_at_the_front(temp_db, monkeypatch):
     assert pop_refresh_request_items() == [
         {"combo_key": key, "priority": USER_REQUEST_PRIORITY}
     ]
+
+
+def test_worker_cycle_records_structured_metrics_and_tasks_saved(
+        temp_db, monkeypatch, caplog):
+    key = "Nigeria|musicians|missing_birthdate|"
+    seed_combo(key)
+    queue_refresh(key)
+    monkeypatch.setattr("discover_tasks.run_query", lambda query: bindings(2))
+    monkeypatch.setattr(
+        "discover_tasks.filter_open_tasks", lambda tasks: (list(tasks), [])
+    )
+    monkeypatch.setattr("discover_tasks.time.sleep", lambda seconds: None)
+    caplog.set_level("INFO", logger="discover")
+    last_routine = 1234567890.0
+
+    metrics, updated_last = discover_tasks.run_worker_cycle(
+        worker_args(), last_routine
+    )
+
+    assert updated_last == last_routine
+    assert metrics["mode"] == "worker"
+    assert metrics["query_count"] == 1
+    assert metrics["successes"] == 1
+    assert metrics["failures"] == 0
+    assert metrics["queued_requests"] == 1
+    assert metrics["queued_requests_remaining"] == 0
+    assert metrics["tasks_saved"] == 2
+    assert metrics["duration_ms"] >= 0
+    assert metrics["query_duration_ms"] >= 0
+    assert metrics["started_at"] <= metrics["finished_at"]
+    assert get_discovery_metrics(limit=1)[0] == metrics
+    assert count_pool_tasks(key) == 2
+
+    log_messages = [
+        record.getMessage()
+        for record in caplog.records
+        if "discovery_cycle_metrics" in record.getMessage()
+    ]
+    assert len(log_messages) == 1
+    logged = json.loads(log_messages[0].split(" ", 1)[1])
+    assert logged == metrics
+    assert "secret" not in log_messages[0].lower()
+
+
+def test_worker_cycle_records_failure_and_requeued_request(
+        temp_db, monkeypatch):
+    key = "Nigeria|musicians|missing_birthdate|"
+    seed_combo(key)
+    queue_refresh(key)
+
+    def failing(query):
+        raise FetchError("WDQS down")
+
+    monkeypatch.setattr("discover_tasks.run_query", failing)
+    monkeypatch.setattr("discover_tasks.time.sleep", lambda seconds: None)
+
+    metrics, _ = discover_tasks.run_worker_cycle(
+        worker_args(), last_routine=1234567890.0
+    )
+
+    assert metrics["query_count"] == 1
+    assert metrics["successes"] == 0
+    assert metrics["failures"] == 1
+    assert metrics["tasks_saved"] == 0
+    assert metrics["queued_requests"] == 1
+    assert metrics["queued_requests_remaining"] == 1
+    assert get_discovery_metrics(limit=1)[0] == metrics
+
+
+def test_worker_cycle_sweep_records_query_and_task_metrics(
+        temp_db, monkeypatch):
+    key = "Nigeria|musicians|missing_birthdate|"
+    seed_combo(key)
+    monkeypatch.setattr(
+        "discover_tasks.pop_refresh_request_items", lambda limit: []
+    )
+    monkeypatch.setattr(
+        "discover_tasks.get_due_combo_keys", lambda interval: [key]
+    )
+    monkeypatch.setattr("discover_tasks.run_query", lambda query: bindings(1))
+    monkeypatch.setattr(
+        "discover_tasks.filter_open_tasks", lambda tasks: (list(tasks), [])
+    )
+    monkeypatch.setattr("discover_tasks.time.sleep", lambda seconds: None)
+
+    metrics, updated_last = discover_tasks.run_worker_cycle(
+        worker_args(interval=0), last_routine=0.0
+    )
+
+    assert updated_last > 0
+    assert metrics["query_count"] == 1
+    assert metrics["successes"] == 1
+    assert metrics["failures"] == 0
+    assert metrics["queued_requests"] == 0
+    assert metrics["tasks_saved"] == 1
+    assert get_discovery_metrics(limit=1)[0] == metrics
+
+
+def test_discovery_metrics_projects_allowlist_and_omits_secrets(temp_db):
+    recorded = record_discovery_metrics({
+        "mode": "worker",
+        "duration_ms": 12.5,
+        "query_count": 3,
+        "query_duration_ms": 4.5,
+        "successes": 2,
+        "failures": 1,
+        "queued_requests": 5,
+        "queued_requests_remaining": 1,
+        "tasks_saved": 7,
+        "secret_key": "super-secret",
+        "authorization": "Bearer secret-token",
+        "raw_query": "SELECT ?item WHERE { ?item wdt:P569 ?date. }",
+    })
+
+    assert recorded["query_count"] == 3
+    assert recorded["query_duration_ms"] == 4.5
+    assert recorded["duration_ms"] == 12.5
+    assert recorded["successes"] == 2
+    assert recorded["failures"] == 1
+    assert recorded["queued_requests"] == 5
+    assert recorded["queued_requests_remaining"] == 1
+    assert recorded["tasks_saved"] == 7
+    assert "secret_key" not in recorded
+    assert "authorization" not in recorded
+    assert "raw_query" not in recorded
+
+    stored = get_discovery_metrics(limit=1)[0]
+    assert stored == recorded
+    serialized = json.dumps(stored, sort_keys=True)
+    assert "super-secret" not in serialized
+    assert "secret-token" not in serialized
+    assert "SELECT ?item" not in serialized
+
+
+def test_show_metrics_cli_inspects_without_network(
+        temp_db, monkeypatch, capsys):
+    record_discovery_metrics({
+        "mode": "worker",
+        "query_count": 4,
+        "successes": 3,
+        "failures": 1,
+        "tasks_saved": 6,
+    })
+    monkeypatch.setattr(
+        "discover_tasks._refresh_country_cache",
+        lambda: pytest.fail("metrics inspection must not refresh countries"),
+    )
+    monkeypatch.setattr(
+        "discover_tasks.seed_combos",
+        lambda: pytest.fail("metrics inspection must not seed combos"),
+    )
+    monkeypatch.setattr(
+        "sys.argv", ["discover_tasks.py", "--show-metrics"]
+    )
+
+    discover_tasks.main()
+
+    printed = json.loads(capsys.readouterr().out)
+    assert len(printed) == 1
+    assert printed[0]["query_count"] == 4
+    assert printed[0]["failures"] == 1
+    assert printed[0]["tasks_saved"] == 6
+
+
+def test_single_run_main_records_cycle_metrics(temp_db, monkeypatch):
+    monkeypatch.setattr("discover_tasks.refresh_countries", lambda: None)
+    monkeypatch.setattr("discover_tasks.seed_combos", lambda: set())
+    monkeypatch.setattr(
+        "discover_tasks.pop_refresh_request_items", lambda limit: []
+    )
+    monkeypatch.setattr(
+        "discover_tasks.get_due_combo_keys", lambda interval: []
+    )
+    monkeypatch.setattr("discover_tasks.time.sleep", lambda seconds: None)
+    monkeypatch.setattr(
+        "sys.argv",
+        ["discover_tasks.py", "--sleep", "0", "--interval", "999999"],
+    )
+
+    discover_tasks.main()
+
+    stored = get_discovery_metrics()
+    assert len(stored) == 1
+    assert stored[0]["mode"] == "single_run"
+    assert stored[0]["query_count"] == 0
+    assert stored[0]["successes"] == 0
+    assert stored[0]["failures"] == 0
+    assert stored[0]["tasks_saved"] == 0

@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import sqlite3
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 
 from database.db import ensure_schema, get_connection
@@ -560,6 +561,144 @@ def count_refresh_requests():
     count = conn.execute("SELECT COUNT(*) FROM refresh_requests").fetchone()[0]
     conn.close()
     return count
+
+
+# ================= DISCOVERY WORKER METRICS =================
+_METRIC_COLUMNS = (
+    "id",
+    "recorded_at",
+    "mode",
+    "started_at",
+    "finished_at",
+    "duration_ms",
+    "query_count",
+    "query_duration_ms",
+    "successes",
+    "failures",
+    "queued_requests",
+    "queued_requests_remaining",
+    "tasks_saved",
+)
+
+
+def _metric_number(metrics, field, default, converter):
+    raw = metrics.get(field, default)
+    if raw is None:
+        return converter(default)
+    try:
+        return converter(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid discovery metric '{field}': {raw!r}") from exc
+
+
+def record_discovery_metrics(metrics):
+    """Persist one allowlisted, structured discovery cycle metric record.
+
+    Extra keys (including any accidental secrets or request payloads) are
+    discarded so only known numeric/timestamp fields are stored or logged.
+    """
+    if not isinstance(metrics, Mapping):
+        raise ValueError("Discovery metrics must be a mapping.")
+
+    recorded_at = _now_iso()
+    mode = str(metrics.get("mode") or "worker").strip()[:32] or "worker"
+    started_at = str(metrics.get("started_at") or recorded_at)
+    finished_at = str(metrics.get("finished_at") or recorded_at)
+    values = {
+        "recorded_at": recorded_at,
+        "mode": mode,
+        "started_at": started_at,
+        "finished_at": finished_at,
+        "duration_ms": max(
+            0.0,
+            _metric_number(metrics, "duration_ms", 0.0, float),
+        ),
+        "query_count": max(
+            0,
+            _metric_number(metrics, "query_count", 0, int),
+        ),
+        "query_duration_ms": max(
+            0.0,
+            _metric_number(metrics, "query_duration_ms", 0.0, float),
+        ),
+        "successes": max(
+            0,
+            _metric_number(metrics, "successes", 0, int),
+        ),
+        "failures": max(
+            0,
+            _metric_number(metrics, "failures", 0, int),
+        ),
+        "queued_requests": max(
+            0,
+            _metric_number(metrics, "queued_requests", 0, int),
+        ),
+        "queued_requests_remaining": max(
+            0,
+            _metric_number(metrics, "queued_requests_remaining", 0, int),
+        ),
+        "tasks_saved": max(
+            0,
+            _metric_number(metrics, "tasks_saved", 0, int),
+        ),
+    }
+
+    ensure_schema()
+    conn = get_connection()
+    cursor = conn.execute(
+        """
+        INSERT INTO discovery_metrics (
+            recorded_at, mode, started_at, finished_at, duration_ms,
+            query_count, query_duration_ms, successes, failures,
+            queued_requests, queued_requests_remaining, tasks_saved
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            values["recorded_at"],
+            values["mode"],
+            values["started_at"],
+            values["finished_at"],
+            values["duration_ms"],
+            values["query_count"],
+            values["query_duration_ms"],
+            values["successes"],
+            values["failures"],
+            values["queued_requests"],
+            values["queued_requests_remaining"],
+            values["tasks_saved"],
+        ),
+    )
+    metric_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+    return {"id": metric_id, **values}
+
+
+# Compatibility aliases with explicit worker-cycle names.
+record_worker_cycle_metrics = record_discovery_metrics
+
+
+def get_discovery_metrics(limit=50):
+    """Return recent structured discovery cycle metrics, newest first."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ValueError("Metrics limit must be a positive integer.")
+    columns = ", ".join(_METRIC_COLUMNS)
+    ensure_schema()
+    conn = get_connection()
+    rows = conn.execute(
+        f"""
+        SELECT {columns}
+        FROM discovery_metrics
+        ORDER BY id DESC
+        LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
+
+
+get_worker_cycle_metrics = get_discovery_metrics
 
 
 def _row_to_task(row):

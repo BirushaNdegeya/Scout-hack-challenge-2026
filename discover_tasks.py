@@ -9,22 +9,27 @@ tasks from SQLite. The "Refresh from Wikidata" button queues a combo here.
 """
 
 import argparse
+import json
 import logging
 import time
+from contextvars import ContextVar
 from datetime import datetime, timezone
 
 from database.db import ensure_schema
 from services.cache_service import (
     FOLLOWUP_REQUEST_PRIORITY,
+    count_refresh_requests,
     ensure_combo_state,
     filter_unseen,
     get_combo_state,
+    get_discovery_metrics,
     get_due_combo_keys,
     get_task_ids,
     link_combo_tasks,
     make_search_key,
     mark_resolved,
     pop_refresh_request_items,
+    record_discovery_metrics,
     record_seen,
     retry_refresh,
     save_tasks,
@@ -61,6 +66,60 @@ DEFER_DELAY_SECONDS = 5
 
 def _now_iso():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+_CYCLE_METRICS = ContextVar("discovery_cycle_metrics", default=None)
+
+
+def _new_cycle_stats():
+    return {"query_duration_ms": 0.0, "tasks_saved": 0}
+
+
+def _record_query_duration(started_at):
+    stats = _CYCLE_METRICS.get()
+    if stats is not None:
+        stats["query_duration_ms"] += (time.perf_counter() - started_at) * 1000
+
+
+def _record_tasks_saved(count):
+    stats = _CYCLE_METRICS.get()
+    if stats is not None:
+        stats["tasks_saved"] += count
+
+
+def _record_cycle_metrics(
+    *,
+    mode,
+    started_at,
+    started,
+    queued_requests,
+    stats,
+    attempted,
+    successes,
+    routine_attempted=0,
+    routine_successes=0,
+):
+    query_count = attempted + routine_attempted
+    success_count = successes + routine_successes
+    metrics = {
+        "mode": mode,
+        "started_at": started_at,
+        "finished_at": _now_iso(),
+        "duration_ms": round((time.perf_counter() - started) * 1000, 3),
+        "query_count": query_count,
+        "query_duration_ms": round(stats["query_duration_ms"], 3),
+        "successes": success_count,
+        "failures": max(0, query_count - success_count),
+        "queued_requests": queued_requests,
+        "queued_requests_remaining": count_refresh_requests(),
+        "tasks_saved": stats["tasks_saved"],
+    }
+    recorded = record_discovery_metrics(metrics)
+    logger.info(
+        "discovery_cycle_metrics %s",
+        json.dumps(recorded, sort_keys=True),
+    )
+    return recorded
 
 
 def next_cursor(current, batch_size):
@@ -190,7 +249,9 @@ def refresh_combo(combo_key):
         context="New discovered task",
     )
     if new_tasks:
-        save_tasks(new_tasks)
+        saved = save_tasks(new_tasks)
+        saved_count = saved if isinstance(saved, int) else len(new_tasks)
+        _record_tasks_saved(saved_count)
         task_ids = get_task_ids(new_tasks)
         discovered_at = _now_iso()
         for alias in combo_aliases(
@@ -248,7 +309,12 @@ def _drain_queue(refreshed, max_requests, max_queries, sleep_seconds):
                 continue
             refreshed.add(key)
             attempted += 1
-            if refresh_combo(key):
+            started = time.perf_counter()
+            try:
+                success = refresh_combo(key)
+            finally:
+                _record_query_duration(started)
+            if success:
                 ok += 1
             else:
                 # WDQS failures are retried later, not in a tight loop.
@@ -270,24 +336,30 @@ def _sweep_due(refreshed, interval, max_queries, sleep_seconds):
             break
         refreshed.add(key)
         attempted += 1
-        if refresh_combo(key):
+        started = time.perf_counter()
+        try:
+            success = refresh_combo(key)
+        finally:
+            _record_query_duration(started)
+        if success:
             ok += 1
         time.sleep(sleep_seconds)
 
     return ok, attempted
 
 
-def run_worker(args):
-    """Keep draining filter requests with a small, rate-friendly WDQS load."""
-    logger.info(
-        "Worker started: poll=%ss, queued queries per cycle=%s",
-        args.poll, args.worker_max_queries,
-    )
-    # The first sweep is an hour away; on startup all capacity goes to filter
-    # selections that users are actually waiting for.
-    last_routine = time.time()
+def run_worker_cycle(args, last_routine):
+    """Run and record one structured worker cycle.
 
-    while True:
+    Returns ``(metrics, updated_last_routine)``. The caller remains responsible
+    for any idle poll sleep after an empty cycle.
+    """
+    started_at = _now_iso()
+    started = time.perf_counter()
+    queued_requests = count_refresh_requests()
+    stats = _new_cycle_stats()
+    token = _CYCLE_METRICS.set(stats)
+    try:
         refreshed = set()
         ok, attempted = _drain_queue(
             refreshed, args.max_requests,
@@ -305,8 +377,68 @@ def run_worker(args):
                 "Routine sweep: %s/%s batches refreshed",
                 routine_ok, routine_attempted,
             )
+    finally:
+        _CYCLE_METRICS.reset(token)
 
-        if not attempted and not routine_attempted:
+    metrics = _record_cycle_metrics(
+        mode="worker",
+        started_at=started_at,
+        started=started,
+        queued_requests=queued_requests,
+        stats=stats,
+        attempted=attempted,
+        successes=ok,
+        routine_attempted=routine_attempted,
+        routine_successes=routine_ok,
+    )
+    return metrics, last_routine
+
+
+def run_single_cycle(args):
+    """Run one non-worker CLI pass and record the same structured metrics."""
+    started_at = _now_iso()
+    started = time.perf_counter()
+    queued_requests = count_refresh_requests()
+    stats = _new_cycle_stats()
+    token = _CYCLE_METRICS.set(stats)
+    try:
+        refreshed = set()
+        ok, attempted = _drain_queue(
+            refreshed, args.max_requests, None, args.sleep,
+        )
+        sweep_ok, sweep_attempted = _sweep_due(
+            refreshed, args.interval, None, args.sleep,
+        )
+    finally:
+        _CYCLE_METRICS.reset(token)
+
+    metrics = _record_cycle_metrics(
+        mode="single_run",
+        started_at=started_at,
+        started=started,
+        queued_requests=queued_requests,
+        stats=stats,
+        attempted=attempted,
+        successes=ok,
+        routine_attempted=sweep_attempted,
+        routine_successes=sweep_ok,
+    )
+    return metrics, ok, attempted, sweep_ok, sweep_attempted
+
+
+def run_worker(args):
+    """Keep draining filter requests with a small, rate-friendly WDQS load."""
+    logger.info(
+        "Worker started: poll=%ss, queued queries per cycle=%s",
+        args.poll, args.worker_max_queries,
+    )
+    # The first sweep is an hour away; on startup all capacity goes to filter
+    # selections that users are actually waiting for.
+    last_routine = time.time()
+
+    while True:
+        metrics, last_routine = run_worker_cycle(args, last_routine)
+        if metrics["query_count"] == 0:
             time.sleep(args.poll)
 
 
@@ -329,7 +461,19 @@ def main():
     parser.add_argument("--worker-sweep-queries", type=int,
                         default=WORKER_SWEEP_QUERIES,
                         help="Routine sweeps per worker hour")
+    parser.add_argument("--show-metrics", action="store_true",
+                        help="Print recent discovery cycle metrics as JSON and exit")
+    parser.add_argument("--metrics-limit", type=int, default=50,
+                        help="Number of recent metrics rows to show")
     args = parser.parse_args()
+
+    if args.show_metrics:
+        print(json.dumps(
+            get_discovery_metrics(args.metrics_limit),
+            indent=2,
+            sort_keys=True,
+        ))
+        return
 
     ensure_schema()
     _refresh_country_cache()
@@ -339,13 +483,7 @@ def main():
         run_worker(args)
         return
 
-    refreshed = set()
-    ok, attempted = _drain_queue(
-        refreshed, args.max_requests, None, args.sleep
-    )
-    sweep_ok, sweep_attempted = _sweep_due(
-        refreshed, args.interval, None, args.sleep
-    )
+    _, ok, attempted, sweep_ok, sweep_attempted = run_single_cycle(args)
 
     print(
         f"Done. {ok + sweep_ok}/{attempted + sweep_attempted} "

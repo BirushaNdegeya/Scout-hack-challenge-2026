@@ -188,6 +188,28 @@ def ensure_schema():
             "ALTER TABLE refresh_requests ADD COLUMN priority INTEGER NOT NULL DEFAULT 0"
         )
 
+    # ================= DISCOVERY METRICS =================
+    # One structured row per discovery worker cycle (or single-run CLI pass).
+    # Only allowlisted numeric and timestamp fields are stored; secrets and
+    # free-form request data are never written here.
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS discovery_metrics (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        recorded_at TEXT NOT NULL,
+        mode TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        finished_at TEXT NOT NULL,
+        duration_ms REAL NOT NULL,
+        query_count INTEGER NOT NULL,
+        query_duration_ms REAL NOT NULL,
+        successes INTEGER NOT NULL,
+        failures INTEGER NOT NULL,
+        queued_requests INTEGER NOT NULL,
+        queued_requests_remaining INTEGER NOT NULL,
+        tasks_saved INTEGER NOT NULL
+    )
+    """)
+
     # Links a pooled task to every filter combo that should surface it. This
     # keeps one canonical task row per (qid, task_type) while allowing a result
     # to appear under narrow and broad filters at the same time.
@@ -216,6 +238,10 @@ def ensure_schema():
     cursor.execute("""
     CREATE INDEX IF NOT EXISTS idx_refresh_requests_priority
     ON refresh_requests (priority, requested_at)
+    """)
+    cursor.execute("""
+    CREATE INDEX IF NOT EXISTS idx_discovery_metrics_recorded_at
+    ON discovery_metrics (recorded_at)
     """)
 
     conn.commit()
