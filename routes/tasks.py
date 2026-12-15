@@ -92,6 +92,38 @@ def _label_language() -> str:
     return resolve_label_language(request.args.get('lang'))
 
 
+def _filter_open_tasks_with_metadata(tasks, **kwargs):
+    try:
+        return filter_open_tasks(
+            tasks,
+            return_metadata=True,
+            **kwargs,
+        )
+    except TypeError as exc:
+        if "return_metadata" not in str(exc):
+            raise
+        open_tasks, resolved = filter_open_tasks(tasks, **kwargs)
+        return open_tasks, resolved, {
+            "labelHydrationFallback": False,
+            "gapValidationFallback": False,
+        }
+
+
+def _localize_labels_with_metadata(tasks, language):
+    try:
+        return localize_labels(
+            tasks,
+            language,
+            return_metadata=True,
+        )
+    except TypeError as exc:
+        if "return_metadata" not in str(exc):
+            raise
+        return localize_labels(tasks, language), {
+            "labelHydrationFallback": False,
+        }
+
+
 def _query_wikidata(
     resolved: Mapping[str, Any],
     topic: str,
@@ -324,9 +356,16 @@ def get_tasks() -> ResponseReturnValue:
         # Recheck the page against Wikidata before showing it (memoized).
         removed_for_cursor = 0
         tasks = apply_difficulty(page)
+        validation_metadata = {
+            "labelHydrationFallback": False,
+            "gapValidationFallback": False,
+        }
+        second_metadata = dict(validation_metadata)
         if tasks:
-            open_tasks, resolved_keys = filter_open_tasks(
-                tasks, memoized=True, language=label_language
+            open_tasks, resolved_keys, validation_metadata = (
+                _filter_open_tasks_with_metadata(
+                    tasks, memoized=True, language=label_language
+                )
             )
             if resolved_keys:
                 mark_resolved(list(resolved_keys))
@@ -344,19 +383,29 @@ def get_tasks() -> ResponseReturnValue:
                         difficulty=difficulty,
                     )
                     tasks = apply_difficulty(page)
-                    tasks, more_resolved = filter_open_tasks(
-                        tasks, memoized=True, language=label_language
+                    tasks, more_resolved, second_metadata = (
+                        _filter_open_tasks_with_metadata(
+                            tasks, memoized=True, language=label_language
+                        )
                     )
                     if more_resolved:
                         mark_resolved(list(more_resolved))
             else:
                 tasks = open_tasks
 
+        fallback = {
+            key: bool(
+                validation_metadata.get(key)
+                or second_metadata.get(key)
+            )
+            for key in ("labelHydrationFallback", "gapValidationFallback")
+        }
         if (
             cursor is None
             and direct_error is None
             and direct_output
             and not direct_cache_hit
+            and not any(fallback.values())
         ):
             save_search(direct_cache_key, tasks)
 
@@ -386,6 +435,7 @@ def get_tasks() -> ResponseReturnValue:
 
         payload = {
             "tasks": tasks,
+            "fallback": fallback,
             "total": total,
             "limit": limit,
             "labelLanguage": label_language,
@@ -556,8 +606,18 @@ def run_campaign(campaign_id: str) -> ResponseReturnValue:
 
         page_tasks = all_tasks[:limit]
         next_cursor = page_tasks[-1]["id"] if has_more and page_tasks else None
+        localized_tasks, fallback_metadata = _localize_labels_with_metadata(
+            page_tasks,
+            _label_language(),
+        )
         return jsonify({
-            "tasks": localize_labels(page_tasks, _label_language()),
+            "tasks": localized_tasks,
+            "fallback": {
+                "labelHydrationFallback": bool(
+                    fallback_metadata.get("labelHydrationFallback")
+                ),
+                "gapValidationFallback": False,
+            },
             "nextCursor": next_cursor,
             "hasMore": next_cursor is not None,
             "discovering": not page_tasks and cursor is None,

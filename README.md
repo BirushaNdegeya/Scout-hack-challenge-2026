@@ -221,6 +221,10 @@ cache:
       "taskType": "missing_birthdate"
     }
   ],
+  "fallback": {
+    "labelHydrationFallback": false,
+    "gapValidationFallback": false
+  },
   "total": 1,
   "limit": 10,
   "labelLanguage": "en",
@@ -237,6 +241,13 @@ current result or cache pool; `nextCursor` is `null` when there is no next
 page. `discovering` indicates that Scout is populating or recovering the
 cache. Responses may include the `X-Scout-Cache` header with `hit`, `miss`, or
 `queued`.
+
+`fallback` reports whether validation failed open without exposing exception
+details: `labelHydrationFallback` is true when labels could not be refreshed
+and stored labels or QIDs were kept, and `gapValidationFallback` is true when
+gap validation could not reach Wikidata and tasks were kept. Campaign task
+responses include the same `fallback` object. Server logs record the failure
+class, such as `gap_validation_failed_open exception_type=...`.
 
 Invalid selections return HTTP 400 with JSON such as:
 

@@ -295,6 +295,42 @@ def test_stale_direct_result_is_refreshed_without_overwriting_on_failure(
     assert len(calls) == 2
 
 
+def test_tasks_payload_reports_safe_validation_fallback(client, monkeypatch):
+    seed_pool([make_task()])
+
+    def unavailable(*args, **kwargs):
+        raise FetchError("WDQS unavailable: private details")
+
+    def failing_filter(
+        tasks,
+        memoized=False,
+        language=None,
+        return_metadata=False,
+    ):
+        metadata = {
+            "labelHydrationFallback": True,
+            "gapValidationFallback": True,
+        }
+        if return_metadata:
+            return list(tasks), [], metadata
+        return list(tasks), []
+
+    monkeypatch.setattr(tasks_routes, "_query_wikidata", unavailable)
+    monkeypatch.setattr(tasks_routes, "filter_open_tasks", failing_filter)
+
+    response = client.get(
+        "/api/tasks/?country=nigeria&topic=musicians&type=missing_birthdate"
+    )
+    body = response.get_json()
+
+    assert response.status_code == 200
+    assert body["fallback"] == {
+        "labelHydrationFallback": True,
+        "gapValidationFallback": True,
+    }
+    assert "private details" not in response.get_data(as_text=True)
+
+
 def test_tasks_meta_response(client, temp_db):
 
     seed_pool([make_task(qid=f"Q{i}") for i in range(25)])
@@ -1100,6 +1136,31 @@ def test_campaign_never_calls_wdqs(client, monkeypatch):
     assert res.status_code == 200
     assert res.get_json()["tasks"] == []
     assert res.get_json()["discovering"] is True
+
+
+def test_campaign_payload_reports_safe_label_fallback(client, monkeypatch):
+    seed_pool(
+        [make_task(qid="Q1", task_type="missing_birthdate")],
+        topic="musicians",
+        task_type="missing_birthdate",
+    )
+
+    def failing_localize(tasks, language=None, return_metadata=False):
+        metadata = {"labelHydrationFallback": True}
+        if return_metadata:
+            return tasks, metadata
+        return tasks
+
+    monkeypatch.setattr(tasks_routes, "localize_labels", failing_localize)
+
+    response = client.get("/api/tasks/campaign/nigerian_musicians")
+    body = response.get_json()
+
+    assert response.status_code == 200
+    assert body["fallback"] == {
+        "labelHydrationFallback": True,
+        "gapValidationFallback": False,
+    }
 
 
 def test_campaign_tasks_support_cursor_pagination(client):
