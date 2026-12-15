@@ -924,6 +924,91 @@ def test_campaigns_list(client):
     assert all(c["description"] and c["geographic_scope"] for c in body)
 
 
+@pytest.mark.parametrize(
+    ("query", "expected_ids"),
+    [
+        ("topic=musicians", ["nigerian_musicians"]),
+        ("scope=Kenya", ["politicians_cleanup"]),
+        ("topic=writers&scope=Ghana", ["african_writers"]),
+    ],
+)
+def test_campaign_api_filters_by_topic_and_geographic_scope(
+    client,
+    query,
+    expected_ids,
+):
+    response = client.get(f"/api/tasks/campaigns?{query}")
+
+    assert response.status_code == 200
+    assert [campaign["id"] for campaign in response.get_json()] == expected_ids
+
+
+@pytest.mark.parametrize(
+    ("query", "error"),
+    [
+        ("topic=unknown", "topic"),
+        ("scope=Atlantis", "geographic scope"),
+    ],
+)
+def test_campaign_api_rejects_unsupported_filters(client, query, error):
+    response = client.get(f"/api/tasks/campaigns?{query}")
+
+    assert response.status_code == 400
+    assert error in response.get_json()["error"]
+
+
+def test_campaign_api_filters_combine_with_status_without_rejecting_valid_topic(
+    client,
+):
+    response = client.get("/api/tasks/campaigns?status=draft&topic=musicians")
+
+    assert response.status_code == 200
+    assert response.get_json() == []
+
+
+def test_campaign_page_has_shareable_validated_filter_query(client):
+    response = client.get("/campaigns?topic=writers&scope=Ghana")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert '<form class="campaign-filter-form" method="get" action="/campaigns">' in html
+    assert '<option value="writers" selected>Writers</option>' in html
+    assert '<option value="Ghana" selected>Ghana</option>' in html
+    assert "CAMPAIGN_FILTERS" in html
+    assert 'params.set("scope", CAMPAIGN_FILTERS.scope)' in html
+
+
+def test_campaign_page_rejects_unsupported_filter_before_rendering(client):
+    response = client.get("/campaigns?scope=Atlantis")
+
+    assert response.status_code == 400
+    assert b"Unsupported campaign geographic scope filter" in response.data
+    assert b'id="campaignList"' not in response.data
+
+
+def test_invalid_campaign_metadata_does_not_reach_campaign_template(
+    client,
+    temp_db,
+    monkeypatch,
+):
+    import app as flask_app
+
+    client.get("/api/tasks/campaigns")
+    conn = sqlite3.connect(temp_db)
+    conn.execute(
+        "UPDATE campaigns SET topic = 'unlisted_topic' "
+        "WHERE id = 'nigerian_musicians'"
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setitem(flask_app.app.config, "PROPAGATE_EXCEPTIONS", False)
+
+    response = client.get("/campaigns")
+
+    assert response.status_code == 500
+    assert b'id="campaignList"' not in response.data
+
+
 def test_campaign_schedule_status_uses_inclusive_utc_dates():
     from services.campaign_dates import campaign_schedule_status
 

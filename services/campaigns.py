@@ -19,6 +19,13 @@ from services.sparql_builder import supports_all_countries
 
 
 VALID_CAMPAIGN_STATUSES = ("draft", "published", "unpublished", "archived")
+CAMPAIGN_TEXT_FIELD_LIMITS = {
+    "name": 120,
+    "description": 1000,
+    "country": 100,
+    "geographic_scope": 120,
+    "topic": 80,
+}
 CAMPAIGN_ACTIVITY_WINDOW_DAYS = 90
 CAMPAIGN_ACTIVITY_VISIT_LIMIT = 500
 CAMPAIGN_ACTIVITY_CONTRIBUTION_LIMIT = PAGE_LIMIT * MAX_PAGES
@@ -101,8 +108,7 @@ def get_campaigns(status=None, search=None, include_unpublished=False):
             campaign["task_types"].append(row["task_type"])
 
     campaigns = list(campaigns_by_id.values())
-    if not campaign_task_types_are_valid(campaigns):
-        raise ValueError("A campaign uses a task type that is not applicable")
+    validate_campaign_records(campaigns)
 
     if status in VALID_CAMPAIGN_STATUSES:
         campaigns = [campaign for campaign in campaigns if campaign["status"] == status]
@@ -115,6 +121,106 @@ def get_campaigns(status=None, search=None, include_unpublished=False):
             or search_text in campaign["description"].casefold()
         ]
     return campaigns
+
+
+def validate_campaign_records(campaigns):
+    """Reject malformed stored campaign metadata before API or UI use."""
+    for campaign in campaigns:
+        if not isinstance(campaign, dict):
+            raise ValueError("Campaign data contains invalid metadata.")
+        campaign_id = campaign.get("id")
+        if (
+            not isinstance(campaign_id, str)
+            or not campaign_id.strip()
+            or campaign_id != campaign_id.strip()
+        ):
+            raise ValueError("Campaign data contains invalid metadata.")
+        for field, max_length in CAMPAIGN_TEXT_FIELD_LIMITS.items():
+            value = campaign.get(field)
+            if (
+                not isinstance(value, str)
+                or not value.strip()
+                or value != value.strip()
+                or len(value) > max_length
+            ):
+                raise ValueError("Campaign data contains invalid metadata.")
+        task_types = campaign.get("task_types")
+        if (
+            not isinstance(task_types, list)
+            or not task_types
+            or any(not isinstance(task_type, str) for task_type in task_types)
+        ):
+            raise ValueError("Campaign data contains invalid metadata.")
+        try:
+            normalize_campaign_dates(
+                campaign.get("start_date"),
+                campaign.get("end_date"),
+            )
+        except ValueError as exc:
+            raise ValueError(
+                "Campaign data contains invalid schedule dates."
+            ) from exc
+
+    if not campaign_task_types_are_valid(campaigns):
+        raise ValueError("A campaign uses a task type that is not applicable")
+
+
+def validate_campaign_filters(topic, scope, campaigns):
+    """Return canonical selections only when they match available metadata."""
+    if topic is not None and not isinstance(topic, str):
+        raise ValueError("Unsupported campaign topic filter.")
+    if scope is not None and not isinstance(scope, str):
+        raise ValueError("Unsupported campaign geographic scope filter.")
+    topic = topic.strip() if topic else None
+    scope = scope.strip() if scope else None
+
+    topics = {campaign["topic"] for campaign in campaigns}
+    scopes = {campaign["geographic_scope"] for campaign in campaigns}
+    if topic and topic not in topics:
+        raise ValueError("Unsupported campaign topic filter.")
+    if scope and scope not in scopes:
+        raise ValueError("Unsupported campaign geographic scope filter.")
+    return topic, scope
+
+
+def _campaign_topic_label(topic):
+    definition = get_topic(topic)
+    if definition:
+        return definition.label
+    if topic == "all":
+        return "All topics"
+    return topic
+
+
+def campaign_filter_options(campaigns):
+    topics = sorted(
+        {campaign["topic"] for campaign in campaigns},
+        key=lambda topic: _campaign_topic_label(topic).casefold(),
+    )
+    scopes = sorted(
+        {campaign["geographic_scope"] for campaign in campaigns},
+        key=str.casefold,
+    )
+    return {
+        "topics": [
+            (topic, _campaign_topic_label(topic)) for topic in topics
+        ],
+        "scopes": scopes,
+    }
+
+
+def filter_campaigns(campaigns, topic=None, scope=None, available_campaigns=None):
+    topic, scope = validate_campaign_filters(
+        topic,
+        scope,
+        available_campaigns if available_campaigns is not None else campaigns,
+    )
+    return [
+        campaign
+        for campaign in campaigns
+        if (topic is None or campaign["topic"] == topic)
+        and (scope is None or campaign["geographic_scope"] == scope)
+    ]
 
 
 def get_campaign_task_estimate(campaign):
@@ -271,15 +377,8 @@ def get_campaign_country_label(value):
 
 
 def validate_campaign_update(values):
-    text_fields = {
-        "name": 120,
-        "description": 1000,
-        "country": 100,
-        "geographic_scope": 120,
-        "topic": 80,
-    }
     cleaned = {}
-    for field, max_length in text_fields.items():
+    for field, max_length in CAMPAIGN_TEXT_FIELD_LIMITS.items():
         value = values.get(field)
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{field.replace('_', ' ').capitalize()} is required.")

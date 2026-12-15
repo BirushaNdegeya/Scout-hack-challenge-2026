@@ -29,6 +29,7 @@ from services.campaign_analytics import (
     record_campaign_view,
 )
 from services.campaigns import (
+    campaign_filter_options,
     create_campaign,
     get_campaign_country_label,
     get_campaign_country_options,
@@ -38,6 +39,7 @@ from services.campaigns import (
     is_campaign_maintainer,
     set_campaign_publication,
     update_campaign,
+    validate_campaign_filters,
     validate_campaign_update,
 )
 from services.preferences_service import get_preferences, DEFAULT_PREFERENCES
@@ -157,7 +159,23 @@ def home():
 
 @app.route("/campaigns", methods=["GET"])
 def campaigns():
-    return render_template("campaigns.html")
+    public_campaigns = get_campaigns()
+    try:
+        topic, scope = validate_campaign_filters(
+            request.args.get("topic"),
+            request.args.get("scope"),
+            public_campaigns,
+        )
+    except ValueError as exc:
+        abort(400, description=str(exc))
+
+    filter_options = campaign_filter_options(public_campaigns)
+    return render_template(
+        "campaigns.html",
+        campaign_topic_options=filter_options["topics"],
+        campaign_scope_options=filter_options["scopes"],
+        campaign_filters={"topic": topic, "scope": scope},
+    )
 
 
 def _require_campaign_maintainer():

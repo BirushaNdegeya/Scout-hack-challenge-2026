@@ -7,6 +7,7 @@ from flask.typing import ResponseReturnValue
 
 from services.campaign_analytics import record_campaign_task_open
 from services.campaigns import (
+    filter_campaigns,
     get_campaign_activity_window,
     get_campaign_country_label,
     get_campaigns,
@@ -507,10 +508,20 @@ def track_visit() -> ResponseReturnValue:
 # ================= LIST CAMPAIGNS =================
 @task_routes.route('/campaigns', methods=['GET'])
 def list_campaigns() -> ResponseReturnValue:
+    available_campaigns = get_campaigns()
     campaigns = get_campaigns(
         status=request.args.get("status"),
         search=request.args.get("search"),
     )
+    try:
+        campaigns = filter_campaigns(
+            campaigns,
+            request.args.get("topic"),
+            request.args.get("scope"),
+            available_campaigns=available_campaigns,
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
     for campaign in campaigns:
         campaign["country_label"] = get_campaign_country_label(campaign["country"])
         campaign["schedule_status"] = campaign_schedule_status(

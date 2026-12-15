@@ -468,7 +468,9 @@ delete actions are not currently available.
 The read-only public campaign directory is available at `/campaigns`. It reads
 published campaign definitions from Scout's database and loads task results
 from the local cache; browsing the directory does not query Wikidata Query
-Service directly.
+Service directly. The directory can be filtered by catalog topic and campaign
+geographic scope; the validated selections are stored in the URL query string
+for sharing.
 
 Maintainers can download a privacy-preserving, campaign-level 90-day CSV
 export from `/campaigns/manage/analytics.csv`. Signed-in editors also see a
