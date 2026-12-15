@@ -213,3 +213,66 @@ def test_drain_queue_keeps_direct_selection_at_the_front(temp_db, monkeypatch):
     assert pop_refresh_request_items() == [
         {"combo_key": key, "priority": USER_REQUEST_PRIORITY}
     ]
+
+def create_cleanup_test_tasks():
+    tasks = [
+        {
+            "qid": "Q900001",
+            "label": "Orphaned test person",
+            "country": "Nigeria",
+            "topic": "musicians",
+            "taskType": "missing_birthdate",
+            "message": "Missing date of birth",
+            "action": "Add date of birth",
+            "property": "P569",
+            "difficulty": "beginner",
+            "wikidataUrl": "https://www.wikidata.org/wiki/Q900001",
+        },
+        {
+            "qid": "Q900002",
+            "label": "Linked test person",
+            "country": "Nigeria",
+            "topic": "musicians",
+            "taskType": "missing_birthdate",
+            "message": "Missing date of birth",
+            "action": "Add date of birth",
+            "property": "P569",
+            "difficulty": "beginner",
+            "wikidataUrl": "https://www.wikidata.org/wiki/Q900002",
+        },
+    ]
+
+    save_tasks(tasks)
+    task_ids = get_task_ids(tasks)
+    link_combo_tasks(
+        "Nigeria|musicians|missing_birthdate|",
+        [task_ids[1]],
+        "2026-12-15T00:00:00+00:00",
+    )
+
+
+def test_cleanup_dry_run_does_not_delete_tasks(temp_db, monkeypatch):
+    create_cleanup_test_tasks()
+
+    monkeypatch.setattr(
+        "sys.argv",
+        ["discover_tasks.py", "--cleanup-orphaned"],
+    )
+
+    main()
+
+    assert count_orphaned_tasks() == 1
+
+
+def test_cleanup_apply_deletes_only_orphaned_tasks(temp_db, monkeypatch):
+    create_cleanup_test_tasks()
+
+    monkeypatch.setattr(
+        "sys.argv",
+        ["discover_tasks.py", "--cleanup-orphaned", "--apply"],
+    )
+
+    main()
+
+    assert count_orphaned_tasks() == 0
+    assert count_pool_tasks("Nigeria|musicians|missing_birthdate|") == 1
