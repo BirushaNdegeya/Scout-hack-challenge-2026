@@ -476,8 +476,10 @@ types are the same configuration used by
 settings stay aligned with Scout's task discovery.
 
 See [Campaign management permissions](docs/campaign-permissions.md) for the
-permission matrix, role assignment, and authorization checks. Archive and
-delete actions are not currently available.
+permission matrix, role assignment, and authorization checks, and
+[Campaign lifecycle](docs/campaign-lifecycle.md) for state definitions,
+transition rules, and the review-state decision. Archive is specified as a
+future maintainer-only state but is not implemented; delete is out of scope.
 
 The read-only public campaign directory is available at `/campaigns`. It reads
 published campaign definitions from Scout's database and loads task results
@@ -590,6 +592,7 @@ secret. Browsing Scout does not require Wikimedia login.
 - `data/seed_campaigns.json` - published campaign definitions.
 - `database/seed_campaigns.py` - repeatable campaign database import.
 - `migrations/` - versioned campaign schema migrations, runner, and rollback CLI.
+- `services/campaign_lifecycle.py` - canonical campaign states and transition rules.
 - `services/property_catalog.py` - topics and missing-property definitions.
 - `services/sparql_builder.py` — Wikidata queries.
 - `data/tasks.db` — local SQLite database.

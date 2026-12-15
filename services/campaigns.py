@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from database.db import ensure_schema, get_connection
 from database.seed_campaigns import seed_campaigns
-from services import task_search
+from services import campaign_lifecycle, task_search
 from services.cache_service import count_pool_tasks, make_search_key
 from services.campaign_dates import normalize_campaign_dates
 from services.contributions import (
@@ -21,7 +21,7 @@ from services.sparql_builder import QUERY_LIMIT, supports_all_countries
 from utils.fetcher import FetchError
 
 
-VALID_CAMPAIGN_STATUSES = ("draft", "published", "unpublished", "archived")
+VALID_CAMPAIGN_STATUSES = campaign_lifecycle.STATES
 CAMPAIGN_TEXT_FIELD_LIMITS = {
     "name": 120,
     "description": 1000,
@@ -84,7 +84,11 @@ def get_campaigns(status=None, search=None, include_unpublished=False):
             SELECT c.id, c.name, c.description, c.country, c.geographic_scope,
                    c.topic, c.start_date, c.end_date, c.image_url, c.status,
                    c.is_published, c.updated_at, c.updated_by,
-                   c.revision, t.task_type
+                   c.revision, t.task_type,
+                   EXISTS(
+                       SELECT 1 FROM campaign_publication_history AS h
+                       WHERE h.campaign_id = c.id
+                   ) AS has_publication_history
             FROM campaigns AS c
             LEFT JOIN campaign_task_types AS t ON t.campaign_id = c.id
             {" " if include_unpublished else "WHERE c.is_published = 1"}
@@ -96,6 +100,12 @@ def get_campaigns(status=None, search=None, include_unpublished=False):
     for row in rows:
         campaign = campaigns_by_id.get(row["id"])
         if campaign is None:
+            campaign_status = row["status"]
+            if campaign_status not in VALID_CAMPAIGN_STATUSES:
+                campaign_status = campaign_lifecycle.derive_campaign_state(
+                    is_published=bool(row["is_published"]),
+                    has_publication_history=bool(row["has_publication_history"]),
+                )
             campaign = {
                 "id": row["id"],
                 "name": row["name"],
@@ -106,7 +116,7 @@ def get_campaigns(status=None, search=None, include_unpublished=False):
                 "start_date": row["start_date"],
                 "end_date": row["end_date"],
                 "image_url": row["image_url"],
-                "status": row["status"],
+                "status": campaign_status,
                 "task_types": [],
             }
             if include_unpublished:
