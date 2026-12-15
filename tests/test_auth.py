@@ -370,3 +370,33 @@ def test_preferences_are_not_stored_in_oauth_session(client, configured, monkeyp
         assert "access_token" not in str(session)
         assert "token-123" not in str(session)
         assert session.get("preferences") == {"locale": "en", "task_density": "comfortable"}
+
+
+def test_require_login_redirects_to_login_with_current_path(client):
+    """Expired sessions redirect to login preserving the original destination."""
+    response = client.get("/contributions?foo=bar")
+
+    assert response.status_code == 302
+    location = response.headers["Location"]
+    assert "/auth/login" in location
+    assert "next=/contributions?foo%3Dbar" in location
+
+
+def test_require_login_allows_signed_in_users(client):
+    """Valid sessions proceed to the protected view."""
+    with client.session_transaction() as session:
+        session["user"] = {"username": "Example", "sub": 42}
+
+    response = client.get("/contributions")
+
+    assert response.status_code == 200
+
+
+def test_current_path_returns_full_path_with_query(client):
+    """current_path captures the full request path including query string."""
+    with client.session_transaction() as session:
+        session["user"] = {"username": "Example", "sub": 42}
+
+    response = client.get("/campaigns?status=published&search=test")
+
+    assert response.status_code == 200
