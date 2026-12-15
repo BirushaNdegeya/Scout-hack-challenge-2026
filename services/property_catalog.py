@@ -401,6 +401,25 @@ def topic_options() -> list[tuple[str, str]]:
     ]
 
 
+def topic_metadata() -> list[dict[str, Any]]:
+    """Public selector/API metadata derived from the topic catalog."""
+    return [
+        {
+            "key": topic.key,
+            "label": topic.label,
+            "description": topic.description,
+            "entity_types": [
+                {
+                    "key": entity_type,
+                    "label": ENTITY_TYPES[entity_type]["label"],
+                }
+                for entity_type in topic.entity_types
+            ],
+        }
+        for topic in TOPICS.values()
+    ]
+
+
 def property_options() -> list[tuple[str, str]]:
     return [("any", "Any missing property")] + [
         (prop.key, prop.label) for prop in implemented_properties()

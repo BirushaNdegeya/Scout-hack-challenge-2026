@@ -56,13 +56,12 @@
             </div>
             <div>
                 <label for="topic">Topic</label>
-                <select id="topic" name="topic">
+                <select id="topic" name="topic" aria-describedby="topicMetadata">
                     {% for value, label in topic_options %}
-                    {% if value == "musicians" %}
-                    <option value="{{ value }}" selected>{{ label }}</option>
-                    {% endif %}
+                    <option value="{{ value }}"{% if value == "musicians" %} selected{% endif %}>{{ label }}</option>
                     {% endfor %}
                 </select>
+                <p id="topicMetadata" class="topic-metadata" role="status" aria-live="polite"></p>
             </div>
             <div>
                 <label for="type">Missing property</label>
@@ -562,6 +561,22 @@ document.getElementById("nextPageBtn").addEventListener("click", async function 
 // ================= TOPIC-AWARE PROPERTY OPTIONS =================
 // Applicability comes from the central property catalog rendered by Flask.
 const PROPERTY_TOPICS = {{ property_topics_json | tojson }};
+const TOPIC_METADATA = {{ topic_metadata_json | tojson }};
+const TOPIC_METADATA_BY_KEY = Object.fromEntries(
+    TOPIC_METADATA.map(topic => [topic.key, topic])
+);
+
+function updateTopicMetadata(topicKey) {
+    const help = document.getElementById("topicMetadata");
+    const topic = TOPIC_METADATA_BY_KEY[topicKey];
+    if (!topic) {
+        help.textContent = "Search across all supported topics.";
+        return;
+    }
+
+    const entityTypes = topic.entity_types.map(type => type.label).join(", ");
+    help.textContent = `${topic.description} Entity type: ${entityTypes}.`;
+}
 
 function propertyAvailableForTopic(type, topic) {
     const allowed = PROPERTY_TOPICS[type];
@@ -572,6 +587,7 @@ function propertyAvailableForTopic(type, topic) {
 
 document.getElementById("topic").addEventListener("change", function () {
     const typeSelect = document.getElementById("type");
+    updateTopicMetadata(this.value);
 
     Array.from(typeSelect.options).forEach(option => {
         if (option.value === "any") return;

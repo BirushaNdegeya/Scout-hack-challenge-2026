@@ -3,6 +3,7 @@ from services.property_catalog import (
     CATALOG_VERSION,
     CATEGORY_DESCRIPTION,
     CATEGORY_REFERENCE,
+    ENTITY_TYPES,
     PROPERTIES,
     TOPICS,
     gap_sparql,
@@ -12,6 +13,7 @@ from services.property_catalog import (
     property_options,
     property_task_types,
     task_labels,
+    topic_metadata,
     topic_options,
     validate_selection,
 )
@@ -126,6 +128,25 @@ def test_ui_options_come_from_the_catalog():
     assert property_values["missing_reference"] == "References"
     assert property_values["missing_official_website"] == "Official website"
     assert task_labels()["missing_genre"] == "Genre"
+
+
+def test_topic_metadata_exposes_catalog_descriptions_and_entity_types():
+    metadata = {topic["key"]: topic for topic in topic_metadata()}
+
+    assert set(metadata) == set(TOPICS)
+    for key, definition in TOPICS.items():
+        assert metadata[key] == {
+            "key": key,
+            "label": definition.label,
+            "description": definition.description,
+            "entity_types": [
+                {
+                    "key": entity_type,
+                    "label": ENTITY_TYPES[entity_type]["label"],
+                }
+                for entity_type in definition.entity_types
+            ],
+        }
 
 
 def test_task_copy_and_difficulty_come_from_the_catalog():

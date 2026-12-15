@@ -112,6 +112,18 @@ def test_countries_endpoint_exposes_cached_regions(client, temp_db):
     assert {"qid": "Q148", "name": "China", "iso2": "CN"} in body
 
 
+def test_topics_endpoint_exposes_catalog_metadata(client):
+    from services.property_catalog import TOPICS, topic_metadata
+
+    response = client.get("/api/tasks/topics")
+    body = response.get_json()
+
+    assert response.status_code == 200
+    assert body == topic_metadata()
+    assert {topic["key"] for topic in body} == set(TOPICS)
+    assert all(topic["description"] and topic["entity_types"] for topic in body)
+
+
 def test_all_filter_defaults_serve_the_pool(client, monkeypatch):
     tasks = [{
         "qid": "Q77",
@@ -391,6 +403,7 @@ def test_tasks_unknown_topic_is_400(client):
     res = client.get("/api/tasks/?topic=chefs")
 
     assert res.status_code == 400
+    assert "Unknown topic" in res.get_json()["error"]
 
 
 def test_tasks_rejects_a_property_outside_its_topic(client):
@@ -894,6 +907,10 @@ def test_home_page_restores_campaign_and_account_navigation(client):
     assert b'<form id="taskForm">' in res.data
     assert b"Country or region" in res.data
     assert b'kind === "region"' in res.data
+    assert b'<option value="all">All topics</option>' in res.data
+    assert b'<option value="footballers">Footballers</option>' in res.data
+    assert b"TOPIC_METADATA_BY_KEY" in res.data
+    assert b"topic.description" in res.data
     assert b'<select id="difficulty" name="difficulty">' in res.data
     assert b'<select id="sort" name="sort">' in res.data
 

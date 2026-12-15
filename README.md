@@ -48,6 +48,9 @@ Africa remains available from the bundled country list and keeps its existing
 continent query. Use `resolve_region()` and `get_region_countries()` in
 `services/country_service.py` to resolve regions and retrieve bounded cached
 membership.
+Topic labels, descriptions, and entity-type metadata are defined in the
+property catalog and exposed at `GET /api/tasks/topics`. The task finder
+selector and its topic help text use the same catalog metadata.
 
 ## Run tests
 

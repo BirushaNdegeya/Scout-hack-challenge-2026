@@ -354,6 +354,13 @@ select {
     background: var(--surface);
 }
 
+.topic-metadata {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.4;
+    margin: 6px 0 0;
+}
+
 select:hover { border-color: var(--muted); }
 
 option:disabled { color: var(--muted); }
