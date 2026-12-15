@@ -138,6 +138,8 @@ def ensure_schema():
         ("updated_at", "TEXT"),
         ("updated_by", "TEXT"),
         ("revision", "INTEGER NOT NULL DEFAULT 1"),
+        ("start_at", "TEXT"),
+        ("end_at", "TEXT"),
     ):
         if column not in campaign_columns:
             logger.info("Migrating campaigns table: adding %s column", column)

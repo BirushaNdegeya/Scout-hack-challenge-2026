@@ -1,6 +1,7 @@
 import logging
 import os
 import secrets
+from datetime import datetime, timezone
 
 from flask import (
     Flask,
@@ -172,6 +173,19 @@ def _campaign_country_options():
     return [country["name"] for country in get_countries()]
 
 
+def _campaign_datetime_input(value):
+    """Format a stored UTC ISO datetime for an HTML datetime-local input."""
+    if not value:
+        return ""
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M")
+    except (TypeError, ValueError):
+        return ""
+
+
 def _validate_campaign_csrf():
     submitted_token = request.form.get("csrf_token", "")
     expected_token = session.get("campaign_manage_csrf", "")
@@ -214,6 +228,8 @@ def create_campaign_form():
         "geographic_scope": "",
         "topic": "",
         "task_types": [],
+        "start_at": "",
+        "end_at": "",
     }
     if request.method == "GET":
         return render_template(
@@ -232,6 +248,8 @@ def create_campaign_form():
         "geographic_scope": request.form.get("geographic_scope", ""),
         "topic": request.form.get("topic", ""),
         "task_types": request.form.getlist("task_types"),
+        "start_at": request.form.get("start_at", ""),
+        "end_at": request.form.get("end_at", ""),
     }
     try:
         changes = validate_campaign_update(values)
@@ -280,8 +298,11 @@ def edit_campaign(campaign_id):
 
     csrf_token = _campaign_csrf_token()
     if request.method == "GET":
+        form_values = dict(campaign)
+        form_values["start_at"] = _campaign_datetime_input(campaign.get("start_at"))
+        form_values["end_at"] = _campaign_datetime_input(campaign.get("end_at"))
         return render_template(
-            "campaign_edit.html", campaign=campaign, values=campaign,
+            "campaign_edit.html", campaign=campaign, values=form_values,
             csrf_token=csrf_token, error=None,
         )
 
@@ -298,6 +319,8 @@ def edit_campaign(campaign_id):
         "geographic_scope": request.form.get("geographic_scope", ""),
         "topic": request.form.get("topic", ""),
         "task_types": request.form.getlist("task_types"),
+        "start_at": request.form.get("start_at", ""),
+        "end_at": request.form.get("end_at", ""),
     }
     try:
         changes = validate_campaign_update(values)
@@ -315,10 +338,13 @@ def edit_campaign(campaign_id):
             item for item in get_campaigns(include_unpublished=True)
             if item["id"] == campaign_id
         )
+        current_form_values = dict(current)
+        current_form_values["start_at"] = _campaign_datetime_input(current.get("start_at"))
+        current_form_values["end_at"] = _campaign_datetime_input(current.get("end_at"))
         return render_template(
             "campaign_edit.html",
             campaign=current,
-            values=current,
+            values=current_form_values,
             csrf_token=csrf_token,
             error=(
                 "This campaign changed since you opened the editor. "
@@ -389,6 +415,8 @@ def preview_campaign(campaign_id):
         "geographic_scope": request.form.get("geographic_scope", ""),
         "topic": request.form.get("topic", ""),
         "task_types": request.form.getlist("task_types"),
+        "start_at": request.form.get("start_at", ""),
+        "end_at": request.form.get("end_at", ""),
     }
     try:
         changes = validate_campaign_update(values)

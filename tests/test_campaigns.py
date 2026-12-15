@@ -70,3 +70,127 @@ def test_campaign_import_preserves_maintainer_edits(temp_db):
     assert edited["name"] == "Maintainer version"
     assert edited["description"] == "An edited description."
     assert edited["task_types"] == ["missing_birthdate"]
+
+
+def test_campaign_dates_are_optional_and_normalized_to_utc():
+    from services.campaigns import validate_campaign_update
+
+    values = {
+        "name": "Scheduled campaign",
+        "description": "A campaign with optional dates.",
+        "country": "Nigeria",
+        "geographic_scope": "Nigeria",
+        "topic": "musicians",
+        "task_types": ["missing_birthdate"],
+        "start_at": "2027-01-01T10:00",
+        "end_at": "2027-01-02T10:00+01:00",
+    }
+    cleaned = validate_campaign_update(values)
+    assert cleaned["start_at"] == "2027-01-01T10:00:00+00:00"
+    assert cleaned["end_at"] == "2027-01-02T09:00:00+00:00"
+
+
+def test_campaign_dates_must_be_ordered():
+    import pytest
+    from services.campaigns import validate_campaign_update
+
+    values = {
+        "name": "Invalid schedule",
+        "description": "End date precedes start date.",
+        "country": "Nigeria",
+        "geographic_scope": "Nigeria",
+        "topic": "musicians",
+        "task_types": ["missing_birthdate"],
+        "start_at": "2027-01-02T10:00",
+        "end_at": "2027-01-01T10:00",
+    }
+    with pytest.raises(ValueError, match="End date and time must be later"):
+        validate_campaign_update(values)
+
+
+def test_public_campaigns_respect_optional_schedule(temp_db, monkeypatch):
+    from datetime import datetime, timezone
+    from services import campaigns as campaign_service
+
+    campaign = get_campaigns()[0]
+    conn = sqlite3.connect(temp_db)
+    conn.execute(
+        "UPDATE campaigns SET start_at = ?, end_at = ? WHERE id = ?",
+        ("2027-01-01T00:00:00+00:00", "2027-01-03T00:00:00+00:00", campaign["id"]),
+    )
+    conn.commit()
+    conn.close()
+
+    monkeypatch.setattr(
+        campaign_service,
+        "datetime",
+        type("FixedDateTime", (), {
+            "now": staticmethod(lambda tz=None: datetime(2026, 12, 31, tzinfo=timezone.utc)),
+            "fromisoformat": staticmethod(datetime.fromisoformat),
+        }),
+    )
+    assert all(item["id"] != campaign["id"] for item in get_campaigns())
+
+    monkeypatch.setattr(
+        campaign_service,
+        "datetime",
+        type("FixedDateTime", (), {
+            "now": staticmethod(lambda tz=None: datetime(2027, 1, 2, tzinfo=timezone.utc)),
+            "fromisoformat": staticmethod(datetime.fromisoformat),
+        }),
+    )
+    assert any(item["id"] == campaign["id"] for item in get_campaigns())
+
+    monkeypatch.setattr(
+        campaign_service,
+        "datetime",
+        type("FixedDateTime", (), {
+            "now": staticmethod(lambda tz=None: datetime(2027, 1, 3, tzinfo=timezone.utc)),
+            "fromisoformat": staticmethod(datetime.fromisoformat),
+        }),
+    )
+    assert all(item["id"] != campaign["id"] for item in get_campaigns())
+    assert any(
+        item["id"] == campaign["id"]
+        for item in get_campaigns(include_unpublished=True)
+    )
+
+
+def test_campaign_create_and_update_persist_optional_dates(temp_db):
+    from services.campaigns import create_campaign, update_campaign, validate_campaign_update
+
+    changes = validate_campaign_update({
+        "name": "Date Persistence",
+        "description": "Checking date persistence.",
+        "country": "Nigeria",
+        "geographic_scope": "Nigeria",
+        "topic": "musicians",
+        "task_types": ["missing_birthdate"],
+        "start_at": "2027-02-01T08:30",
+        "end_at": "",
+    })
+    campaign_id = create_campaign(changes, creator="Test Maintainer")
+
+    conn = sqlite3.connect(temp_db)
+    row = conn.execute(
+        "SELECT start_at, end_at FROM campaigns WHERE id = ?",
+        (campaign_id,),
+    ).fetchone()
+    conn.close()
+    assert row == ("2027-02-01T08:30:00+00:00", None)
+
+    updated = validate_campaign_update({
+        **changes,
+        "start_at": "",
+        "end_at": "2027-02-05T18:00+01:00",
+    })
+    result = update_campaign(campaign_id, 1, updated, updater="Test Maintainer")
+    assert result["status"] == "updated"
+
+    conn = sqlite3.connect(temp_db)
+    row = conn.execute(
+        "SELECT start_at, end_at FROM campaigns WHERE id = ?",
+        (campaign_id,),
+    ).fetchone()
+    conn.close()
+    assert row == (None, "2027-02-05T17:00:00+00:00")

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="{{ ui_language.code }}" dir="{{ ui_language.dir }}">
 <head>
     <meta charset="UTF-8">
@@ -76,6 +76,16 @@
                 {% endfor %}
             </div>
         </fieldset>
+        <div class="campaign-edit-grid">
+            <label>Start date and time (optional, UTC)
+                <input name="start_at" type="datetime-local" value="{{ values.start_at }}">
+                <small>Leave blank to make the campaign available immediately.</small>
+            </label>
+            <label>End date and time (optional, UTC)
+                <input name="end_at" type="datetime-local" value="{{ values.end_at }}">
+                <small>Leave blank for no scheduled end date.</small>
+            </label>
+        </div>
         <div class="campaign-edit-actions">
             <button class="campaign-action campaign-action--secondary"
                     type="submit" name="action" value="draft">Save as draft</button>

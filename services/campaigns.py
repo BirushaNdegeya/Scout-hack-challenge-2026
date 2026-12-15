@@ -12,6 +12,39 @@ from services.property_catalog import campaign_task_types_are_valid
 VALID_CAMPAIGN_STATUSES = ("draft", "published", "unpublished", "archived")
 
 
+def _parse_campaign_datetime(value, field_name):
+    """Normalize an optional ISO-8601 campaign datetime to UTC.
+
+    Datetimes without an explicit offset are interpreted as UTC so behaviour
+    is consistent across servers and clients.
+    """
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f"{field_name.replace('_', ' ').capitalize()} must be a valid date and time.")
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(
+            f"{field_name.replace('_', ' ').capitalize()} must be a valid date and time."
+        ) from exc
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def _campaign_is_in_schedule(campaign, now=None):
+    """Whether a campaign is within its optional public visibility window."""
+    now = now or datetime.now(timezone.utc)
+    start_at = campaign.get("start_at")
+    end_at = campaign.get("end_at")
+    if start_at and now < datetime.fromisoformat(start_at):
+        return False
+    if end_at and now >= datetime.fromisoformat(end_at):
+        return False
+    return True
+
+
 def is_campaign_maintainer(username):
     if not isinstance(username, str) or not username.strip():
         return False
@@ -37,7 +70,7 @@ def get_campaigns(status=None, search=None, include_unpublished=False):
             f"""
             SELECT c.id, c.name, c.description, c.country, c.geographic_scope,
                    c.topic, c.status, c.is_published, c.updated_at, c.updated_by,
-                   c.revision, t.task_type
+                   c.revision, c.start_at, c.end_at, t.task_type
             FROM campaigns AS c
             LEFT JOIN campaign_task_types AS t ON t.campaign_id = c.id
             {" " if include_unpublished else "WHERE c.is_published = 1"}
@@ -56,9 +89,15 @@ def get_campaigns(status=None, search=None, include_unpublished=False):
                 "country": row["country"],
                 "geographic_scope": row["geographic_scope"],
                 "topic": row["topic"],
-                "status": row["status"],
+                                "status": row["status"],
                 "task_types": [],
             }
+
+            # Include optional dates only when a schedule is configured.
+            if row["start_at"] is not None or row["end_at"] is not None:
+                campaign["start_at"] = row["start_at"]
+                campaign["end_at"] = row["end_at"]
+            
             if include_unpublished:
                 campaign["is_published"] = bool(row["is_published"])
                 campaign["updated_at"] = row["updated_at"]
@@ -69,6 +108,12 @@ def get_campaigns(status=None, search=None, include_unpublished=False):
             campaign["task_types"].append(row["task_type"])
 
     campaigns = list(campaigns_by_id.values())
+    if not include_unpublished:
+        now = datetime.now(timezone.utc)
+        campaigns = [
+            campaign for campaign in campaigns
+            if _campaign_is_in_schedule(campaign, now)
+        ]
     if not campaign_task_types_are_valid(campaigns):
         raise ValueError("A campaign uses a task type that is not applicable")
 
@@ -120,6 +165,14 @@ def validate_campaign_update(values):
                 f"{max_length} characters or fewer."
             )
         cleaned[field] = value
+
+    cleaned["start_at"] = _parse_campaign_datetime(values.get("start_at"), "start_at")
+    cleaned["end_at"] = _parse_campaign_datetime(values.get("end_at"), "end_at")
+    if cleaned["start_at"] and cleaned["end_at"]:
+        start = datetime.fromisoformat(cleaned["start_at"])
+        end = datetime.fromisoformat(cleaned["end_at"])
+        if end <= start:
+            raise ValueError("End date and time must be later than the start date and time.")
 
     task_types = values.get("task_types")
     if not isinstance(task_types, (list, tuple)):
@@ -173,8 +226,9 @@ def create_campaign(changes, creator):
                 """
                 INSERT INTO campaigns (
                     id, name, description, country, geographic_scope, topic,
-                    status, is_published, position, updated_at, updated_by, revision
-                ) VALUES (?, ?, ?, ?, ?, ?, 'draft', 0, ?, ?, ?, 1)
+                    status, is_published, position, updated_at, updated_by, revision,
+                    start_at, end_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 'draft', 0, ?, ?, ?, 1, ?, ?)
                 """,
                 (
                     campaign_id,
@@ -186,6 +240,8 @@ def create_campaign(changes, creator):
                     position,
                     created_at,
                     creator,
+                    changes.get("start_at"),
+                    changes.get("end_at"),
                 ),
             )
             conn.executemany(
@@ -219,14 +275,24 @@ def update_campaign(campaign_id, expected_revision, changes, updater):
                 """
                 UPDATE campaigns
                 SET name = ?, description = ?, country = ?, geographic_scope = ?,
-                    topic = ?, updated_at = ?, updated_by = ?, revision = ?
+                    topic = ?, start_at = ?, end_at = ?, updated_at = ?,
+                    updated_by = ?, revision = ?
                 WHERE id = ? AND revision = ?
                 """,
                 (
-                    changes["name"], changes["description"], changes["country"],
-                    changes["geographic_scope"], changes["topic"], updated_at,
-                    updater, next_revision, campaign_id, expected_revision,
-                ),
+    changes["name"],
+    changes["description"],
+    changes["country"],
+    changes["geographic_scope"],
+    changes["topic"],
+    changes.get("start_at"),
+    changes.get("end_at"),
+    updated_at,
+    updater,
+    next_revision,
+    campaign_id,
+    expected_revision,
+)
             )
             if result.rowcount != 1:
                 return {"status": "stale"}
