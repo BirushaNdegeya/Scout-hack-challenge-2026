@@ -81,6 +81,45 @@ steps. The accessibility tests in `tests/test_accessibility.py` use Playwright
 to check form labels, focusable controls, status regions, accessible link
 names, and keyboard-reachable task results on the homepage.
 
+## Coverage reporting
+
+Create and activate the virtual environment from the repository root, then
+install the runtime and development requirements:
+
+```bash
+python -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+```
+
+On Windows PowerShell, activate the environment with:
+
+```powershell
+.\venv\Scripts\Activate.ps1
+```
+
+Run the focused fetcher and discovery tests with coverage:
+
+```bash
+python -m pytest tests/test_fetcher.py tests/test_discover_tasks.py
+```
+
+Run the complete suite and publish the terminal coverage summary with:
+
+```bash
+python -m pytest
+```
+
+`pytest.ini` enables `pytest-cov` for every pytest run and requests a
+`term-missing` report, so each application module appears in a readable table
+with uncovered line numbers. `.coveragerc` measures application Python modules
+and omits `venv`, tests, caches, fixture/benchmark data, and generated output
+such as `htmlcov` and `coverage.xml`.
+
+The configured `fail_under = 1` establishes a non-zero coverage baseline: a run
+that collects no application coverage fails instead of silently reporting
+success.
+
 ## Static type checking
 
 With the development requirements installed, run:
