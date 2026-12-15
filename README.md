@@ -102,6 +102,8 @@ $env:CAMPAIGN_MAINTAINERS="EditorOne,Editor Two"
 The read-only public campaign directory is available at `/campaigns`. It reads
 published campaign definitions from Scout's database and loads task results
 from the local cache; browsing the directory does not query Wikidata directly.
+The directory can be filtered by catalog topic and campaign geographic scope;
+the validated selections are stored in the URL query string for sharing.
 
 Maintainers must also sign in through Wikimedia OAuth. The management page is
 available at `/campaigns/manage`, where they can edit campaigns and manage

@@ -41,6 +41,28 @@
 
     <section aria-labelledby="campaigns-heading">
         <h2 id="campaigns-heading" class="sr-only">All campaigns</h2>
+        <form class="campaign-filter-form" method="get" action="/campaigns">
+            <div>
+                <label for="campaign-topic-filter">Topic</label>
+                <select id="campaign-topic-filter" name="topic">
+                    <option value=""{% if not campaign_filters.topic %} selected{% endif %}>All topics</option>
+                    {% for value, label in campaign_topic_options %}
+                    <option value="{{ value }}"{% if campaign_filters.topic == value %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="campaign-scope-filter">Geographic scope</label>
+                <select id="campaign-scope-filter" name="scope">
+                    <option value=""{% if not campaign_filters.scope %} selected{% endif %}>All scopes</option>
+                    {% for scope in campaign_scope_options %}
+                    <option value="{{ scope }}"{% if campaign_filters.scope == scope %} selected{% endif %}>{{ scope }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit">Filter campaigns</button>
+            <a href="/campaigns">Clear filters</a>
+        </form>
         <p id="campaignsStatus" class="section-desc" role="status">Loading campaigns…</p>
         <ul class="campaign-list campaign-list-full" id="campaignList" aria-label="All campaigns"></ul>
     </section>
@@ -57,6 +79,7 @@
 // Labels are derived from the central property catalog.
 const TASK_LABELS = {{ task_labels_json | tojson }};
 const CAMPAIGN_PAGE_SIZE = 10;
+const CAMPAIGN_FILTERS = {{ campaign_filters | tojson }};
 
 function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -124,7 +147,13 @@ async function showCampaigns() {
     const list = document.getElementById("campaignList");
     const status = document.getElementById("campaignsStatus");
     try {
-        const response = await fetch("/api/tasks/campaigns");
+        const params = new URLSearchParams();
+        if (CAMPAIGN_FILTERS.topic) params.set("topic", CAMPAIGN_FILTERS.topic);
+        if (CAMPAIGN_FILTERS.scope) params.set("scope", CAMPAIGN_FILTERS.scope);
+        const query = params.toString();
+        const response = await fetch(
+            query ? `/api/tasks/campaigns?${query}` : "/api/tasks/campaigns"
+        );
         if (!response.ok) throw new Error(`Request failed (${response.status})`);
         const campaigns = await response.json();
         if (!Array.isArray(campaigns)) throw new Error("Invalid campaigns response");

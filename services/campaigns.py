@@ -56,10 +56,94 @@ def get_campaigns(include_unpublished=False, seed_if_empty=True):
         seed_campaigns()
         campaigns = campaign_data.list_campaign_records(include_unpublished)
 
+    validate_campaign_records(campaigns)
+
+    return campaigns
+
+
+def validate_campaign_records(campaigns):
+    """Reject malformed stored campaign metadata before API or UI use."""
+    for campaign in campaigns:
+        if not isinstance(campaign, dict):
+            raise ValueError("Campaign data contains invalid metadata.")
+        campaign_id = campaign.get("id")
+        if (
+            not isinstance(campaign_id, str)
+            or not campaign_id.strip()
+            or campaign_id != campaign_id.strip()
+        ):
+            raise ValueError("Campaign data contains invalid metadata.")
+        for field, max_length in CAMPAIGN_TEXT_FIELD_LIMITS.items():
+            value = campaign.get(field)
+            if (
+                not isinstance(value, str)
+                or not value.strip()
+                or value != value.strip()
+                or len(value) > max_length
+            ):
+                raise ValueError("Campaign data contains invalid metadata.")
+        task_types = campaign.get("task_types")
+        if (
+            not isinstance(task_types, list)
+            or not task_types
+            or any(not isinstance(task_type, str) for task_type in task_types)
+        ):
+            raise ValueError("Campaign data contains invalid metadata.")
+        try:
+            normalize_campaign_dates(
+                campaign.get("start_date"),
+                campaign.get("end_date"),
+            )
+        except ValueError as exc:
+            raise ValueError(
+                "Campaign data contains invalid schedule dates."
+            ) from exc
+
     if not campaign_task_types_are_valid(campaigns):
         raise ValueError("A campaign uses a task type that is not applicable")
 
-    return campaigns
+
+def validate_campaign_filters(topic, scope, campaigns):
+    """Return canonical selections only when they match available metadata."""
+    if topic is not None and not isinstance(topic, str):
+        raise ValueError("Unsupported campaign topic filter.")
+    if scope is not None and not isinstance(scope, str):
+        raise ValueError("Unsupported campaign geographic scope filter.")
+    topic = topic.strip() if topic else None
+    scope = scope.strip() if scope else None
+
+    topics = {campaign["topic"] for campaign in campaigns}
+    scopes = {campaign["geographic_scope"] for campaign in campaigns}
+    if topic and topic not in topics:
+        raise ValueError("Unsupported campaign topic filter.")
+    if scope and scope not in scopes:
+        raise ValueError("Unsupported campaign geographic scope filter.")
+    return topic, scope
+
+
+def campaign_filter_options(campaigns):
+    topics = sorted(
+        {campaign["topic"] for campaign in campaigns},
+        key=lambda topic: TOPICS[topic].label.casefold(),
+    )
+    scopes = sorted(
+        {campaign["geographic_scope"] for campaign in campaigns},
+        key=str.casefold,
+    )
+    return {
+        "topics": [(topic, TOPICS[topic].label) for topic in topics],
+        "scopes": scopes,
+    }
+
+
+def filter_campaigns(campaigns, topic=None, scope=None):
+    topic, scope = validate_campaign_filters(topic, scope, campaigns)
+    return [
+        campaign
+        for campaign in campaigns
+        if (topic is None or campaign["topic"] == topic)
+        and (scope is None or campaign["geographic_scope"] == scope)
+    ]
 
 
 def get_campaign(campaign_id, include_unpublished=False, seed_if_empty=True):
@@ -76,8 +160,7 @@ def get_campaign(campaign_id, include_unpublished=False, seed_if_empty=True):
             )
 
     if campaign:
-        if not campaign_task_types_are_valid([campaign]):
-            raise ValueError("A campaign uses a task type that is not applicable")
+        validate_campaign_records([campaign])
     return campaign
 
 

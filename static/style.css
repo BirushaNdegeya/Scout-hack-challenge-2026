@@ -513,6 +513,25 @@ button.is-loading::after {
     gap: 16px;
 }
 
+.campaign-filter-form {
+    align-items: end;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto;
+    margin-bottom: 20px;
+    padding: 18px;
+}
+
+.campaign-filter-form a {
+    color: var(--accent-dark);
+    font-weight: 600;
+    padding: 8px 0;
+    text-underline-offset: 3px;
+}
+
 .campaign-entry article {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -1834,6 +1853,7 @@ button.campaign-action:disabled { cursor: wait; }
     .task-detail-card { padding: 18px; }
     .task-detail-heading h1 { font-size: 27px; }
     .campaign-analytics-metrics { grid-template-columns: 1fr; }
+    .campaign-filter-form { grid-template-columns: 1fr; }
     .campaign-analytics-heading { align-items: flex-start; }
     .campaign-filters { grid-template-columns: 1fr; }
     .campaign-detail { padding: 18px; }

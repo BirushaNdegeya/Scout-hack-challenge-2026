@@ -6,6 +6,7 @@ from flask import (
     Flask,
     abort,
     render_template,
+    request,
     session,
 )
 from flask_cors import CORS
@@ -19,8 +20,11 @@ from routes.contributions import contributions_routes
 from routes.task_detail import task_detail_routes
 from routes.tasks import task_routes
 from services.campaigns import (
+    campaign_filter_options,
+    get_campaigns,
     get_campaign,
     is_campaign_maintainer,
+    validate_campaign_filters,
 )
 from services.campaign_analytics import record_campaign_view
 from services.property_catalog import (
@@ -110,7 +114,23 @@ def home():
 
 @app.route("/campaigns", methods=["GET"])
 def campaigns():
-    return render_template("campaigns.html")
+    campaigns = get_campaigns()
+    try:
+        topic, scope = validate_campaign_filters(
+            request.args.get("topic"),
+            request.args.get("scope"),
+            campaigns,
+        )
+    except ValueError as exc:
+        abort(400, description=str(exc))
+
+    filter_options = campaign_filter_options(campaigns)
+    return render_template(
+        "campaigns.html",
+        campaign_topic_options=filter_options["topics"],
+        campaign_scope_options=filter_options["scopes"],
+        campaign_filters={"topic": topic, "scope": scope},
+    )
 
 
 @app.route("/campaigns/<campaign_id>")

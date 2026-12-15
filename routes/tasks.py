@@ -8,6 +8,7 @@ from flask.typing import ResponseReturnValue
 
 from database.campaigns import CampaignDataError
 from services.campaigns import (
+    filter_campaigns,
     get_campaign_activity_window,
     get_campaigns,
     get_editor_campaign_activity,
@@ -406,6 +407,14 @@ def track_visit() -> ResponseReturnValue:
 @task_routes.route('/campaigns', methods=['GET'])
 def list_campaigns() -> ResponseReturnValue:
     campaigns = get_campaigns()
+    try:
+        campaigns = filter_campaigns(
+            campaigns,
+            request.args.get("topic"),
+            request.args.get("scope"),
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
     for campaign in campaigns:
         campaign["schedule_status"] = campaign_schedule_status(
             campaign.get("start_date"),
