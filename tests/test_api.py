@@ -531,6 +531,42 @@ def test_campaigns_list(client):
     assert all("activity" not in campaign for campaign in body)
 
 
+def test_campaign_listing_is_read_only_and_does_not_query_wdqs(
+    client,
+    monkeypatch,
+):
+    def fail_wdqs(*args, **kwargs):
+        raise AssertionError("Campaign listings must not query WDQS")
+
+    monkeypatch.setattr(tasks_routes, "run_query", fail_wdqs)
+    monkeypatch.setattr(
+        "services.contributions.requests.get",
+        fail_wdqs,
+    )
+
+    page_response = client.get("/campaigns")
+    api_response = client.get("/api/tasks/campaigns")
+
+    assert page_response.status_code == 200
+    assert b"<h1>Campaigns</h1>" in page_response.data
+    assert api_response.status_code == 200
+    assert api_response.get_json()
+    assert client.post("/campaigns").status_code == 405
+    assert client.post("/api/tasks/campaigns").status_code == 405
+
+
+def test_campaign_listing_handles_empty_public_campaigns(client, monkeypatch):
+    monkeypatch.setattr(tasks_routes, "get_campaigns", lambda: [])
+
+    response = client.get("/api/tasks/campaigns")
+    page = client.get("/campaigns")
+
+    assert response.status_code == 200
+    assert response.get_json() == []
+    assert page.status_code == 200
+    assert b"No campaigns are available right now." in page.data
+
+
 def test_anonymous_campaign_list_does_not_fetch_contributions(client, monkeypatch):
     def fail_get(*args, **kwargs):
         raise AssertionError("Anonymous campaign listing must not query Wikidata")
@@ -816,29 +852,17 @@ def test_finder_task_titles_link_to_detail_page(client):
     assert b"/tasks/${encodeURIComponent(task.qid)}" in response.data
 
 
-def test_home_page_links_to_campaigns_and_features_subset(client):
+def test_home_page_restores_campaign_and_account_navigation(client):
     res = client.get("/")
 
     assert res.status_code == 200
     assert b'href="/campaigns"' in res.data
-    assert b"Featured campaigns" in res.data
-    assert b"Browse all campaigns" in res.data
-    assert b'button.className = "featured-campaign"' in res.data
-    assert b"runCampaign(c.id, button)" in res.data
-    assert b'get("campaign")' in res.data
-    assert b"fetchFormTasks(false, { auto: true })" in res.data
-    assert b"const PAGE_SIZE = 20" in res.data
-    assert b"function scheduleDiscoveryPoll()" in res.data
-    assert b"checking again shortly" in res.data
-    assert b'aria-label="Task result pages"' in res.data
-    assert b'<option value="all" selected>All countries</option>' in res.data
-    assert b'<option value="footballers">Footballers</option>' in res.data
-    assert res.data.count(b'<option value="all" selected>All topics</option>') == 1
-    assert res.data.count(
-        b'<option value="any" selected>Any missing property</option>'
-    ) == 1
-    assert b"const PROPERTY_TOPICS =" in res.data
-    assert b"function propertyAvailableForTopic" in res.data
+    assert b'<nav class="site-nav" aria-label="Main navigation">' in res.data
+    assert b'href="/#finder" aria-current="page">Task finder</a>' in res.data
+    assert b'href="/auth/login?next=/"' in res.data
+    assert b'<form id="taskForm">' in res.data
+    assert b'<select id="difficulty" name="difficulty">' in res.data
+    assert b'<select id="sort" name="sort">' in res.data
 
 
 def test_campaign_unknown_is_404(client):
