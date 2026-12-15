@@ -4,8 +4,13 @@ from flask import Blueprint, jsonify, request, session
 
 from services.campaigns import get_campaigns
 from services.country_service import get_countries, resolve_country
-from services.property_catalog import resolve_label_language, validate_selection
-from services.sparql_builder import QUERY_LIMIT, build_query
+from services.property_catalog import (
+    MAX_QUERY_LIMIT,
+    QUERY_LIMIT,
+    resolve_label_language,
+    validate_selection,
+)
+from services.sparql_builder import build_query
 from services.task_types import build_tasks
 from services.cache_service import (
     VALID_DIFFICULTIES,
@@ -24,21 +29,21 @@ logger = logging.getLogger(__name__)
 
 task_routes = Blueprint('tasks', __name__)
 
-DEFAULT_LIMIT = 20
-MAX_LIMIT = 20
+
 
 
 # ================= HELPERS =================
 def _parse_paging():
-
     try:
-        limit = int(request.args.get('limit', DEFAULT_LIMIT))
+        limit = int(request.args.get('limit', QUERY_LIMIT))
         raw_cursor = request.args.get('cursor')
     except ValueError:
         raise ValueError("limit and cursor must be integers")
 
-    if limit < 1 or limit > MAX_LIMIT:
-        raise ValueError(f"limit must be between 1 and {MAX_LIMIT}")
+    if limit < 1 or limit > MAX_QUERY_LIMIT:
+        raise ValueError(
+            f"limit must be between 1 and {MAX_QUERY_LIMIT}"
+        )
 
     try:
         cursor = int(raw_cursor) if raw_cursor not in (None, "", "null") else None
@@ -49,7 +54,6 @@ def _parse_paging():
         raise ValueError("cursor must be 0 or greater")
 
     return limit, cursor
-
 
 def _json_response(payload, cache_status=None):
     response = jsonify(payload)
@@ -308,7 +312,6 @@ def list_campaigns():
 def run_campaign(campaign_id):
 
     try:
-
         campaigns = get_campaigns()
         campaign = next((c for c in campaigns if c["id"] == campaign_id), None)
 
@@ -330,13 +333,16 @@ def run_campaign(campaign_id):
                 raise ValueError("Invalid campaign cursor")
         else:
             cursor = None
+
         try:
             limit = int(request.args.get("limit", QUERY_LIMIT))
         except ValueError:
             raise ValueError("Invalid campaign limit")
-        if not 1 <= limit <= QUERY_LIMIT:
-            raise ValueError(f"Campaign limit must be between 1 and {QUERY_LIMIT}")
 
+        if not 1 <= limit <= MAX_QUERY_LIMIT:
+            raise ValueError(
+                f"Campaign limit must be between 1 and {MAX_QUERY_LIMIT}"
+            )
         all_tasks = []
         seen = set()
 

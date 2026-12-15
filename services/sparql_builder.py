@@ -8,6 +8,8 @@ implemented rule is enough to make a new missing-property task discoverable.
 from services.country_service import resolve_country
 from services.property_catalog import (
     TOPICS as TOPIC_DEFINITIONS,
+    QUERY_LIMIT,
+    MAX_QUERY_LIMIT,
     applicable_properties,
     applicable_topics,
     gap_sparql,
@@ -35,8 +37,7 @@ TASK_TYPE_FILTERS = {
 
 # Each SPARQL query returns at most one batch. OFFSET is used only by the
 # background discovery job; interactive requests read the local task pool.
-QUERY_LIMIT = 20
-MAX_QUERY_LIMIT = 20
+
 
 # Very large occupations (for example association football players) time out on
 # WDQS when the gap filter is applied to the whole class. A bounded candidate

@@ -24,6 +24,47 @@ from typing import Any, Iterable, Optional
 logger = logging.getLogger(__name__)
 
 CATALOG_VERSION = 1
+# ================= QUERY LIMIT CONFIGURATION =================
+
+DEFAULT_QUERY_LIMIT = 20
+MAX_QUERY_LIMIT = 20
+QUERY_LIMIT_ENV = "SCOUT_QUERY_LIMIT"
+
+
+def _configured_query_limit() -> int:
+    """Read a safe query limit from the environment."""
+    raw = os.environ.get(QUERY_LIMIT_ENV)
+
+    if raw is None or not raw.strip():
+        return DEFAULT_QUERY_LIMIT
+
+    try:
+        limit = int(raw)
+    except ValueError:
+        logger.warning(
+            "%s=%r is not a valid integer; using %s",
+            QUERY_LIMIT_ENV, raw, DEFAULT_QUERY_LIMIT,
+        )
+        return DEFAULT_QUERY_LIMIT
+
+    if limit < 1:
+        logger.warning(
+            "%s must be at least 1; using %s",
+            QUERY_LIMIT_ENV, DEFAULT_QUERY_LIMIT,
+        )
+        return DEFAULT_QUERY_LIMIT
+
+    if limit > MAX_QUERY_LIMIT:
+        logger.warning(
+            "%s=%s exceeds the maximum; using %s",
+            QUERY_LIMIT_ENV, limit, MAX_QUERY_LIMIT,
+        )
+        return MAX_QUERY_LIMIT
+
+    return limit
+
+
+QUERY_LIMIT = _configured_query_limit()
 
 CATEGORY_CLAIM = "claim"
 CATEGORY_DESCRIPTION = "description"
