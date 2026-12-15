@@ -8,9 +8,14 @@ import requests
 WIKIDATA_API_URL = "https://www.wikidata.org/w/api.php"
 USER_AGENT = "Scout/1.0 (https://scout.toolforge.org)"
 TIMEOUT = 15
-PAGE_LIMIT = 500
+PAGE_LIMIT = 50
+LEGACY_PAGE_LIMIT = 500
 MAX_PAGES = 5
 DISPLAY_LIMIT = 50
+
+
+class ContinuationExpiredError(ValueError):
+    """Raised when Wikidata no longer accepts a contribution continuation."""
 
 
 def _encode_title(value):
@@ -35,14 +40,15 @@ def _format_timestamp(value):
     return parsed.strftime("%d %b %Y, %H:%M") + " UTC"
 
 
-def fetch_contributions(
+def fetch_contribution_page(
     username,
     visits=None,
     page_limit=PAGE_LIMIT,
     max_pages=MAX_PAGES,
     display_limit=DISPLAY_LIMIT,
+    continuation=None,
 ):
-    """Return bounded recent edits, optionally matching Scout task visits."""
+    """Fetch one bounded, filtered page and return its Wikidata continuation."""
     params = {
         "action": "query",
         "list": "usercontribs",
@@ -52,8 +58,12 @@ def fetch_contributions(
         "format": "json",
         "formatversion": "2",
     }
+    current_continuation = dict(continuation) if continuation else None
+    if current_continuation:
+        params.update(current_continuation)
 
     result = []
+    seen_revisions = set()
     for _ in range(max_pages):
         response = requests.get(
             WIKIDATA_API_URL,
@@ -63,6 +73,14 @@ def fetch_contributions(
         )
         response.raise_for_status()
         data = response.json() or {}
+        api_error = data.get("error")
+        if api_error:
+            code = api_error.get("code") if isinstance(api_error, dict) else None
+            if current_continuation and code in {"badcontinue", "invalidparam"}:
+                raise ContinuationExpiredError(
+                    "Wikidata no longer accepts this continuation."
+                )
+            raise ValueError("Wikidata returned an error while loading contributions.")
 
         items = (data.get("query") or {}).get("usercontribs") or []
         for item in items:
@@ -77,6 +95,12 @@ def fetch_contributions(
                     continue
 
             revid = item.get("revid")
+            revision_key = str(revid) if revid is not None else None
+            if revision_key is not None and revision_key in seen_revisions:
+                continue
+            if revision_key is not None:
+                seen_revisions.add(revision_key)
+
             page_url = _page_url(title)
             result.append(
                 {
@@ -93,12 +117,42 @@ def fetch_contributions(
                     "sizediff": item.get("sizediff"),
                 }
             )
-            if len(result) >= display_limit:
-                return result
 
-        continuation = data.get("continue")
-        if not continuation or not items:
+        next_continuation = data.get("continue")
+        if not next_continuation:
+            return result, None
+        if (
+            not isinstance(next_continuation, dict)
+            or not all(
+                isinstance(key, str) and isinstance(value, str)
+                for key, value in next_continuation.items()
+            )
+        ):
+            raise ValueError("Wikidata returned an invalid continuation.")
+        if next_continuation == current_continuation:
+            raise ValueError("Wikidata repeated a contribution continuation.")
+
+        current_continuation = next_continuation
+        if not items or len(result) >= display_limit:
             break
-        params.update(continuation)
+        params.update(current_continuation)
 
-    return result
+    return result, current_continuation
+
+
+def fetch_contributions(
+    username,
+    visits=None,
+    page_limit=LEGACY_PAGE_LIMIT,
+    max_pages=MAX_PAGES,
+    display_limit=DISPLAY_LIMIT,
+):
+    """Return bounded recent edits, optionally matching Scout task visits."""
+    items, _ = fetch_contribution_page(
+        username,
+        visits=visits,
+        page_limit=page_limit,
+        max_pages=max_pages,
+        display_limit=display_limit,
+    )
+    return items[:display_limit]

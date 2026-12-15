@@ -105,6 +105,10 @@ definitions, privacy exclusions, and retention. The public campaign listing
 also shows a signed-in editor's own recent opened and contribution-matched
 completed task counts; anonymous browsing remains available without personal
 activity requests.
+The signed-in contributions page paginates Wikidata's user-contribution
+history while retaining its filter to items opened from Scout. Page links use
+short-lived signed continuation cursors; expired cursors safely restart at the
+latest edits.
 
 ## If tasks do not load
 
