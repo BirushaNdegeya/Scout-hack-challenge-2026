@@ -1,6 +1,7 @@
 """Build the data shown on the individual task detail page."""
 
 import re
+from typing import Optional, TypedDict
 
 from services.property_catalog import (
     get_property,
@@ -15,7 +16,22 @@ MAX_COUNTRY_LENGTH = 120
 MAX_TOPIC_LENGTH = 50
 
 
-def _clean_text(value, field, max_length):
+class TaskDetail(TypedDict):
+    qid: str
+    label: str
+    country: Optional[str]
+    topic: Optional[str]
+    task_type: str
+    property: str
+    message: str
+    explanation: str
+    action: str
+    hint: Optional[str]
+    difficulty: str
+    wikidata_url: str
+
+
+def _clean_text(value: object, field: str, max_length: int) -> Optional[str]:
     if value is None:
         return None
     if not isinstance(value, str):
@@ -25,7 +41,13 @@ def _clean_text(value, field, max_length):
     return " ".join(value.split()) or None
 
 
-def build_task_detail(qid, task_type, label=None, country=None, topic=None):
+def build_task_detail(
+    qid: str,
+    task_type: str,
+    label: Optional[str] = None,
+    country: Optional[str] = None,
+    topic: Optional[str] = None,
+) -> TaskDetail:
     """Return the display data for one task, or raise ValueError if invalid."""
     if not isinstance(qid, str) or not QID_PATTERN.fullmatch(qid):
         raise ValueError("Invalid Wikidata item ID.")
@@ -37,24 +59,24 @@ def build_task_detail(qid, task_type, label=None, country=None, topic=None):
     if not task_definition or not task_definition.generation.is_implemented():
         raise ValueError("Unknown task type.")
 
-    label = _clean_text(label, "Task label", MAX_LABEL_LENGTH)
-    country = _clean_text(country, "Country label", MAX_COUNTRY_LENGTH)
-    topic = _clean_text(topic, "Topic", MAX_TOPIC_LENGTH)
+    clean_label = _clean_text(label, "Task label", MAX_LABEL_LENGTH)
+    clean_country = _clean_text(country, "Country label", MAX_COUNTRY_LENGTH)
+    clean_topic = _clean_text(topic, "Topic", MAX_TOPIC_LENGTH)
 
     topic_label = None
-    if topic and topic != "all":
-        topic_definition = get_topic(topic)
+    if clean_topic and clean_topic != "all":
+        topic_definition = get_topic(clean_topic)
         if (
             not topic_definition
-            or not property_applies_to_topic(task_type, topic)
+            or not property_applies_to_topic(task_type, clean_topic)
         ):
             raise ValueError("Task type does not apply to the requested topic.")
         topic_label = topic_definition.label
 
     return {
         "qid": qid,
-        "label": label or qid,
-        "country": country,
+        "label": clean_label or qid,
+        "country": clean_country,
         "topic": topic_label,
         "task_type": task_definition.key,
         "property": task_definition.display_label,

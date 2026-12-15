@@ -1,7 +1,9 @@
 import logging
 from datetime import datetime, timezone
+from typing import Any, Mapping, Optional
 
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, Response, jsonify, request, session
+from flask.typing import ResponseReturnValue
 
 from services.campaign_analytics import record_campaign_task_open
 from services.campaigns import (
@@ -38,9 +40,11 @@ MAX_LIMIT = 20
 
 DIFFICULTY_ORDER = {"beginner": 0, "intermediate": 1, "general": 2}
 
+TaskRecord = dict[str, Any]
+
 
 # ================= HELPERS =================
-def _parse_paging():
+def _parse_paging() -> tuple[int, Optional[int]]:
 
     try:
         limit = int(request.args.get('limit', DEFAULT_LIMIT))
@@ -51,10 +55,13 @@ def _parse_paging():
     if limit < 1 or limit > MAX_LIMIT:
         raise ValueError(f"limit must be between 1 and {MAX_LIMIT}")
 
-    try:
-        cursor = int(raw_cursor) if raw_cursor not in (None, "", "null") else None
-    except ValueError:
-        raise ValueError("cursor must be an integer")
+    if raw_cursor is None or raw_cursor in ("", "null"):
+        cursor = None
+    else:
+        try:
+            cursor = int(raw_cursor)
+        except ValueError:
+            raise ValueError("cursor must be an integer")
 
     if cursor is not None and cursor < 0:
         raise ValueError("cursor must be 0 or greater")
@@ -62,19 +69,28 @@ def _parse_paging():
     return limit, cursor
 
 
-def _json_response(payload, cache_status=None):
+def _json_response(
+    payload: Any,
+    cache_status: Optional[str] = None,
+) -> Response:
     response = jsonify(payload)
     if cache_status:
         response.headers["X-Scout-Cache"] = cache_status
     return response
 
 
-def _label_language():
+def _label_language() -> str:
     """Validated label language from ``?lang=``; unsupported -> default."""
     return resolve_label_language(request.args.get('lang'))
 
 
-def _query_wikidata(resolved, topic, task_type, limit, language):
+def _query_wikidata(
+    resolved: Mapping[str, Any],
+    topic: str,
+    task_type: str,
+    limit: int,
+    language: str,
+) -> list[TaskRecord]:
     """Fetch the requested batch directly from WDQS for interactive searches."""
     query = build_query(
         resolved["qid"],
@@ -91,7 +107,7 @@ def _query_wikidata(resolved, topic, task_type, limit, language):
     return tasks
 
 
-def _stable_task_key(task):
+def _stable_task_key(task: Mapping[str, Any]) -> tuple[str, str, str]:
     return (
         str(task.get("qid") or "").strip().casefold(),
         str(task.get("taskType") or "").strip().casefold(),
@@ -99,7 +115,7 @@ def _stable_task_key(task):
     )
 
 
-def _task_fetched_at(task):
+def _task_fetched_at(task: Mapping[str, Any]) -> Optional[datetime]:
     value = task.get("fetchedAt")
     if not isinstance(value, str) or not value.strip():
         return None
@@ -115,33 +131,33 @@ def _task_fetched_at(task):
         return None
 
 
-def _sort_tasks(tasks, sort_by):
+def _sort_tasks(tasks: list[TaskRecord], sort_by: str) -> list[TaskRecord]:
     """Sort a live WDQS batch with the same rules as the cached pool."""
     if sort_by == "title":
-        def title_key(task):
+        def title_key(task: Mapping[str, Any]) -> tuple[int, str, tuple[str, str, str]]:
             label = task.get("label")
-            has_label = isinstance(label, str) and bool(label.strip())
-            return (
-                0 if has_label else 1,
-                label.strip().casefold() if has_label else "",
-                _stable_task_key(task),
-            )
+            if isinstance(label, str) and label.strip():
+                return (0, label.strip().casefold(), _stable_task_key(task))
+            return (1, "", _stable_task_key(task))
 
         return sorted(tasks, key=title_key)
 
     if sort_by == "difficulty":
-        def difficulty_key(task):
+        def difficulty_key(
+            task: Mapping[str, Any],
+        ) -> tuple[int, int, str, tuple[str, str, str]]:
             value = task.get("difficulty")
-            has_value = isinstance(value, str) and bool(value.strip())
-            value = value.strip().casefold() if has_value else ""
-            if value in DIFFICULTY_ORDER:
-                return (0, DIFFICULTY_ORDER[value], "", _stable_task_key(task))
-            return (1 if has_value else 2, 0, value, _stable_task_key(task))
+            if isinstance(value, str) and value.strip():
+                normalized = value.strip().casefold()
+                if normalized in DIFFICULTY_ORDER:
+                    return (0, DIFFICULTY_ORDER[normalized], "", _stable_task_key(task))
+                return (1, 0, normalized, _stable_task_key(task))
+            return (2, 0, "", _stable_task_key(task))
 
         return sorted(tasks, key=difficulty_key)
 
     if sort_by == "freshness":
-        def freshness_key(task):
+        def freshness_key(task: Mapping[str, Any]) -> tuple[int, float, tuple[str, str, str]]:
             fetched_at = _task_fetched_at(task)
             if fetched_at is None:
                 return (1, 0, _stable_task_key(task))
@@ -154,7 +170,7 @@ def _sort_tasks(tasks, sort_by):
 
 # ================= LIST COUNTRIES =================
 @task_routes.route('/countries', methods=['GET'])
-def list_countries():
+def list_countries() -> ResponseReturnValue:
     """Serve the cached country list; the scheduled job refreshes it."""
     try:
         return jsonify(get_countries())
@@ -166,7 +182,7 @@ def list_countries():
 # ================= NORMAL TASK GENERATOR =================
 @task_routes.route('/', methods=['GET'])
 @task_routes.route('', methods=['GET'])
-def get_tasks():
+def get_tasks() -> ResponseReturnValue:
 
     country = request.args.get('country', 'all')
     topic = request.args.get('topic', 'all')
@@ -347,7 +363,7 @@ def get_tasks():
 
 # ================= TRACK SCOUT TASK VISITS =================
 @task_routes.route('/visits', methods=['POST'])
-def track_visit():
+def track_visit() -> ResponseReturnValue:
     user = session.get('user')
     if not user:
         return '', 204
@@ -388,7 +404,7 @@ def track_visit():
 
 # ================= LIST CAMPAIGNS =================
 @task_routes.route('/campaigns', methods=['GET'])
-def list_campaigns():
+def list_campaigns() -> ResponseReturnValue:
     campaigns = get_campaigns(
         status=request.args.get("status"),
         search=request.args.get("search"),
@@ -433,7 +449,7 @@ def list_campaigns():
 
 # ================= RUN CAMPAIGN =================
 @task_routes.route('/campaign/<campaign_id>', methods=['GET'])
-def run_campaign(campaign_id):
+def run_campaign(campaign_id: str) -> ResponseReturnValue:
 
     try:
 
@@ -506,7 +522,7 @@ def run_campaign(campaign_id):
 
 # ================= REFRESH CAMPAIGN TASKS =================
 @task_routes.route("/campaign/<campaign_id>/refresh", methods=["POST"])
-def refresh_campaign(campaign_id):
+def refresh_campaign(campaign_id: str) -> ResponseReturnValue:
     try:
         campaign = next(
             (item for item in get_campaigns() if item["id"] == campaign_id),
