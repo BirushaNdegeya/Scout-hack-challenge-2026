@@ -431,6 +431,11 @@ personal 90-day activity summary on the public campaigns page. See
 [Campaign analytics export](docs/campaign-analytics-export.md) for included
 metrics, access checks, privacy guarantees, and retention.
 
+The signed-in `/contributions` page paginates Wikidata's user-contribution
+history while retaining its filter to items opened from Scout. Next and previous
+links use short-lived signed continuation cursors; expired or invalid cursors
+safely restart at the latest edits with a notice.
+
 ## Troubleshooting
 
 Use these checks when Scout does not start, returns no tasks, or cannot connect
