@@ -49,7 +49,7 @@
 
         <form id="taskForm">
             <div>
-                <label for="country">Country</label>
+                <label for="country">Country or region</label>
                 <select id="country" name="country">
                     <option value="Q1033" selected>Nigeria</option>
                 </select>
@@ -157,6 +157,7 @@ let paging = {
 };
 
 const FALLBACK_COUNTRIES = [
+    { qid: "Q15", name: "Africa", iso2: null, kind: "region" },
     { qid: "Q1033", name: "Nigeria", iso2: null },
     { qid: "Q117", name: "Ghana", iso2: null },
     { qid: "Q114", name: "Kenya", iso2: null }
@@ -267,12 +268,32 @@ async function loadCountries() {
 
     select.innerHTML = "";
 
-    countries.filter(c => c.qid === "Q1033").forEach(c => {
-        const option = document.createElement("option");
-        option.value = c.qid;
-        option.textContent = c.name;
-        select.appendChild(option);
-    });
+    const regionChoices = countries.filter(c => c.kind === "region");
+    const countryChoices = countries.filter(c => c.qid === "Q1033");
+
+    if (regionChoices.length) {
+        const regionGroup = document.createElement("optgroup");
+        regionGroup.label = "Regions";
+        regionChoices.forEach(region => {
+            const option = document.createElement("option");
+            option.value = region.qid;
+            option.textContent = region.name;
+            regionGroup.appendChild(option);
+        });
+        select.appendChild(regionGroup);
+    }
+
+    if (countryChoices.length) {
+        const countryGroup = document.createElement("optgroup");
+        countryGroup.label = "Countries";
+        countryChoices.forEach(country => {
+            const option = document.createElement("option");
+            option.value = country.qid;
+            option.textContent = country.name;
+            countryGroup.appendChild(option);
+        });
+        select.appendChild(countryGroup);
+    }
 
     if (!select.options.length) {
         const option = document.createElement("option");

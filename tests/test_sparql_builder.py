@@ -1,5 +1,6 @@
 import pytest
 
+from database.db import ensure_schema
 from services.property_catalog import (
     PROPERTIES,
     property_applies_to_topic,
@@ -50,6 +51,39 @@ def test_query_africa_wide():
     query = build_query("africa", "writers", "missing_birthdate")
     assert "wdt:P27 ?ctry" in query
     assert "wdt:P30 wd:Q15" in query
+
+
+def test_query_for_cached_region_uses_bounded_member_list(temp_db):
+    import sqlite3
+
+    ensure_schema()
+    conn = sqlite3.connect(temp_db)
+    conn.execute(
+        "INSERT INTO countries (qid, name, iso2) VALUES ('Q148', 'China', 'CN')"
+    )
+    conn.execute(
+        "INSERT INTO countries (qid, name, iso2) VALUES ('Q17', 'Japan', 'JP')"
+    )
+    conn.executemany(
+        """
+        INSERT INTO country_regions (country_qid, region_qid)
+        VALUES (?, 'Q48')
+        """,
+        [("Q148",), ("Q17",)],
+    )
+    conn.commit()
+    conn.close()
+
+    query = build_query("Asia", "writers", "missing_birthdate")
+
+    assert "VALUES ?ctry { wd:Q148 wd:Q17 }" in query
+    assert "wdt:P27 ?ctry" in query
+    assert f"LIMIT {QUERY_LIMIT}" in query
+
+
+def test_query_for_uncached_region_fails_actionably(temp_db):
+    with pytest.raises(ValueError, match="No cached country membership"):
+        build_query("Europe", "writers", "missing_birthdate")
 
 
 @pytest.mark.parametrize("country,topic,task_type", [

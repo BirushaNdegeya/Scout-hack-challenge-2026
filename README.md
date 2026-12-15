@@ -41,6 +41,13 @@ can be sorted by task title, difficulty, or freshness; missing sort metadata
 appears last, with task IDs providing a deterministic tie-breaker.
 Selecting a task title opens a detail page with its Wikidata item, missing
 property, editing guidance, and a direct link to edit the item on Wikidata.
+Country selection includes Africa and any other continent with cached country
+membership. The background country refresh caches Wikidata continent (P30)
+membership; region searches use at most 100 cached member countries per query.
+Africa remains available from the bundled country list and keeps its existing
+continent query. Use `resolve_region()` and `get_region_countries()` in
+`services/country_service.py` to resolve regions and retrieve bounded cached
+membership.
 
 ## Run tests
 

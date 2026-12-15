@@ -103,6 +103,17 @@ def ensure_schema():
         iso2 TEXT
     )
     """)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS country_regions (
+        country_qid TEXT NOT NULL REFERENCES countries(qid) ON DELETE CASCADE,
+        region_qid TEXT NOT NULL,
+        PRIMARY KEY (country_qid, region_qid)
+    )
+    """)
+    cursor.execute("""
+    CREATE INDEX IF NOT EXISTS idx_country_regions_region
+    ON country_regions (region_qid, country_qid)
+    """)
 
     # ================= CAMPAIGNS =================
     cursor.execute("""

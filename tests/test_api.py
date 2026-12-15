@@ -81,6 +81,37 @@ def test_countries_returns_seed_with_africa_first(client, monkeypatch):
     assert any(c["qid"] == "Q1033" and c["iso2"] == "NG" for c in body)
 
 
+def test_countries_endpoint_exposes_cached_regions(client, temp_db):
+    from database.db import ensure_schema
+
+    ensure_schema()
+    conn = sqlite3.connect(temp_db)
+    conn.execute(
+        "INSERT INTO countries (qid, name, iso2) VALUES ('Q148', 'China', 'CN')"
+    )
+    conn.execute(
+        """
+        INSERT INTO country_regions (country_qid, region_qid)
+        VALUES ('Q148', 'Q48')
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    response = client.get("/api/tasks/countries")
+    body = response.get_json()
+
+    assert response.status_code == 200
+    assert body[0]["qid"] == "Q15"
+    assert {
+        "qid": "Q48",
+        "name": "Asia",
+        "iso2": None,
+        "kind": "region",
+    } in body
+    assert {"qid": "Q148", "name": "China", "iso2": "CN"} in body
+
+
 def test_all_filter_defaults_serve_the_pool(client, monkeypatch):
     tasks = [{
         "qid": "Q77",
@@ -861,6 +892,8 @@ def test_home_page_restores_campaign_and_account_navigation(client):
     assert b'href="/#finder" aria-current="page">Task finder</a>' in res.data
     assert b'href="/auth/login?next=/"' in res.data
     assert b'<form id="taskForm">' in res.data
+    assert b"Country or region" in res.data
+    assert b'kind === "region"' in res.data
     assert b'<select id="difficulty" name="difficulty">' in res.data
     assert b'<select id="sort" name="sort">' in res.data
 

@@ -6,11 +6,15 @@ from services import country_service
 from utils.fetcher import FetchError
 
 
-def wdqs_binding(qid, label, code=None):
+def wdqs_binding(qid, label, code=None, region=None):
     row = {"country": {"value": f"http://www.wikidata.org/entity/{qid}"},
            "countryLabel": {"value": label}}
     if code:
         row["code"] = {"value": code}
+    if region:
+        row["region"] = {
+            "value": f"http://www.wikidata.org/entity/{region}"
+        }
     return row
 
 
@@ -31,6 +35,15 @@ def test_get_countries_includes_africa_entry_first(temp_db):
 
     assert countries[0]["qid"] == "Q15"
     assert countries[0]["name"] == "Africa"
+
+
+def test_region_resolves_by_name_slug_and_qid(temp_db):
+    assert country_service.resolve_region("North America")["qid"] == "Q49"
+    assert country_service.resolve_region("north_america")["qid"] == "Q49"
+    assert country_service.resolve_region("wd:Q48")["name"] == "Asia"
+    assert country_service.resolve_country("africa")["qid"] == "Q15"
+    assert country_service.resolve_country("europe")["qid"] == "Q46"
+    assert country_service.resolve_region("Atlantis") is None
 
 
 def test_get_countries_prefers_database_over_seed(temp_db):
@@ -72,6 +85,62 @@ def test_refresh_countries_accepts_full_list(temp_db, monkeypatch):
     countries = country_service.get_countries(include_africa=False)
     assert {c["qid"] for c in countries} == {f"Q{1000 + i}" for i in range(150)} | {"Q16"}
     assert country_service.resolve_country("Canada")["qid"] == "Q16"
+
+
+def test_refresh_countries_caches_region_memberships(temp_db, monkeypatch):
+    rows = [
+        wdqs_binding(
+            f"Q{1000 + i}",
+            f"Country {i}",
+            region="Q48" if i < 3 else "Q46" if i < 6 else None,
+        )
+        for i in range(150)
+    ]
+    rows.append(wdqs_binding("Q1000", "Country 0", region="Q46"))
+    monkeypatch.setattr(country_service, "run_query", lambda query: rows)
+
+    saved = country_service.refresh_countries()
+    asia = country_service.get_region_countries("asia")
+    europe = country_service.get_region_countries("wd:Q46")
+
+    assert len(saved) == 150
+    assert [country["qid"] for country in asia] == ["Q1000", "Q1001", "Q1002"]
+    assert {country["qid"] for country in europe} == {
+        "Q1000",
+        "Q1003",
+        "Q1004",
+        "Q1005",
+    }
+    assert {region["qid"] for region in country_service.get_regions()} == {
+        "Q15",
+        "Q46",
+        "Q48",
+    }
+
+
+def test_region_membership_is_bounded(temp_db):
+    country_service.get_countries(include_africa=False)
+    conn = sqlite3.connect(temp_db)
+    conn.executemany(
+        "INSERT INTO countries (qid, name, iso2) VALUES (?, ?, NULL)",
+        [(f"Q{1000 + i}", f"Country {i}") for i in range(
+            country_service.MAX_REGION_COUNTRIES + 1
+        )],
+    )
+    conn.executemany(
+        """
+        INSERT INTO country_regions (country_qid, region_qid)
+        VALUES (?, 'Q48')
+        """,
+        [(f"Q{1000 + i}",) for i in range(
+            country_service.MAX_REGION_COUNTRIES + 1
+        )],
+    )
+    conn.commit()
+    conn.close()
+
+    with pytest.raises(ValueError, match="more than 100 cached countries"):
+        country_service.get_region_countries("Asia")
 
 
 def test_refresh_countries_failure_preserves_last_good_cache(temp_db, monkeypatch):
