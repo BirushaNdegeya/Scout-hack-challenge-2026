@@ -321,6 +321,27 @@ def main():
                         default=WORKER_SWEEP_QUERIES,
                         help="Routine sweeps per worker hour")
     args = parser.parse_args()
+        if args.apply and not args.cleanup_orphaned:
+        parser.error("--apply requires --cleanup-orphaned")
+
+    if args.cleanup_orphaned:
+        ensure_schema()
+
+        if args.apply:
+            deleted = delete_orphaned_tasks()
+            print(f"Cleanup applied. Deleted {deleted} orphaned task rows.")
+        else:
+            count = count_orphaned_tasks()
+            print(
+                f"Dry run: {count} orphaned task rows would be deleted. "
+                "No records were changed."
+            )
+
+        print(
+            "Backup note: Back up the SQLite database before applying. "
+            "Restore that backup if you need to roll back."
+        )
+        return
 
     ensure_schema()
     _refresh_country_cache()
