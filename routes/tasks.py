@@ -171,9 +171,9 @@ def _sort_tasks(tasks: list[TaskRecord], sort_by: str) -> list[TaskRecord]:
 # ================= LIST COUNTRIES =================
 @task_routes.route('/countries', methods=['GET'])
 def list_countries() -> ResponseReturnValue:
-    """Serve the cached country list; the scheduled job refreshes it."""
+    """Serve the cached country and region list; the scheduled job refreshes it."""
     try:
-        return jsonify(get_countries())
+        return jsonify(get_countries(include_regions=True))
     except Exception as e:
         logger.exception("Failed to list countries")
         return jsonify({"error": "Failed to list countries"}), 500
@@ -215,8 +215,9 @@ def get_tasks() -> ResponseReturnValue:
 
         if not resolved:
             raise ValueError(
-                f"Unknown country: '{country}'. Use 'all', a country name or QID "
-                f"(e.g. 'nigeria', 'Q1033'), or 'africa' for the whole continent"
+                f"Unknown country or region: '{country}'. Use 'all', a country "
+                "name or QID (e.g. 'nigeria', 'Q1033'), or a cached region "
+                "name such as 'africa' or 'asia'."
             )
 
         country_name = resolved["name"]

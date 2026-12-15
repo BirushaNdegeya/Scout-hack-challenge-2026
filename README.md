@@ -45,6 +45,15 @@ Selecting a task title opens a task detail page with the Wikidata item, the
 missing property, editing guidance, and a direct link to edit the item on
 Wikidata.
 
+The country selector also accepts continents. The scheduled country refresh
+caches Wikidata continent (P30) membership, so the finder can search cached
+regions such as Asia, Europe, North America, South America, Oceania, and
+Antarctica. Africa remains available from the bundled country list even before
+the first refresh. Region searches are capped at 100 cached member countries;
+a region with more cached members is rejected rather than building an
+unbounded query. `resolve_region()` and `get_region_countries()` in
+`services/country_service.py` expose the same cache to other callers.
+
 ## Run tests
 
 With the virtual environment activated:
@@ -182,7 +191,7 @@ The trailing slash is optional. Supported query parameters are:
 
 | Parameter | Description | Default |
 | --- | --- | --- |
-| `country` | Country name or Wikidata QID. Use `all` for all countries, or `africa` for the continent. | `all` |
+| `country` | Country name or Wikidata QID, or a cached region such as `africa` or `asia`. Use `all` for all countries. | `all` |
 | `topic` | Topic filter, or `all`. | `all` |
 | `type` | Missing-property task type, or `any`. | `any` |
 | `difficulty` | Optional difficulty: `beginner`, `intermediate`, or `general`. | No filter |

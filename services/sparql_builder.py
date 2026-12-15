@@ -5,7 +5,12 @@ There are no per-property query branches: adding a PropertyDef with an
 implemented rule is enough to make a new missing-property task discoverable.
 """
 
-from services.country_service import resolve_country
+from services.country_service import (
+    AFRICA,
+    get_region_countries,
+    resolve_country,
+    resolve_region,
+)
 from services.property_catalog import (
     TOPICS as TOPIC_DEFINITIONS,
     applicable_properties,
@@ -58,10 +63,23 @@ def supports_all_countries():
 def _country_clause_for(resolved_country):
     if resolved_country["qid"] == "ALL":
         return ""
-    if resolved_country["qid"] == "Q15":
+    region = resolve_region(resolved_country["qid"])
+    if region and region["qid"] == AFRICA["qid"]:
         return (
             "  ?item wdt:P27 ?ctry.\n"
             "  ?ctry wdt:P30 wd:Q15."
+        )
+    if region:
+        members = get_region_countries(region["qid"])
+        if not members:
+            raise ValueError(
+                f"No cached country membership is available for {region['name']}. "
+                "Refresh the country cache and try again."
+            )
+        member_qids = " ".join(f"wd:{country['qid']}" for country in members)
+        return (
+            f"  VALUES ?ctry {{ {member_qids} }}\n"
+            "  ?item wdt:P27 ?ctry."
         )
     return f"  ?item wdt:P27 wd:{resolved_country['qid']}."
 
@@ -221,8 +239,9 @@ def build_query(country, topic, task_type, limit=QUERY_LIMIT, offset=0,
     resolved = resolve_country(country)
     if not resolved:
         raise ValueError(
-            f"Unknown country: '{country}'. Use 'all', a country name or QID "
-            f"(e.g. 'nigeria', 'Q1033'), or 'africa' for the whole continent"
+            f"Unknown country or region: '{country}'. Use 'all', a country "
+            "name or QID (e.g. 'nigeria', 'Q1033'), or a cached region name "
+            "such as 'africa' or 'asia'."
         )
 
     country_clause = _country_clause_for(resolved)
