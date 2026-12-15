@@ -82,6 +82,31 @@ python -m pytest
 
 The tests use mocked Wikidata responses and do not require network access.
 
+### Browser end-to-end smoke test
+
+`tests/test_browser_smoke.py` starts the Flask application against a temporary
+SQLite database and drives the task finder in headless Chromium with Playwright.
+The finder API is served by an in-test mock endpoint, so the test does not call
+live Wikidata or require network access. It covers app startup, finder
+submission, the loading state, successful results, and the fallback shown when
+WDQS is unavailable.
+
+Install the development requirements and a Playwright browser once:
+
+```bash
+pip install -r requirements-dev.txt
+python -m playwright install chromium
+```
+
+On Linux, `python -m playwright install --with-deps chromium` also installs
+required system libraries. If Playwright's Chromium is missing, the test falls
+back to an installed Google Chrome or Microsoft Edge; if no compatible browser
+is available it skips with installation instructions. Run it directly with:
+
+```bash
+python -m pytest tests/test_browser_smoke.py
+```
+
 ## Static type checking
 
 With the development requirements installed, run:
