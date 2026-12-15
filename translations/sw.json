@@ -26,6 +26,8 @@
 	"scout-label-fallback": "Bado hakuna lebo katika lugha yako",
 	"scout-gap-language": "Ongeza maelezo kwa $1",
 	"scout-finder-all-countries": "Nchi zote",
+	"scout-topic-all-help": "Tafuta kazi katika mada zote zinazotumika.",
+	"scout-topic-entity-types": "Aina ya kipengele: $1.",
 	"scout-finder-difficulty": "Ugumu",
 	"scout-difficulty-any": "Ugumu wowote",
 	"scout-difficulty-beginner": "Mwanzo",

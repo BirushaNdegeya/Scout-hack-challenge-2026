@@ -361,6 +361,11 @@ the `person` entity type, representing a human being (`Q5`).
 Each topic definition specifies its supported entity types. This allows Scout
 to determine which properties are relevant to items returned for that topic.
 
+Topic labels, descriptions, and entity types are exposed directly from the
+catalog at `GET /api/tasks/topics` and rendered as help text under the finder's
+topic selector. Query building, selector options, and validation all read the
+same catalog; unsupported topic values are rejected.
+
 ### How property applicability works
 
 Each `PropertyDef` contains `entity_types` and `topics`:

@@ -48,6 +48,7 @@ from services.property_catalog import (
     property_descriptions,
     property_options,
     task_labels,
+    topic_metadata,
     topic_options,
 )
 
@@ -93,6 +94,7 @@ app.register_blueprint(task_detail_routes)
 def inject_property_catalog():
     return {
         "topic_options": topic_options(),
+        "topic_metadata_json": topic_metadata(),
         "property_options": property_options(),
         "property_topics_json": property_applicability_map(),
         "property_descriptions": property_descriptions(),

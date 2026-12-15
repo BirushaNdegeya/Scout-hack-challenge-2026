@@ -13,7 +13,11 @@ from services.campaigns import (
     get_editor_campaign_activity,
 )
 from services.country_service import get_countries, resolve_country
-from services.property_catalog import resolve_label_language, validate_selection
+from services.property_catalog import (
+    resolve_label_language,
+    topic_metadata,
+    validate_selection,
+)
 from services.sparql_builder import QUERY_LIMIT, build_query
 from services.task_types import build_tasks
 from services.cache_service import (
@@ -177,6 +181,13 @@ def list_countries() -> ResponseReturnValue:
     except Exception as e:
         logger.exception("Failed to list countries")
         return jsonify({"error": "Failed to list countries"}), 500
+
+
+# ================= LIST TOPICS =================
+@task_routes.route('/topics', methods=['GET'])
+def list_topics() -> ResponseReturnValue:
+    """Expose topic selector metadata directly from the property catalog."""
+    return jsonify(topic_metadata())
 
 
 # ================= NORMAL TASK GENERATOR =================

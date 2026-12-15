@@ -23,6 +23,8 @@
 	"scout-label-fallback": "Tooltip on the small language-code badge (e.g. \"EN\") shown next to a Wikidata item's name when the item has no label in the interface language, so another language's label is shown instead.",
 	"scout-gap-language": "Tooltip on the language name shown after \"Description\" on a task card. $1 is the language name.",
 	"scout-finder-all-countries": "Option in the country dropdown that searches every country.",
+	"scout-topic-all-help": "Help text shown under the topic selector when All topics is selected.",
+	"scout-topic-entity-types": "Help text appended to a topic description. $1 is a comma-separated list of entity type labels, for example Person.",
 	"scout-finder-difficulty": "Label of the difficulty dropdown in the task finder.",
 	"scout-difficulty-any": "Difficulty dropdown option that does not filter by difficulty.",
 	"scout-difficulty-beginner": "Difficulty dropdown option and task badge for beginner-level tasks.",

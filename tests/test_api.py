@@ -130,6 +130,20 @@ def test_tasks_region_filter_reads_the_cached_pool(client, temp_db, monkeypatch)
     assert [task["qid"] for task in body["tasks"]] == ["Q301"]
 
 
+def test_topics_endpoint_exposes_catalog_metadata(client):
+    from services.property_catalog import TOPICS, topic_metadata
+
+    response = client.get("/api/tasks/topics")
+    body = response.get_json()
+
+    assert response.status_code == 200
+    assert body == topic_metadata()
+    assert {topic["key"] for topic in body} == set(TOPICS)
+    assert all(topic["description"] and topic["entity_types"] for topic in body)
+    musician = next(topic for topic in body if topic["key"] == "musicians")
+    assert musician["entity_types"] == [{"key": "person", "label": "Person"}]
+
+
 def test_all_filter_defaults_serve_the_pool(client, monkeypatch):
     tasks = [{
         "qid": "Q77",
@@ -594,6 +608,7 @@ def test_tasks_unknown_topic_is_400(client):
     res = client.get("/api/tasks/?topic=chefs")
 
     assert res.status_code == 400
+    assert "Unknown topic" in res.get_json()["error"]
 
 
 def test_tasks_rejects_a_property_outside_its_topic(client):
@@ -910,6 +925,20 @@ def test_home_page_links_to_campaigns_and_features_subset(client):
     ) == 1
     assert b"const PROPERTY_TOPICS =" in res.data
     assert b"function propertyAvailableForTopic" in res.data
+
+
+def test_home_page_exposes_catalog_topic_metadata(client):
+    res = client.get("/")
+    body = res.get_data(as_text=True)
+
+    assert res.status_code == 200
+    assert 'id="topicMetadata"' in body
+    assert 'aria-describedby="topicMetadata"' in body
+    assert "const TOPIC_METADATA =" in body
+    assert "function updateTopicMetadata" in body
+    assert "People whose occupation is musician (Q639669)." in body
+    assert "Search tasks across all supported topics." in body
+    assert "Entity type: $1." in body
 
 
 def test_campaign_unknown_is_404(client):

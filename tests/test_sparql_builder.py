@@ -30,6 +30,17 @@ def test_query_genre_filter():
     assert "FILTER NOT EXISTS { ?item wdt:P136 ?genre. }" in query
 
 
+def test_query_patterns_follow_every_catalog_topic():
+    from services.property_catalog import TOPICS
+
+    for topic in TOPICS.values():
+        query = build_query("nigeria", topic.key, "missing_birthdate")
+
+        assert topic.occupation in query
+        for pattern in topic.extra_patterns:
+            assert pattern in query
+
+
 def test_query_description_filter():
     query = build_query("kenya", "politicians", "missing_description")
     assert "schema:description" in query

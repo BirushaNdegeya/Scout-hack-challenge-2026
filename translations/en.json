@@ -26,6 +26,8 @@
 	"scout-label-fallback": "No label in your language yet",
 	"scout-gap-language": "Add the description in $1",
 	"scout-finder-all-countries": "All countries",
+	"scout-topic-all-help": "Search tasks across all supported topics.",
+	"scout-topic-entity-types": "Entity type: $1.",
 	"scout-finder-difficulty": "Difficulty",
 	"scout-difficulty-any": "Any difficulty",
 	"scout-difficulty-beginner": "Beginner",

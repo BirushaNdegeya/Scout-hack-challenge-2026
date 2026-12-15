@@ -401,6 +401,17 @@ def test_finder_templates_do_not_hardcode_login_or_account_text():
         assert phrase not in (templates / "_account.html").read_text(encoding="utf-8")
 
 
+def test_topic_help_text_comes_from_the_translation_catalog():
+    template = (TRANSLATIONS_DIR.parent / "templates" / "index.html").read_text(
+        encoding="utf-8"
+    )
+
+    assert "t('scout-topic-all-help')" in template
+    assert "t('scout-topic-entity-types')" in template
+    assert "Search tasks across all supported topics." not in template
+    assert "Entity type:" not in template
+
+
 def test_switching_language_keeps_the_finder_search(client):
     search = "/?country=Q1033&topic=musicians&type=missing_birthdate"
     body = client.get(search).get_data(as_text=True)
