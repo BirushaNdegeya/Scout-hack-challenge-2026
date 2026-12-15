@@ -110,6 +110,42 @@ is available it skips with installation instructions. Run it directly with:
 python -m pytest tests/test_browser_smoke.py
 ```
 
+### Local mock Wikidata service
+
+`tests/mock_wikidata.py` provides a test-only local HTTP service for offline
+integration flows. It serves deterministic fixtures from
+`tests/fixtures/mock_wikidata.json`:
+
+- `GET /sparql?query=...` returns WDQS `results.bindings` fixtures.
+- `GET /w/api.php?action=wbgetentities&ids=...` returns deterministic entities
+  with labels, descriptions, and claims; unknown QIDs are marked missing.
+
+The service uses only the Python standard library and development requirements.
+`utils/fetcher.py` and `utils/wikidata_api.py` honor `SCOUT_WDQS_URL` and
+`SCOUT_WIKIDATA_API_URL`; when unset, the production Wikidata endpoints remain
+the defaults. The focused mock tests start the service on an ephemeral localhost
+port, point both variables at it, and install a requests guard that rejects
+non-localhost URLs, proving mock mode never contacts the network.
+
+Run the focused verification command:
+
+```bash
+python -m pytest tests/test_mock_wikidata.py tests/test_fetcher.py tests/test_wikidata_api.py
+```
+
+To run the mock service manually for local integration work:
+
+```bash
+python tests/mock_wikidata.py --port 8765
+```
+
+Then point Scout at the local service, for example in PowerShell:
+
+```powershell
+$env:SCOUT_WDQS_URL="http://127.0.0.1:8765/sparql"
+$env:SCOUT_WIKIDATA_API_URL="http://127.0.0.1:8765/w/api.php"
+```
+
 ## Static type checking
 
 With the development requirements installed, run:
@@ -198,4 +234,5 @@ latest edits.
 - `migrations/` — versioned campaign schema migrations, runner, and rollback CLI.
 - `services/property_catalog.py` — topics and missing-property definitions.
 - `services/sparql_builder.py` — Wikidata queries.
+- `tests/mock_wikidata.py` — deterministic offline WDQS/wbgetentities mock service.
 - `data/tasks.db` — local SQLite database.

@@ -6,6 +6,7 @@ English label, so cached tasks never need the expensive label service.
 """
 
 import logging
+import os
 import time
 
 import requests
@@ -17,6 +18,11 @@ MAX_IDS_PER_BATCH = 50
 HEADERS = {
     "User-Agent": "WikidataTaskFinder/1.0 (https://www.wikidata.org)"
 }
+
+
+def get_api_url():
+    """Return the configured wbgetentities endpoint, defaulting to Wikidata."""
+    return (os.environ.get("SCOUT_WIKIDATA_API_URL", API_URL).strip() or API_URL)
 
 
 class WikidataApiError(Exception):
@@ -53,7 +59,7 @@ def _fetch_batch(qids, props, languages):
 
         try:
             response = requests.get(
-                API_URL, params=params, headers=HEADERS, timeout=20
+                get_api_url(), params=params, headers=HEADERS, timeout=20
             )
 
             if response.status_code == 200:
