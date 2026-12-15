@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 from discover_tasks import (
     _drain_queue,
     combo_aliases,
@@ -85,6 +88,24 @@ def test_refresh_combo_adds_tasks_and_links_broad_aliases(temp_db, monkeypatch):
     assert state["cursor"] == 0  # short batch: start over next cycle
     assert state["last_refresh"] is not None
     assert state["fail_count"] == 0
+
+
+def test_refresh_combo_uses_successful_wdqs_fixture(temp_db, monkeypatch):
+    fixture_path = (
+        Path(__file__).resolve().parent
+        / "fixtures" / "wdqs" / "successful_query.json"
+    )
+    fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+    bindings = fixture["results"]["bindings"]
+    key = "Nigeria|musicians|missing_birthdate|"
+    seed_combo(key)
+    monkeypatch.setattr("discover_tasks.run_query", lambda query: bindings)
+    monkeypatch.setattr(
+        "discover_tasks.filter_open_tasks", lambda tasks, **_: (list(tasks), [])
+    )
+
+    assert refresh_combo(key) is True
+    assert count_pool_tasks(key) == len(bindings)
 
 
 def test_refresh_combo_advances_past_a_full_batch_and_deduplicates(

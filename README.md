@@ -74,10 +74,12 @@ Then run the complete test suite, including accessibility regression tests:
 python -m pytest
 ```
 
-The tests use mocked Wikidata responses and do not require network access. The
-accessibility tests in `tests/test_accessibility.py` use Playwright to check
-form labels, focusable controls, status regions, accessible link names, and
-keyboard-reachable task results on the homepage.
+The tests use mocked Wikidata responses and do not require network access.
+Fetcher and discovery tests load deterministic WDQS responses from
+`tests/fixtures/wdqs/`; see its README for the fixture format and refresh
+steps. The accessibility tests in `tests/test_accessibility.py` use Playwright
+to check form labels, focusable controls, status regions, accessible link
+names, and keyboard-reachable task results on the homepage.
 
 ## Static type checking
 
