@@ -7,6 +7,7 @@ from flask import (
     abort,
     flash,
     make_response,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -14,6 +15,7 @@ from flask import (
     url_for,
 )
 
+from services import campaigns as campaign_service
 from services.campaigns import (
     CAMPAIGN_OPTIONAL_FIELDS,
     CAMPAIGN_REQUIRED_FIELDS,
@@ -78,6 +80,43 @@ def _validate_campaign_csrf():
         submitted_token, expected_token
     ):
         abort(400, description="Invalid campaign-management token")
+
+
+def generate_campaign_task_preview(configuration):
+    return campaign_service.preview_campaign_tasks(configuration)
+
+
+def _preview_json(payload, status_code):
+    response = jsonify(payload)
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+    return response, status_code
+
+
+@campaign_management_routes.route(
+    "/campaigns/manage/tasks-preview",
+    methods=["POST"],
+)
+def campaign_tasks_preview():
+    _, response = _require_campaign_maintainer()
+    if response is not None:
+        return response
+
+    _validate_campaign_csrf()
+    try:
+        preview = generate_campaign_task_preview(_campaign_form_values())
+    except ValueError as exc:
+        return _preview_json(
+            {
+                "status": "error",
+                "message": str(exc),
+                "tasks": [],
+            },
+            400,
+        )
+
+    status_code = 502 if preview["status"] == "error" else 200
+    return _preview_json(preview, status_code)
 
 
 @campaign_management_routes.route("/campaigns/manage")

@@ -17,8 +17,8 @@ from services.campaign_analytics import record_campaign_task_open
 from services.country_service import get_countries, resolve_country
 from services.campaign_dates import campaign_schedule_status
 from services.property_catalog import topic_metadata, validate_selection
-from services.sparql_builder import QUERY_LIMIT, build_query
-from services.task_types import build_tasks
+from services.sparql_builder import QUERY_LIMIT
+from services.task_search import search_tasks
 from services.cache_service import (
     SEARCH_TTL_SECONDS,
     VALID_DIFFICULTIES,
@@ -34,7 +34,7 @@ from services.cache_service import (
 )
 from services.validation_service import filter_open_tasks
 from services.visit_service import record_visit
-from utils.fetcher import FetchError, run_query
+from utils.fetcher import FetchError, run_query  # noqa: F401 (kept for callers/mocks)
 
 logger = logging.getLogger(__name__)
 
@@ -95,16 +95,7 @@ def _query_wikidata(
     limit: int,
 ) -> list[TaskRecord]:
     """Fetch the requested batch directly from WDQS for interactive searches."""
-    query = build_query(
-        resolved["qid"],
-        topic,
-        task_type,
-        limit=limit,
-    )
-    raw_tasks = run_query(query)
-    tasks = build_tasks(raw_tasks, resolved, topic, task_type)
-    tasks, _ = filter_open_tasks(tasks, memoized=True)
-    return tasks
+    return search_tasks(resolved, topic, task_type, limit)
 
 
 def _stable_task_key(task: Mapping[str, Any]) -> tuple[str, str, str]:

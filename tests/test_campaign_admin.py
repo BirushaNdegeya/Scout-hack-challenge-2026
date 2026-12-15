@@ -75,6 +75,7 @@ def test_campaign_management_routes_use_their_own_blueprint(client):
         "campaign_management.edit_campaign",
         "campaign_management.preview_campaign",
         "campaign_management.change_campaign_publication",
+        "campaign_management.campaign_tasks_preview",
     }
     public_detail_endpoints = {
         rule.endpoint

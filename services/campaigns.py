@@ -1,4 +1,5 @@
 import os
+import logging
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
@@ -8,6 +9,9 @@ from services.campaign_dates import normalize_campaign_dates
 from services.cache_service import count_pool_tasks, make_search_key
 from services.country_service import resolve_country
 from services.contributions import MAX_PAGES, PAGE_LIMIT, fetch_contributions
+from services import task_search
+from services.sparql_builder import QUERY_LIMIT
+from utils.fetcher import FetchError
 from services.property_catalog import (
     TOPICS,
     campaign_task_types_are_valid,
@@ -33,6 +37,14 @@ CAMPAIGN_OPTIONAL_FIELDS = frozenset({
 CAMPAIGN_ACTIVITY_WINDOW_DAYS = 90
 CAMPAIGN_ACTIVITY_VISIT_LIMIT = 500
 CAMPAIGN_ACTIVITY_CONTRIBUTION_LIMIT = PAGE_LIMIT * MAX_PAGES
+MAX_CAMPAIGN_TASK_PREVIEW = 5
+
+logger = logging.getLogger(__name__)
+
+
+def search_tasks(resolved_country, topic, task_type, limit):
+    """Call the shared task engine through one replaceable service seam."""
+    return task_search.search_tasks(resolved_country, topic, task_type, limit)
 
 
 def is_campaign_maintainer(username):
@@ -181,6 +193,63 @@ def get_campaign_task_estimate(campaign):
         for task_type in campaign["task_types"]
     )
     return estimate if estimate else None
+
+
+def preview_campaign_tasks(configuration, limit=MAX_CAMPAIGN_TASK_PREVIEW):
+    """Return a small, read-only sample using the shared task search engine."""
+    changes = validate_campaign_configuration(configuration)
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ValueError("Preview limit must be a positive integer.")
+    preview_limit = min(limit, MAX_CAMPAIGN_TASK_PREVIEW)
+    resolved = resolve_country(changes["country"])
+    if not resolved:
+        raise ValueError("Campaign country could not be resolved.")
+
+    tasks = []
+    seen = set()
+    try:
+        for task_type in changes["task_types"]:
+            remaining = preview_limit - len(tasks)
+            if remaining <= 0:
+                break
+            batch = search_tasks(
+                resolved,
+                changes["topic"],
+                task_type,
+                min(remaining, QUERY_LIMIT),
+            )
+            for task in batch:
+                key = (task["qid"], task["taskType"])
+                if key not in seen:
+                    seen.add(key)
+                    tasks.append(task)
+                    if len(tasks) == preview_limit:
+                        break
+    except FetchError:
+        logger.exception("Wikidata task preview failed")
+        return {
+            "status": "error",
+            "message": (
+                "Wikidata is temporarily unavailable. Please try the task "
+                "preview again."
+            ),
+            "tasks": [],
+        }
+
+    if not tasks:
+        return {
+            "status": "empty",
+            "message": (
+                "No open tasks currently match this campaign configuration. "
+                "Try again later or adjust the campaign filters."
+            ),
+            "tasks": [],
+        }
+    return {
+        "status": "ready",
+        "message": f"Showing {len(tasks)} matching task examples.",
+        "tasks": tasks,
+    }
 
 
 def get_campaign_activity_window():

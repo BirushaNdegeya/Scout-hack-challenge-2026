@@ -115,7 +115,10 @@ banner dimensions are 1200 x 400 pixels (3:1). Missing or failed images show
 Scout's built-in fallback artwork.
 The **Preview appearance** action shows a private,
 non-indexed rendering of a saved campaign; the edit form can preview unsaved
-changes in a separate tab before saving or publishing.
+changes in a separate tab before saving or publishing. The create and edit forms
+also offer **Preview matching tasks**, a read-only sample of up to five open
+tasks drawn through the same bounded task search used by the task finder, with
+clear empty and unavailable states.
 See [Campaign management permissions](docs/campaign-permissions.md) for the
 permission matrix, role assignment, and authorization checks. Archive and
 delete actions are not currently available.
