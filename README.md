@@ -37,6 +37,14 @@ definitions from `data/seed_campaigns.json`. To repeat the campaign import
 later, run `python -m database.seed_campaigns`; rerunning it updates the same
 campaign IDs and task-type assignments without adding duplicates.
 
+Campaign schema changes are managed by versioned migrations in
+`migrations/versions/` and tracked in `schema_migrations`. Running
+`python -m database.init_db` or `ensure_schema()` applies pending migrations
+automatically. Run `python -m migrations status` to inspect them or
+`python -m migrations upgrade` to apply them directly. See
+[Database migrations](docs/database-migrations.md) for backup, rollback, and
+safe recovery guidance.
+
 Open <http://127.0.0.1:5000> in your browser.
 
 The current homepage searches for **Nigerian musicians missing dates of birth**. Scout queries Wikidata directly when you click **Find tasks** and caches successful direct results for 15 minutes by default. Set `SCOUT_SEARCH_TTL` to change this lifetime in seconds; failed queries leave existing cached results untouched.
@@ -579,8 +587,9 @@ secret. Browsing Scout does not require Wikimedia login.
 - `app.py` — starts the Flask application.
 - `templates/index.html` — finder page.
 - `routes/tasks.py` — task API.
-- `data/seed_campaigns.json` — published campaign definitions.
-- `database/seed_campaigns.py` — repeatable campaign database import.
-- `services/property_catalog.py` — topics and missing-property definitions.
+- `data/seed_campaigns.json` - published campaign definitions.
+- `database/seed_campaigns.py` - repeatable campaign database import.
+- `migrations/` - versioned campaign schema migrations, runner, and rollback CLI.
+- `services/property_catalog.py` - topics and missing-property definitions.
 - `services/sparql_builder.py` — Wikidata queries.
 - `data/tasks.db` — local SQLite database.
