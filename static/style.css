@@ -531,6 +531,21 @@ button.is-loading::after {
     max-width: 68ch;
 }
 
+.campaign-schedule {
+    color: var(--muted);
+    font-size: 13px;
+    margin: -8px 0 16px;
+}
+
+.campaign-schedule--expired {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.campaign-schedule--upcoming {
+    font-weight: 600;
+}
+
 .campaign-facts {
     display: flex;
     flex-wrap: wrap;

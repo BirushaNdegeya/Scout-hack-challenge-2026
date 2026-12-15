@@ -39,6 +39,8 @@ def _campaign_form_values():
         "description": request.form.get("description", ""),
         "country": request.form.get("country", ""),
         "geographic_scope": request.form.get("geographic_scope", ""),
+        "start_date": request.form.get("start_date", ""),
+        "end_date": request.form.get("end_date", ""),
         "image_url": request.form.get("image_url", ""),
         "topic": request.form.get("topic", ""),
         "task_types": request.form.getlist("task_types"),
@@ -168,7 +170,7 @@ def create_campaign_form():
     if request.method == "GET":
         return render_template(
             "campaign_create.html",
-            values={"task_types": []},
+            values={"task_types": [], "start_date": "", "end_date": ""},
             csrf_token=_campaign_csrf_token(),
             error=None,
         )

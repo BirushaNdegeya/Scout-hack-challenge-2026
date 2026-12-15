@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 
 from database import campaigns as campaign_data
 from database.seed_campaigns import seed_campaigns
+from services.campaign_dates import normalize_campaign_dates
 from services.cache_service import count_pool_tasks, make_search_key
 from services.country_service import resolve_country
 from services.contributions import MAX_PAGES, PAGE_LIMIT, fetch_contributions
@@ -24,7 +25,11 @@ CAMPAIGN_TEXT_FIELD_LIMITS = {
 CAMPAIGN_REQUIRED_FIELDS = frozenset(CAMPAIGN_TEXT_FIELD_LIMITS) | {
     "task_types",
 }
-CAMPAIGN_OPTIONAL_FIELDS = frozenset({"image_url"})
+CAMPAIGN_OPTIONAL_FIELDS = frozenset({
+    "image_url",
+    "start_date",
+    "end_date",
+})
 CAMPAIGN_ACTIVITY_WINDOW_DAYS = 90
 CAMPAIGN_ACTIVITY_VISIT_LIMIT = 500
 CAMPAIGN_ACTIVITY_CONTRIBUTION_LIMIT = PAGE_LIMIT * MAX_PAGES
@@ -70,8 +75,9 @@ def get_campaign(campaign_id, include_unpublished=False, seed_if_empty=True):
                 include_unpublished=include_unpublished,
             )
 
-    if campaign and not campaign_task_types_are_valid([campaign]):
-        raise ValueError("A campaign uses a task type that is not applicable")
+    if campaign:
+        if not campaign_task_types_are_valid([campaign]):
+            raise ValueError("A campaign uses a task type that is not applicable")
     return campaign
 
 
@@ -241,6 +247,10 @@ def validate_campaign_configuration(values):
                 "hosted on upload.wikimedia.org."
             )
     cleaned["image_url"] = image_url or None
+    cleaned["start_date"], cleaned["end_date"] = normalize_campaign_dates(
+        values.get("start_date"),
+        values.get("end_date"),
+    )
 
     task_types = values.get("task_types")
     if not isinstance(task_types, (list, tuple)):

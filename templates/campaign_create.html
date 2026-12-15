@@ -115,6 +115,22 @@
                             Task type choices are checked against this topic.
                         </p>
                     </div>
+                    <div class="campaign-edit-grid">
+                        <div class="campaign-edit-field">
+                            <label for="campaign-start-date">Start date <span class="campaign-optional">(optional)</span></label>
+                            <input id="campaign-start-date" name="start_date" type="date"
+                                   value="{{ values.start_date or '' }}">
+                        </div>
+                        <div class="campaign-edit-field">
+                            <label for="campaign-end-date">End date <span class="campaign-optional">(optional)</span></label>
+                            <input id="campaign-end-date" name="end_date" type="date"
+                                   value="{{ values.end_date or '' }}"
+                                   aria-describedby="campaign-date-help">
+                        </div>
+                    </div>
+                    <p class="campaign-field-help" id="campaign-date-help">
+                        Dates use the UTC calendar. The end date remains active through that day.
+                    </p>
                 </section>
 
                 <section class="campaign-create-section" aria-labelledby="campaign-tasks-heading">

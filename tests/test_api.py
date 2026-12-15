@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import sqlite3
 
 import pytest
@@ -643,6 +643,58 @@ def test_campaigns_list(client):
     assert all("activity" not in campaign for campaign in body)
 
 
+def test_campaign_schedule_status_uses_inclusive_utc_dates():
+    from services.campaign_dates import campaign_schedule_status
+
+    today = date(2026, 12, 15)
+
+    assert campaign_schedule_status(
+        "2026-12-15", "2026-12-15", today
+    ) == "active"
+    assert campaign_schedule_status(None, "2026-12-15", today) == "active"
+    assert campaign_schedule_status(None, "2026-12-14", today) == "expired"
+    assert campaign_schedule_status("2026-12-16", None, today) == "upcoming"
+
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        campaign_schedule_status("2026-12-15T00:00:00-05:00", None, today)
+
+
+def test_campaign_api_labels_expired_and_preserves_undated_campaigns(
+    client,
+    temp_db,
+):
+    client.get("/api/tasks/campaigns")
+    today = datetime.now(timezone.utc).date()
+    yesterday = (today - timedelta(days=1)).isoformat()
+    tomorrow = (today + timedelta(days=1)).isoformat()
+    today_text = today.isoformat()
+
+    conn = sqlite3.connect(temp_db)
+    conn.executemany(
+        "UPDATE campaigns SET start_date = ?, end_date = ? WHERE id = ?",
+        [
+            (today_text, today_text, "nigerian_musicians"),
+            (None, yesterday, "african_writers"),
+            (tomorrow, None, "politicians_cleanup"),
+        ],
+    )
+    conn.commit()
+    conn.close()
+
+    campaigns = {
+        campaign["id"]: campaign
+        for campaign in client.get("/api/tasks/campaigns").get_json()
+    }
+
+    assert campaigns["nigerian_musicians"]["schedule_status"] == "active"
+    assert campaigns["nigerian_musicians"]["end_date"] == today_text
+    assert campaigns["african_writers"]["schedule_status"] == "expired"
+    assert campaigns["politicians_cleanup"]["schedule_status"] == "upcoming"
+    assert campaigns["women_in_science"]["schedule_status"] == "active"
+    assert campaigns["women_in_science"]["start_date"] is None
+    assert campaigns["women_in_science"]["end_date"] is None
+
+
 def test_campaign_listing_is_read_only_and_does_not_query_wdqs(
     client,
     monkeypatch,
@@ -732,6 +784,8 @@ def test_campaigns_page_serves_full_campaign_listing(client):
     assert b"/api/tasks/campaign/" in res.data
     assert b"const CAMPAIGN_PAGE_SIZE = 10" in res.data
     assert b"const TASK_LABELS =" in res.data
+    assert b"renderCampaignSchedule" in res.data
+    assert b"Expired" in res.data
     assert b'class="campaign-pagination"' in res.data
     assert b"class=\"task-title\"" in res.data
     assert b"taskDetailUrl(task)" in res.data

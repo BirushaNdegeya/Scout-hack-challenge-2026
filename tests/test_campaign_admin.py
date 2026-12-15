@@ -282,6 +282,8 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
     assert b"Campaign banner" in form.data
     assert b'aria-describedby="campaign-country-help"' in form.data
     assert b"Recommended banner size: 1200 x 400 pixels (3:1)." in form.data
+    assert b'name="start_date" type="date"' in form.data
+    assert b'name="end_date" type="date"' in form.data
 
     response = client.post(
         "/campaigns/manage/new",
@@ -291,6 +293,8 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
             "description": "A draft campaign for Nigerian musicians.",
             "country": "Nigeria",
             "geographic_scope": "Nigeria",
+            "start_date": "2026-01-01",
+            "end_date": "9999-12-31",
             "image_url": "https://upload.wikimedia.org/wikipedia/commons/example.png",
             "topic": "musicians",
             "task_types": ["missing_birthdate"],
@@ -318,7 +322,8 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
 
     conn = sqlite3.connect(temp_db)
     campaign = conn.execute(
-        "SELECT name, is_published, image_url, updated_by, updated_at, revision "
+        "SELECT name, is_published, image_url, start_date, end_date, "
+        "updated_by, updated_at, revision "
         "FROM campaigns WHERE id = 'new_draft_campaign'"
     ).fetchone()
     task_types = conn.execute(
@@ -331,9 +336,10 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
         0,
     )
     assert campaign[2] == "https://upload.wikimedia.org/wikipedia/commons/example.png"
-    assert campaign[3] == "Trusted Editor"
-    assert campaign[4]
-    assert campaign[5] == 1
+    assert campaign[3:5] == ("2026-01-01", "9999-12-31")
+    assert campaign[5] == "Trusted Editor"
+    assert campaign[6]
+    assert campaign[7] == 1
     assert task_types == [("missing_birthdate",)]
 
 
@@ -406,6 +412,8 @@ def test_maintainer_can_edit_campaign_and_changes_are_public(client, temp_db):
             "description": "Updated campaign description.",
             "country": "Nigeria",
             "geographic_scope": "Nigeria",
+            "start_date": "2020-01-01",
+            "end_date": "9999-12-31",
             "image_url": "https://upload.wikimedia.org/wikipedia/commons/example.png",
             "topic": "musicians",
             "task_types": ["missing_birthdate"],
@@ -422,6 +430,8 @@ def test_maintainer_can_edit_campaign_and_changes_are_public(client, temp_db):
     assert public_campaign["image_url"] == (
         "https://upload.wikimedia.org/wikipedia/commons/example.png"
     )
+    assert public_campaign["start_date"] == "2020-01-01"
+    assert public_campaign["end_date"] == "9999-12-31"
     detail_page = client.get("/campaigns/nigerian_musicians")
     assert b"Nigerian Musicians - updated" in detail_page.data
     assert b'class="campaign-image"' in detail_page.data
@@ -610,6 +620,11 @@ def test_campaign_update_validation_rejects_duplicate_task_types():
         (
             {"topic": "writers", "task_types": ["missing_genre"]},
             "do not apply to the selected topic",
+        ),
+        ({"start_date": "2026-02-30"}, "valid date"),
+        (
+            {"start_date": "2026-12-31", "end_date": "2026-12-30"},
+            "on or after start date",
         ),
     ],
 )

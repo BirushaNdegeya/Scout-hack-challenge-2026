@@ -14,6 +14,7 @@ from services.campaigns import (
 )
 from services.campaign_analytics import record_campaign_task_open
 from services.country_service import get_countries, resolve_country
+from services.campaign_dates import campaign_schedule_status
 from services.property_catalog import topic_metadata, validate_selection
 from services.sparql_builder import QUERY_LIMIT, build_query
 from services.task_types import build_tasks
@@ -405,6 +406,11 @@ def track_visit() -> ResponseReturnValue:
 @task_routes.route('/campaigns', methods=['GET'])
 def list_campaigns() -> ResponseReturnValue:
     campaigns = get_campaigns()
+    for campaign in campaigns:
+        campaign["schedule_status"] = campaign_schedule_status(
+            campaign.get("start_date"),
+            campaign.get("end_date"),
+        )
     user = session.get("user") or {}
     username = user.get("username")
     if not username:

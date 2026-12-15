@@ -124,6 +124,8 @@ def ensure_schema():
         country TEXT NOT NULL,
         geographic_scope TEXT NOT NULL,
         topic TEXT NOT NULL,
+        start_date TEXT,
+        end_date TEXT,
         image_url TEXT,
         position INTEGER NOT NULL,
         is_published INTEGER NOT NULL DEFAULT 1,
@@ -141,6 +143,8 @@ def ensure_schema():
             "ALTER TABLE campaigns ADD COLUMN is_published INTEGER NOT NULL DEFAULT 1"
         )
     for column, definition in (
+        ("start_date", "TEXT"),
+        ("end_date", "TEXT"),
         ("image_url", "TEXT"),
         ("updated_at", "TEXT"),
         ("updated_by", "TEXT"),

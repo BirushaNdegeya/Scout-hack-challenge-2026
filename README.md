@@ -51,6 +51,10 @@ membership.
 Topic labels, descriptions, and entity-type metadata are defined in the
 property catalog and exposed at `GET /api/tasks/topics`. The task finder
 selector and its topic help text use the same catalog metadata.
+Campaign definitions support optional `start_date` and `end_date` values in
+`YYYY-MM-DD` format. Dates are compared using the UTC calendar, and an end
+date is inclusive. Campaigns outside their date range are labeled as upcoming
+or expired on the campaigns page; blank dates leave existing campaigns active.
 
 ## Run tests
 

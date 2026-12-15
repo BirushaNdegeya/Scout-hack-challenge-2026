@@ -32,6 +32,8 @@ def _campaigns_from_rows(rows, include_unpublished):
                 "country": row["country"],
                 "geographic_scope": row["geographic_scope"],
                 "topic": row["topic"],
+                "start_date": row["start_date"],
+                "end_date": row["end_date"],
                 "task_types": [],
             }
             if row["image_url"] is not None or include_unpublished:
@@ -67,7 +69,8 @@ def _fetch_campaign_rows(campaign_id=None, include_unpublished=False):
 
     query = f"""
         SELECT c.id, c.name, c.description, c.country, c.geographic_scope,
-               c.image_url, c.topic, c.is_published, c.updated_at, c.updated_by,
+               c.image_url, c.topic, c.start_date, c.end_date, c.is_published,
+               c.updated_at, c.updated_by,
                c.revision,
                EXISTS(
                    SELECT 1 FROM campaign_publication_history AS h
@@ -120,9 +123,10 @@ def create_campaign_record(changes, creator, created_at):
                 """
                 INSERT INTO campaigns (
                     id, name, description, country, geographic_scope, topic,
-                    image_url, position, is_published, updated_at, updated_by,
+                    start_date, end_date, image_url, position, is_published,
+                    updated_at, updated_by,
                     revision
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 1)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 1)
                 """,
                 (
                     campaign_id,
@@ -131,6 +135,8 @@ def create_campaign_record(changes, creator, created_at):
                     changes["country"],
                     changes["geographic_scope"],
                     changes["topic"],
+                    changes.get("start_date"),
+                    changes.get("end_date"),
                     changes["image_url"],
                     position,
                     created_at,
@@ -175,7 +181,8 @@ def update_campaign_record(
                 """
                 UPDATE campaigns
                 SET name = ?, description = ?, country = ?, geographic_scope = ?,
-                    topic = ?, image_url = ?, updated_at = ?, updated_by = ?,
+                    topic = ?, start_date = ?, end_date = ?, image_url = ?,
+                    updated_at = ?, updated_by = ?,
                     revision = ?
                 WHERE id = ? AND revision = ?
                 """,
@@ -185,6 +192,8 @@ def update_campaign_record(
                     changes["country"],
                     changes["geographic_scope"],
                     changes["topic"],
+                    changes.get("start_date"),
+                    changes.get("end_date"),
                     changes["image_url"],
                     updated_at,
                     updater,
