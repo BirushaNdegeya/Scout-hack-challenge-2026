@@ -35,6 +35,9 @@ def ensure_schema():
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS tasks (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        -- Required task dictionary fields are validated by services/task_schema.py
+        -- before cache writes and after cache reads; columns stay nullable for
+        -- compatibility with legacy database rows.
         qid TEXT NOT NULL,
         label TEXT,
         country TEXT,

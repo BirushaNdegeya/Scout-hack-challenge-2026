@@ -3,6 +3,23 @@ from datetime import datetime, timedelta, timezone
 from services import cache_service
 
 
+def make_task(qid):
+    return {
+        "qid": qid,
+        "label": f"Person {qid}",
+        "country": "Nigeria",
+        "topic": "musicians",
+        "taskType": "missing_birthdate",
+        "message": "Missing date of birth",
+        "action": "Add a sourced date of birth",
+        "property": "Date of Birth (P569)",
+        "wikidataUrl": f"http://www.wikidata.org/entity/{qid}",
+        "difficulty": "beginner",
+        "hint": "Use a reliable source.",
+        "fetchedAt": None,
+    }
+
+
 def test_search_keys_are_stable_and_distinguish_difficulties():
     assert cache_service.make_search_key("Africa", "all", "any") == (
         cache_service.make_search_key("Africa", "all", "any", None)
@@ -28,7 +45,7 @@ def test_direct_search_keys_distinguish_limits_and_filters():
 
 def test_saved_search_is_returned_until_it_expires(temp_db):
     key = cache_service.make_search_key("Africa", "all", "any")
-    payload = {"tasks": [{"qid": "Q1"}], "total": 1, "capped": False,
+    payload = {"tasks": [make_task("Q1")], "total": 1, "capped": False,
                "sampled": True}
 
     assert cache_service.get_cached_search(key, max_age_seconds=3600) is None
@@ -45,10 +62,10 @@ def test_saved_search_is_returned_until_it_expires(temp_db):
 def test_saving_the_same_search_replaces_the_old_payload(temp_db):
     key = cache_service.make_search_key("Africa", "all", "any")
 
-    cache_service.save_search(key, {"tasks": [{"qid": "Q1"}]})
-    cache_service.save_search(key, {"tasks": [{"qid": "Q2"}]})
+    cache_service.save_search(key, {"tasks": [make_task("Q1")]})
+    cache_service.save_search(key, {"tasks": [make_task("Q2")]})
 
-    assert cache_service.get_cached_search(key) == {"tasks": [{"qid": "Q2"}]}
+    assert cache_service.get_cached_search(key) == {"tasks": [make_task("Q2")]}
 
 
 def test_malformed_saved_payload_is_treated_as_a_miss(temp_db):

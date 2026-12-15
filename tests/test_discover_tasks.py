@@ -1,3 +1,5 @@
+import pytest
+
 from discover_tasks import (
     _drain_queue,
     combo_aliases,
@@ -18,6 +20,7 @@ from services.cache_service import (
     queue_refresh,
 )
 from services.sparql_builder import QUERY_LIMIT
+from services.task_schema import TaskSchemaError
 from utils.fetcher import FetchError
 
 
@@ -125,6 +128,49 @@ def test_refresh_combo_failure_keeps_the_pool_and_records_failure(
     assert state["cursor"] == 0
     assert state["fail_count"] == 1
     assert state["last_refresh"] is None
+    assert count_pool_tasks(key) == 0
+
+
+def test_refresh_combo_rejects_malformed_tasks_with_actionable_error(
+        temp_db, monkeypatch):
+    key = "Nigeria|musicians|missing_birthdate|"
+    seed_combo(key)
+    monkeypatch.setattr("discover_tasks.run_query", lambda query: [{}])
+
+    with pytest.raises(
+        TaskSchemaError,
+        match=r"SPARQL result 1.*'item'",
+    ):
+        refresh_combo(key)
+
+    state = get_combo_state(key)
+    assert state["cursor"] == 0
+    assert state["fail_count"] == 1
+    assert state["last_refresh"] is None
+    assert count_pool_tasks(key) == 0
+
+
+def test_refresh_combo_rejects_malformed_task_dictionaries(
+        temp_db, monkeypatch):
+    key = "Nigeria|musicians|missing_birthdate|"
+    seed_combo(key)
+    monkeypatch.setattr(
+        "discover_tasks.build_tasks",
+        lambda *args: [{"qid": "Q1"}],
+    )
+    monkeypatch.setattr(
+        "discover_tasks.filter_open_tasks",
+        lambda tasks: (list(tasks), []),
+    )
+
+    with pytest.raises(
+        TaskSchemaError,
+        match=r"missing required field\(s\).*country",
+    ):
+        refresh_combo(key)
+
+    state = get_combo_state(key)
+    assert state["fail_count"] == 1
     assert count_pool_tasks(key) == 0
 
 

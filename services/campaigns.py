@@ -11,6 +11,7 @@ from services.country_service import resolve_country
 from services.contributions import MAX_PAGES, PAGE_LIMIT, fetch_contributions
 from services import task_search
 from services.sparql_builder import QUERY_LIMIT
+from services.task_schema import validate_tasks
 from utils.fetcher import FetchError
 from services.property_catalog import (
     TOPICS,
@@ -212,11 +213,14 @@ def preview_campaign_tasks(configuration, limit=MAX_CAMPAIGN_TASK_PREVIEW):
             remaining = preview_limit - len(tasks)
             if remaining <= 0:
                 break
-            batch = search_tasks(
-                resolved,
-                changes["topic"],
-                task_type,
-                min(remaining, QUERY_LIMIT),
+            batch = validate_tasks(
+                search_tasks(
+                    resolved,
+                    changes["topic"],
+                    task_type,
+                    min(remaining, QUERY_LIMIT),
+                ),
+                context="Preview task",
             )
             for task in batch:
                 key = (task["qid"], task["taskType"])

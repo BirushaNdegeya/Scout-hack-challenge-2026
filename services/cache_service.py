@@ -5,6 +5,11 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from database.db import ensure_schema, get_connection
+from services.task_schema import (
+    TaskSchemaError,
+    validate_task,
+    validate_tasks,
+)
 from services.task_types import get_hint
 
 logger = logging.getLogger(__name__)
@@ -27,6 +32,7 @@ def _now_iso():
 # ================= SAVE TASKS =================
 def save_tasks(tasks, fetched_at=None):
 
+    tasks = validate_tasks(tasks, context="Task")
     fetched_at = fetched_at or _now_iso()
 
     ensure_schema()
@@ -156,6 +162,7 @@ def count_cached_tasks(country, topic, task_type, difficulty=None):
 # ================= REPLACE A COMBO'S CACHE (refresh only) =================
 def replace_combo_tasks(tasks, country, topic, task_type, fetched_at=None):
 
+    tasks = validate_tasks(tasks, context="Task")
     fetched_at = fetched_at or _now_iso()
 
     ensure_schema()
@@ -222,6 +229,18 @@ def make_direct_search_key(country, topic, task_type, difficulty, limit):
     return f"direct|{filters}|limit={int(limit)}"
 
 
+def _validate_search_payload(payload, context):
+    if isinstance(payload, list):
+        validate_tasks(payload, context=f"{context} task")
+    elif isinstance(payload, dict) and "tasks" in payload:
+        if not isinstance(payload["tasks"], list):
+            raise TaskSchemaError(
+                f"{context} payload 'tasks' must be a list of task dictionaries."
+            )
+        validate_tasks(payload["tasks"], context=f"{context} task")
+    return payload
+
+
 def get_cached_search(search_key, max_age_seconds=None):
     """Return a stored search payload, or None if it is missing or stale.
 
@@ -254,13 +273,15 @@ def get_cached_search(search_key, max_age_seconds=None):
             return None
 
     try:
-        return json.loads(row["payload"])
+        payload = json.loads(row["payload"])
     except (TypeError, ValueError):
         return None
+    return _validate_search_payload(payload, "Cached search")
 
 
 def save_search(search_key, payload, fetched_at=None):
     """Store a complete search result for fast subsequent requests."""
+    payload = _validate_search_payload(payload, "Search")
     fetched_at = fetched_at or _now_iso()
 
     ensure_schema()
@@ -542,7 +563,7 @@ def count_refresh_requests():
 
 
 def _row_to_task(row):
-    return {
+    task = {
         "qid": row["qid"],
         "label": row["label"],
         "country": row["country"],
@@ -556,3 +577,7 @@ def _row_to_task(row):
         "hint": get_hint(row["task_type"]),
         "fetchedAt": row["fetched_at"],
     }
+    return validate_task(
+        task,
+        context=f"Cached task {row['qid']} / {row['task_type']}",
+    )

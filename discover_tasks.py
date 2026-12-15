@@ -38,6 +38,7 @@ from services.property_catalog import (
     property_task_types,
 )
 from services.sparql_builder import QUERY_LIMIT, build_query
+from services.task_schema import TaskSchemaError, validate_tasks
 from services.task_types import build_tasks
 from services.validation_service import filter_open_tasks
 from utils.fetcher import FetchError, run_query
@@ -166,13 +167,28 @@ def refresh_combo(combo_key):
         set_combo_cursor(combo_key, state["cursor"], success=False)
         return False
 
-    tasks = build_tasks(data, resolved, state["topic"], state["task_type"])
+    try:
+        tasks = validate_tasks(
+            build_tasks(data, resolved, state["topic"], state["task_type"]),
+            context="Discovered task",
+        )
+        open_tasks, resolved_keys = filter_open_tasks(tasks)
+        open_tasks = validate_tasks(
+            open_tasks,
+            context="Validated discovered task",
+        )
+    except TaskSchemaError as exc:
+        logger.error("Invalid task data for %s: %s", combo_key, exc)
+        set_combo_cursor(combo_key, state["cursor"], success=False)
+        raise
 
-    open_tasks, resolved_keys = filter_open_tasks(tasks)
     if resolved_keys:
         mark_resolved(resolved_keys)
 
-    new_tasks = filter_unseen(combo_key, open_tasks)
+    new_tasks = validate_tasks(
+        filter_unseen(combo_key, open_tasks),
+        context="New discovered task",
+    )
     if new_tasks:
         save_tasks(new_tasks)
         task_ids = get_task_ids(new_tasks)

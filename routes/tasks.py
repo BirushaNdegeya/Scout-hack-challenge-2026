@@ -18,6 +18,7 @@ from services.country_service import get_countries, resolve_country
 from services.campaign_dates import campaign_schedule_status
 from services.property_catalog import topic_metadata, validate_selection
 from services.sparql_builder import QUERY_LIMIT
+from services.task_schema import TaskSchemaError, validate_tasks
 from services.task_search import search_tasks
 from services.cache_service import (
     SEARCH_TTL_SECONDS,
@@ -264,6 +265,8 @@ def get_tasks() -> ResponseReturnValue:
                         "Queried Wikidata directly: %s | %s | %s",
                         country_name, topic, task_type,
                     )
+                except TaskSchemaError:
+                    raise
                 except (FetchError, ValueError) as exc:
                     direct_error = exc
                     logger.warning("Direct Wikidata query failed: %s", exc)
@@ -299,7 +302,10 @@ def get_tasks() -> ResponseReturnValue:
             return raw_page[-1]["id"] if following else None
 
         # Recheck the page against Wikidata before showing it (memoized).
-        tasks = apply_difficulty(page)
+        tasks = validate_tasks(
+            apply_difficulty(page),
+            context="Task finder result",
+        )
         if tasks:
             open_tasks, resolved_keys = filter_open_tasks(tasks, memoized=True)
             if resolved_keys:
@@ -316,6 +322,7 @@ def get_tasks() -> ResponseReturnValue:
                     mark_resolved(list(more_resolved))
             else:
                 tasks = open_tasks
+        tasks = validate_tasks(tasks, context="Task finder result")
 
         next_cursor = page_cursor(page)
         if (

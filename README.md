@@ -70,6 +70,12 @@ task choices. It currently includes date of birth (P569), genre (P136), English
 description, references (P27), official website (P856), and place of birth
 (P19). A property is shown to users only when its generation rule is
 implemented.
+Task dictionaries are validated by `services/task_schema.py` before cache
+writes, after cache reads, and before finder or preview results reach templates.
+Required fields are `qid`, `label`, `country`, `topic`, `taskType`, `message`,
+`action`, `property`, `wikidataUrl`, and `difficulty`; `hint` and `fetchedAt`
+are optional. Malformed tasks raise `TaskSchemaError` naming the task and every
+missing or invalid field.
 Campaign definitions support optional `start_date` and `end_date` values in
 `YYYY-MM-DD` format. Dates are compared using the UTC calendar, and an end
 date is inclusive. Campaigns outside their date range are labeled as upcoming
