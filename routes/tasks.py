@@ -20,8 +20,8 @@ from services.property_catalog import (
     topic_metadata,
     validate_selection,
 )
-from services.sparql_builder import QUERY_LIMIT, build_query
-from services.task_types import build_tasks
+from services.sparql_builder import QUERY_LIMIT
+from services.task_search import search_tasks
 from services.cache_service import (
     SEARCH_TTL_SECONDS,
     VALID_DIFFICULTIES,
@@ -39,7 +39,7 @@ from services.cache_service import (
 )
 from services.validation_service import filter_open_tasks, localize_labels
 from services.visit_service import record_visit
-from utils.fetcher import FetchError, run_query
+from utils.fetcher import FetchError, run_query  # noqa: F401 (kept for callers/mocks)
 
 logger = logging.getLogger(__name__)
 
@@ -134,19 +134,13 @@ def _query_wikidata(
     language: str,
 ) -> list[TaskRecord]:
     """Fetch the requested batch directly from WDQS for interactive searches."""
-    query = build_query(
-        resolved["qid"],
+    return search_tasks(
+        resolved,
         topic,
         task_type,
-        limit=limit,
+        limit,
         language=language,
     )
-    raw_tasks = run_query(query)
-    tasks = build_tasks(
-        raw_tasks, resolved, topic, task_type, language=language
-    )
-    tasks, _ = filter_open_tasks(tasks, memoized=True, language=language)
-    return tasks
 
 
 def _stable_task_key(task: Mapping[str, Any]) -> tuple[str, str, str]:

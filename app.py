@@ -8,6 +8,7 @@ from flask import (
     Flask,
     abort,
     flash,
+    jsonify,
     make_response,
     redirect,
     render_template,
@@ -37,6 +38,7 @@ from services.campaigns import (
     get_campaigns,
     get_campaign_task_estimate,
     is_campaign_maintainer,
+    preview_campaign_tasks,
     set_campaign_publication,
     update_campaign,
     validate_campaign_filters,
@@ -209,6 +211,51 @@ def _validate_campaign_csrf():
         submitted_token, expected_token
     ):
         abort(400, description="Invalid campaign-management token")
+
+
+def _campaign_form_values():
+    return {
+        "name": request.form.get("name", ""),
+        "description": request.form.get("description", ""),
+        "country": request.form.get("country", ""),
+        "geographic_scope": request.form.get("geographic_scope", ""),
+        "start_date": request.form.get("start_date", ""),
+        "end_date": request.form.get("end_date", ""),
+        "image_url": request.form.get("image_url", ""),
+        "topic": request.form.get("topic", ""),
+        "task_types": request.form.getlist("task_types"),
+    }
+
+
+def _campaign_preview_json(payload, status_code):
+    response = jsonify(payload)
+    response.status_code = status_code
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+    return response
+
+
+@app.route("/campaigns/manage/tasks-preview", methods=["POST"])
+def campaign_tasks_preview():
+    _, response = _require_campaign_maintainer()
+    if response is not None:
+        return response
+
+    _validate_campaign_csrf()
+    try:
+        preview = preview_campaign_tasks(_campaign_form_values())
+    except ValueError as exc:
+        return _campaign_preview_json(
+            {
+                "status": "error",
+                "message": str(exc),
+                "tasks": [],
+            },
+            400,
+        )
+
+    status_code = 502 if preview["status"] == "error" else 200
+    return _campaign_preview_json(preview, status_code)
 
 
 @app.route("/campaigns/manage")

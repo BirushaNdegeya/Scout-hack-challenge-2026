@@ -457,6 +457,10 @@ Maintainers use `/campaigns/manage` to:
 - publish, unpublish, or republish a campaign. Publication changes are retained
   in `campaign_publication_history`.
 
+The create and edit forms also offer **Preview matching tasks**, a read-only
+sample of up to five open tasks drawn through the same bounded task search used
+by the task finder, with clear empty and unavailable states.
+
 New campaigns start as private drafts, so they do not appear in public campaign
 browsing or the task API until published. The stored country, topic, and task
 types are the same configuration used by

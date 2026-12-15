@@ -1014,6 +1014,43 @@ button.campaign-action:disabled { cursor: wait; }
 .campaign-edit-actions { display: flex; gap: 12px; align-items: center; }
 .campaign-edit-error { color: var(--accent-dark); }
 
+.campaign-task-preview[data-campaign-task-preview-results] {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-top: 18px;
+    padding: 16px 18px;
+}
+
+.campaign-task-preview[data-campaign-task-preview-results][hidden] {
+    display: none;
+}
+
+.campaign-task-preview[data-campaign-task-preview-results][data-state="error"] {
+    background: var(--accent-soft);
+    border-color: rgba(166, 60, 28, 0.35);
+}
+
+.campaign-task-preview[data-campaign-task-preview-results][data-state="empty"] {
+    background: var(--mid-bg);
+    border-color: rgba(122, 90, 18, 0.25);
+}
+
+.campaign-task-preview-message {
+    color: var(--text);
+    font-weight: 500;
+    margin: 0;
+}
+
+.campaign-task-preview[data-campaign-task-preview-results][data-state="error"]
+.campaign-task-preview-message {
+    color: var(--accent-dark);
+}
+
+.campaign-task-preview-list {
+    margin: 14px 0 0;
+}
+
 .campaign-preview-notice {
     background: var(--mid-bg);
     border-left: 4px solid #c9a227;
