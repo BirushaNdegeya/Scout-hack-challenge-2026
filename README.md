@@ -60,6 +60,13 @@ membership.
 Topic labels, descriptions, and entity-type metadata are defined in the
 property catalog and exposed at `GET /api/tasks/topics`. The task finder
 selector and its topic help text use the same catalog metadata.
+Missing-property tasks are defined in `services/property_catalog.py` through
+`PropertyDef` and `GenerationRule`. The catalog drives WDQS query generation,
+wbgetentities validation, task copy, selectors, discovery combos, and campaign
+task choices. It currently includes date of birth (P569), genre (P136), English
+description, references (P27), official website (P856), and place of birth
+(P19). A property is shown to users only when its generation rule is
+implemented.
 Campaign definitions support optional `start_date` and `end_date` values in
 `YYYY-MM-DD` format. Dates are compared using the UTC calendar, and an end
 date is inclusive. Campaigns outside their date range are labeled as upcoming

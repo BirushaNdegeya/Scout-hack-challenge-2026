@@ -31,6 +31,35 @@ def test_gap_is_open_for_each_task_type():
     assert validation.gap_is_open(task(task_type="missing_genre"), entity) is False
     assert validation.gap_is_open(task(task_type="missing_description"), entity) is False
     assert validation.gap_is_open(task(task_type="missing_reference"), entity) is True
+    assert validation.gap_is_open(
+        task(task_type="missing_place_of_birth"), entity
+    ) is True
+
+
+def test_place_of_birth_gap_closes_when_claim_is_present():
+    assert validation.gap_is_open(
+        task(task_type="missing_place_of_birth"),
+        {"claims": {}},
+    ) is True
+    assert validation.gap_is_open(
+        task(task_type="missing_place_of_birth"),
+        {"claims": {"P19": [{}]}},
+    ) is False
+
+
+def test_filter_open_tasks_validates_place_of_birth_from_api_response(monkeypatch):
+    monkeypatch.setattr(validation, "get_entities", lambda qids: {
+        "Q1": {"claims": {}, "labels": {"en": {"value": "Person One"}}},
+        "Q2": {"claims": {"P19": [{}]}, "labels": {"en": {"value": "Person Two"}}},
+    })
+
+    open_tasks, resolved = validation.filter_open_tasks([
+        task("Q1", "missing_place_of_birth"),
+        task("Q2", "missing_place_of_birth"),
+    ])
+
+    assert [item["qid"] for item in open_tasks] == ["Q1"]
+    assert resolved == [("Q2", "missing_place_of_birth")]
 
 
 def test_missing_reference_stays_closed_when_all_statements_are_sourced():

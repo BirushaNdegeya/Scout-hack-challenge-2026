@@ -58,6 +58,26 @@ def test_query_official_website_filter():
     assert "FILTER NOT EXISTS { ?item wdt:P856 ?officialWebsite. }" in query
 
 
+def test_query_place_of_birth_filter():
+    query = build_query("nigeria", "musicians", "missing_place_of_birth")
+    assert "FILTER NOT EXISTS { ?item wdt:P19 ?placeOfBirth. }" in query
+    assert 'BIND("missing_place_of_birth" AS ?taskType)' in query
+
+
+def test_any_query_includes_place_of_birth_condition():
+    query = build_query("nigeria", "writers", "any")
+    assert '"missing_place_of_birth"' in query
+    assert "NOT EXISTS { ?item wdt:P19 ?placeOfBirth. }" in query
+
+
+def test_task_type_filters_include_place_of_birth():
+    from services.sparql_builder import TASK_TYPE_FILTERS
+
+    assert TASK_TYPE_FILTERS["missing_place_of_birth"] == (
+        "FILTER NOT EXISTS { ?item wdt:P19 ?placeOfBirth. }"
+    )
+
+
 def test_query_africa_wide():
     query = build_query("africa", "writers", "missing_birthdate")
     assert "wdt:P27 ?ctry" in query
@@ -131,7 +151,7 @@ def test_all_supported_filter_combinations_build_queries():
               "scientists", "women_scientists", "footballers"]
     task_types = ["any"] + property_task_types()
 
-    assert len(PROPERTIES) == 5
+    assert len(PROPERTIES) == 6
     for country in countries:
         for topic in topics:
             for task_type in task_types:
