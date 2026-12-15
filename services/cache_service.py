@@ -10,7 +10,7 @@ from services.task_types import get_hint
 logger = logging.getLogger(__name__)
 
 VALID_DIFFICULTIES = {"beginner", "intermediate", "general"}
-SEARCH_TTL_SECONDS = int(os.environ.get("SCOUT_SEARCH_TTL", str(6 * 60 * 60)))
+SEARCH_TTL_SECONDS = int(os.environ.get("SCOUT_SEARCH_TTL", str(15 * 60)))
 
 # A fresh filter selection must not wait behind leftovers from an earlier broad
 # "all" request. Direct requests are highest; their expansion/deferrals remain
@@ -214,6 +214,12 @@ def make_search_key(country, topic, task_type, difficulty=None):
     return "|".join(
         str(value or "") for value in (country, topic, task_type, difficulty)
     )
+
+
+def make_direct_search_key(country, topic, task_type, difficulty, limit):
+    """Build a result-cache key without colliding with discovery pool keys."""
+    filters = make_search_key(country, topic, task_type, difficulty)
+    return f"direct|{filters}|limit={int(limit)}"
 
 
 def get_cached_search(search_key, max_age_seconds=None):

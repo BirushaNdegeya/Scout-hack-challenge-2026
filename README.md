@@ -34,7 +34,7 @@ overwritten.
 
 Open <http://127.0.0.1:5000> in your browser.
 
-The current homepage searches for **Nigerian musicians missing dates of birth**. Scout queries Wikidata directly when you click **Find tasks**.
+The current homepage searches for **Nigerian musicians missing dates of birth**. Scout queries Wikidata directly when you click **Find tasks** and caches successful direct results for 15 minutes by default. Set `SCOUT_SEARCH_TTL` to change this lifetime in seconds; failed queries do not replace saved results.
 The task finder can also filter by Beginner, Intermediate, or Difficult; the
 Difficult label maps to the existing `general` difficulty metadata. Results
 can be sorted by task title, difficulty, or freshness; missing sort metadata
