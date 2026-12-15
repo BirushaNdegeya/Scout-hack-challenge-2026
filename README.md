@@ -54,6 +54,11 @@ a region with more cached members is rejected rather than building an
 unbounded query. `resolve_region()` and `get_region_countries()` in
 `services/country_service.py` expose the same cache to other callers.
 
+Campaign definitions support optional `start_date` and `end_date` values in
+`YYYY-MM-DD` format. Dates are compared using the UTC calendar, and an end
+date is inclusive. Campaigns outside their date range are labeled as upcoming
+or expired on the campaigns page; blank dates leave existing campaigns active.
+
 ## Run tests
 
 With the virtual environment activated:

@@ -166,7 +166,15 @@ def test_ensure_schema_migrates_campaign_publication_status(temp_db):
     published = conn.execute(
         "SELECT is_published FROM campaigns WHERE id = 'legacy_campaign'"
     ).fetchone()[0]
+    legacy_dates = conn.execute(
+        "SELECT start_date, end_date FROM campaigns WHERE id = 'legacy_campaign'"
+    ).fetchone()
     conn.close()
 
     assert "is_published" in columns
+    assert {
+        "start_date", "end_date", "image_url", "updated_at", "updated_by",
+        "revision",
+    } <= columns
     assert published == 1
+    assert legacy_dates == (None, None)

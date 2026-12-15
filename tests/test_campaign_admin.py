@@ -204,6 +204,8 @@ def test_maintainer_can_edit_campaign_and_changes_are_public(client, temp_db):
             "description": "Updated campaign description.",
             "country": "Nigeria",
             "geographic_scope": "Nigeria",
+            "start_date": "2020-01-01",
+            "end_date": "9999-12-31",
             "topic": "musicians",
             "task_types": ["missing_birthdate"],
         },
@@ -214,6 +216,8 @@ def test_maintainer_can_edit_campaign_and_changes_are_public(client, temp_db):
         if item["id"] == "nigerian_musicians"
     )
     assert public_campaign["name"] == "Nigerian Musicians - updated"
+    assert public_campaign["start_date"] == "2020-01-01"
+    assert public_campaign["end_date"] == "9999-12-31"
     assert b"Nigerian Musicians - updated" in client.get(
         "/campaigns/nigerian_musicians"
     ).data
@@ -275,6 +279,53 @@ def test_campaign_validation_requires_a_supported_topic(topic):
             "geographic_scope": "Nigeria",
             "topic": topic,
             "task_types": ["missing_birthdate"],
+        })
+
+
+def test_campaign_validation_normalizes_optional_schedule_dates():
+    values = {
+        "name": "Scheduled campaign",
+        "description": "A campaign with date metadata.",
+        "country": "Nigeria",
+        "geographic_scope": "Nigeria",
+        "topic": "musicians",
+        "task_types": ["missing_birthdate"],
+    }
+
+    cleaned = validate_campaign_update({
+        **values,
+        "start_date": "2026-01-01",
+        "end_date": "2026-12-31",
+    })
+    assert cleaned["start_date"] == "2026-01-01"
+    assert cleaned["end_date"] == "2026-12-31"
+
+    unscheduled = validate_campaign_update(values)
+    assert unscheduled["start_date"] is None
+    assert unscheduled["end_date"] is None
+
+
+@pytest.mark.parametrize(
+    ("dates", "message"),
+    [
+        ({"start_date": "2026-02-30"}, "valid date"),
+        ({"start_date": "15/12/2026"}, "YYYY-MM-DD"),
+        (
+            {"start_date": "2026-12-31", "end_date": "2026-12-30"},
+            "on or after start date",
+        ),
+    ],
+)
+def test_campaign_validation_rejects_invalid_schedule_dates(dates, message):
+    with pytest.raises(ValueError, match=message):
+        validate_campaign_update({
+            "name": "Invalid schedule",
+            "description": "A campaign with invalid dates.",
+            "country": "Nigeria",
+            "geographic_scope": "Nigeria",
+            "topic": "musicians",
+            "task_types": ["missing_birthdate"],
+            **dates,
         })
 
 
@@ -405,6 +456,9 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
     assert b'name="image_url"' in form.data
     assert b"upload.wikimedia.org" in form.data
     assert b"1200 x 400" in form.data
+    assert b'name="start_date" type="date"' in form.data
+    assert b'name="end_date" type="date"' in form.data
+    assert b"end date remains active through that day" in form.data
 
     response = client.post(
         "/campaigns/manage/new",
@@ -414,6 +468,8 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
             "description": "A draft campaign for Nigerian musicians.",
             "country": "Nigeria",
             "geographic_scope": "Nigeria",
+            "start_date": "2026-01-01",
+            "end_date": "9999-12-31",
             "image_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/1200px-Example.jpg",
             "topic": "musicians",
             "task_types": ["missing_birthdate"],
@@ -435,8 +491,8 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
 
     conn = sqlite3.connect(temp_db)
     campaign = conn.execute(
-        "SELECT name, status, is_published, updated_by, revision, image_url "
-        "FROM campaigns WHERE id = 'new_draft_campaign'"
+        "SELECT name, status, is_published, updated_by, revision, image_url, "
+        "start_date, end_date FROM campaigns WHERE id = 'new_draft_campaign'"
     ).fetchone()
     task_types = conn.execute(
         "SELECT task_type FROM campaign_task_types "
@@ -450,6 +506,8 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
         "Trusted Editor",
         1,
         "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/1200px-Example.jpg",
+        "2026-01-01",
+        "9999-12-31",
     )
     assert task_types == [("missing_birthdate",)]
 

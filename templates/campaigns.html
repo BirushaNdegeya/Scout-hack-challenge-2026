@@ -124,6 +124,27 @@ function renderCampaignActivity(activity) {
     </section>`;
 }
 
+function renderCampaignSchedule(campaign) {
+    if (campaign.schedule_status === "expired") {
+        return `<p class="campaign-schedule campaign-schedule--expired" role="status">
+            Expired${campaign.end_date ? ` · Ended ${escapeHtml(campaign.end_date)}` : ""}
+        </p>`;
+    }
+    if (campaign.schedule_status === "upcoming") {
+        return `<p class="campaign-schedule campaign-schedule--upcoming" role="status">
+            Starts ${escapeHtml(campaign.start_date)}
+        </p>`;
+    }
+
+    const dates = [
+        campaign.start_date ? `Starts ${escapeHtml(campaign.start_date)}` : "",
+        campaign.end_date ? `Ends ${escapeHtml(campaign.end_date)}` : ""
+    ].filter(Boolean);
+    return dates.length
+        ? `<p class="campaign-schedule">Active · ${dates.join(" · ")}</p>`
+        : "";
+}
+
 async function showCampaigns() {
     const list = document.getElementById("campaignList");
     const status = document.getElementById("campaignsStatus");
@@ -143,6 +164,7 @@ async function showCampaigns() {
                 `<li>${escapeHtml(TASK_LABELS[type] || type.replace(/_/g, " "))}</li>`
             ).join("");
             const activity = renderCampaignActivity(campaign.activity);
+            const schedule = renderCampaignSchedule(campaign);
             const resultsId = `campaign-tasks-${campaign.id}`;
             const statusBadge = campaign.status
                 ? `<span class="badge badge-${escapeHtml(campaign.status)}">${escapeHtml(campaign.status)}</span>`
@@ -154,6 +176,7 @@ async function showCampaigns() {
                         ${statusBadge}
                     </div>
                     <p class="campaign-description">${escapeHtml(campaign.description || "Explore this curated set of Wikidata tasks.")}</p>
+                    ${schedule}
                     <dl class="campaign-facts">
                         <div><dt>Country or region</dt><dd>${escapeHtml(campaign.country_label || campaign.country)}</dd></div>
                         <div><dt>Geographic scope</dt><dd>${escapeHtml(campaign.geographic_scope)}</dd></div>

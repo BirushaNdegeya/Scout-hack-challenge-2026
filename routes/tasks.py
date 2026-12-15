@@ -12,6 +12,7 @@ from services.campaigns import (
     get_campaigns,
     get_editor_campaign_activity,
 )
+from services.campaign_dates import campaign_schedule_status
 from services.country_service import get_countries, resolve_country
 from services.property_catalog import (
     resolve_label_language,
@@ -512,6 +513,10 @@ def list_campaigns() -> ResponseReturnValue:
     )
     for campaign in campaigns:
         campaign["country_label"] = get_campaign_country_label(campaign["country"])
+        campaign["schedule_status"] = campaign_schedule_status(
+            campaign.get("start_date"),
+            campaign.get("end_date"),
+        )
 
     user = session.get("user") or {}
     username = user.get("username")

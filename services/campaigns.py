@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from database.db import ensure_schema, get_connection
 from database.seed_campaigns import seed_campaigns
 from services.cache_service import count_pool_tasks, make_search_key
+from services.campaign_dates import normalize_campaign_dates
 from services.contributions import (
     MAX_PAGES,
     PAGE_LIMIT,
@@ -63,7 +64,8 @@ def get_campaigns(status=None, search=None, include_unpublished=False):
         rows = conn.execute(
             f"""
             SELECT c.id, c.name, c.description, c.country, c.geographic_scope,
-                   c.topic, c.image_url, c.status, c.is_published, c.updated_at, c.updated_by,
+                   c.topic, c.start_date, c.end_date, c.image_url, c.status,
+                   c.is_published, c.updated_at, c.updated_by,
                    c.revision, t.task_type
             FROM campaigns AS c
             LEFT JOIN campaign_task_types AS t ON t.campaign_id = c.id
@@ -83,6 +85,8 @@ def get_campaigns(status=None, search=None, include_unpublished=False):
                 "country": row["country"],
                 "geographic_scope": row["geographic_scope"],
                 "topic": row["topic"],
+                "start_date": row["start_date"],
+                "end_date": row["end_date"],
                 "image_url": row["image_url"],
                 "status": row["status"],
                 "task_types": [],
@@ -322,6 +326,10 @@ def validate_campaign_update(values):
                 "hosted on upload.wikimedia.org."
             )
     cleaned["image_url"] = image_url or None
+    cleaned["start_date"], cleaned["end_date"] = normalize_campaign_dates(
+        values.get("start_date"),
+        values.get("end_date"),
+    )
 
     task_types = values.get("task_types")
     if not isinstance(task_types, (list, tuple)):
@@ -377,8 +385,9 @@ def create_campaign(changes, creator):
                 """
                 INSERT INTO campaigns (
                     id, name, description, country, geographic_scope, topic,
-                    image_url, status, is_published, position, updated_at, updated_by, revision
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 0, ?, ?, ?, 1)
+                    start_date, end_date, image_url, status, is_published,
+                    position, updated_at, updated_by, revision
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 0, ?, ?, ?, 1)
                 """,
                 (
                     campaign_id,
@@ -387,6 +396,8 @@ def create_campaign(changes, creator):
                     changes["country"],
                     changes["geographic_scope"],
                     changes["topic"],
+                    changes.get("start_date"),
+                    changes.get("end_date"),
                     changes.get("image_url"),
                     position,
                     created_at,
@@ -424,12 +435,15 @@ def update_campaign(campaign_id, expected_revision, changes, updater):
                 """
                 UPDATE campaigns
                 SET name = ?, description = ?, country = ?, geographic_scope = ?,
-                    topic = ?, image_url = ?, updated_at = ?, updated_by = ?, revision = ?
+                    topic = ?, start_date = ?, end_date = ?, image_url = ?,
+                    updated_at = ?, updated_by = ?, revision = ?
                 WHERE id = ? AND revision = ?
                 """,
                 (
                     changes["name"], changes["description"], changes["country"],
-                    changes["geographic_scope"], changes["topic"], changes.get("image_url"),
+                    changes["geographic_scope"], changes["topic"],
+                    changes.get("start_date"), changes.get("end_date"),
+                    changes.get("image_url"),
                     updated_at, updater, next_revision, campaign_id, expected_revision,
                 ),
             )

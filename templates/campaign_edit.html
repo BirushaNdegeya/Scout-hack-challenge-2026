@@ -52,6 +52,17 @@
                 <input name="geographic_scope" type="text" maxlength="120" required value="{{ values.geographic_scope }}">
             </label>
         </div>
+        <div class="campaign-edit-grid">
+            <label>Start date (optional)
+                <input name="start_date" type="date" value="{{ values.start_date or '' }}"
+                       aria-describedby="campaign-date-help">
+            </label>
+            <label>End date (optional)
+                <input name="end_date" type="date" value="{{ values.end_date or '' }}"
+                       aria-describedby="campaign-date-help">
+            </label>
+        </div>
+        <small class="campaign-field-help" id="campaign-date-help">Dates use the UTC calendar. The end date remains active through that day.</small>
         <label>Campaign banner image URL (optional)
             <input name="image_url" type="url" maxlength="2048" value="{{ values.image_url or '' }}"
                    placeholder="https://upload.wikimedia.org/..." aria-describedby="campaign-image-help">
