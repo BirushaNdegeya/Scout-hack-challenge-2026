@@ -539,3 +539,45 @@ def _row_to_task(row):
         "hint": get_hint(row["task_type"]),
         "fetchedAt": row["fetched_at"],
     }
+
+def count_orphaned_tasks():
+    """Count task rows that are not referenced by any combo."""
+    ensure_schema()
+    conn = get_connection()
+    try:
+        row = conn.execute("""
+            SELECT COUNT(*)
+            FROM tasks AS t
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM combo_tasks AS ct
+                WHERE ct.task_id = t.id
+            )
+        """).fetchone()
+        return int(row[0])
+    finally:
+        conn.close()
+
+
+def delete_orphaned_tasks():
+    """Delete unreferenced task rows safely and return the number deleted."""
+    ensure_schema()
+    conn = get_connection()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.execute("""
+            DELETE FROM tasks
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM combo_tasks AS ct
+                WHERE ct.task_id = tasks.id
+            )
+        """)
+        deleted = cursor.rowcount
+        conn.commit()
+        return deleted
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
