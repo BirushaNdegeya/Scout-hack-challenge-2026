@@ -1,5 +1,6 @@
 from discover_tasks import (
     _drain_queue,
+    main,
     combo_aliases,
     concrete_pairs,
     expand_request_key,
