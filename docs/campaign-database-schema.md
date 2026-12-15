@@ -72,17 +72,22 @@ Explicit index:
   public published listing and management ordering.
 
 Publication state is intentionally **derived** rather than stored in a second
-column so it cannot drift out of sync:
+column so it cannot drift out of sync. The campaign data layer calls
+`services.campaign_lifecycle.derive_campaign_state()`. The complete rules,
+actors, and transition matrix are in [Campaign lifecycle](campaign-lifecycle.md):
 
 | Lifecycle state | Condition |
 | --- | --- |
 | `draft` | `is_published = 0` and the campaign has no publication-history rows. |
 | `published` | `is_published = 1`. |
 | `unpublished` | `is_published = 0` and at least one publication-history row exists. |
+| `archived` (future) | Not implemented; a future archive marker would take precedence over the conditions above. |
 
 Archive and delete operations are not part of the current lifecycle, so the
-schema does not add unused archive/delete columns. Adding them later requires a
-new migration and permission changes.
+schema does not add unused archive/delete columns. Archive is specified as a
+future, maintainer-only state in [Campaign lifecycle](campaign-lifecycle.md);
+adding it requires a new migration, audit changes, routes, UI, and permission
+updates. Delete remains out of scope.
 
 ### `campaign_task_types`
 
@@ -202,6 +207,8 @@ commands.
 
 - Keep `is_published` plus append-only history as the lifecycle state source;
   derive draft/unpublished/published rather than storing a redundant status.
+  The lifecycle specification additionally defines a future archived state and
+  its transition rules.
 - Keep usernames as `TEXT` without a local users table because authentication
   identities are owned by Wikimedia OAuth.
 - Keep task types, countries, and scopes application-validated because their

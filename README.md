@@ -129,8 +129,10 @@ also offer **Preview matching tasks**, a read-only sample of up to five open
 tasks drawn through the same bounded task search used by the task finder, with
 clear empty and unavailable states.
 See [Campaign management permissions](docs/campaign-permissions.md) for the
-permission matrix, role assignment, and authorization checks. Archive and
-delete actions are not currently available.
+permission matrix, role assignment, and authorization checks, and
+[Campaign lifecycle](docs/campaign-lifecycle.md) for state definitions,
+transition rules, and the review-state decision. Archive is specified as a
+future maintainer-only state but is not implemented; delete is out of scope.
 The campaign analytics dashboard and CSV export are maintainer-only; see
 [Campaign analytics export](docs/campaign-analytics-export.md) for metric
 definitions, privacy exclusions, and retention. The public campaign listing
@@ -154,6 +156,7 @@ latest edits.
 - `app.py` — starts the Flask application.
 - `templates/index.html` — finder page.
 - `routes/campaign_management.py` — maintainer-only campaign management blueprint.
+- `services/campaign_lifecycle.py` — canonical campaign states and transition rules.
 - `routes/tasks.py` — task API.
 - `data/seed_campaigns.json` — published campaign definitions.
 - `database/seed_campaigns.py` — repeatable campaign database import.

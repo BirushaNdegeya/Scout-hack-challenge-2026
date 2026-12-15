@@ -4,6 +4,7 @@ from contextlib import closing, contextmanager
 from datetime import date, timedelta
 
 from database.db import ensure_schema, get_connection
+from services.campaign_lifecycle import derive_campaign_state
 
 
 class CampaignDataError(RuntimeError):
@@ -40,12 +41,9 @@ def _campaigns_from_rows(rows, include_unpublished):
                 campaign["image_url"] = row["image_url"]
             if include_unpublished:
                 campaign["is_published"] = bool(row["is_published"])
-                campaign["status"] = (
-                    "published"
-                    if row["is_published"]
-                    else "unpublished"
-                    if row["has_publication_history"]
-                    else "draft"
+                campaign["status"] = derive_campaign_state(
+                    is_published=bool(row["is_published"]),
+                    has_publication_history=bool(row["has_publication_history"]),
                 )
                 campaign["created_at"] = row["created_at"]
                 campaign["created_by"] = row["created_by"]
