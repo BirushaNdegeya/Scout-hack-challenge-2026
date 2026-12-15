@@ -425,6 +425,11 @@ See [Campaign management permissions](docs/campaign-permissions.md) for the
 permission matrix, role assignment, and authorization checks. Archive and
 delete actions are not currently available.
 
+The read-only public campaign directory is available at `/campaigns`. It reads
+published campaign definitions from Scout's database and loads task results
+from the local cache; browsing the directory does not query Wikidata Query
+Service directly.
+
 Maintainers can download a privacy-preserving, campaign-level 90-day CSV
 export from `/campaigns/manage/analytics.csv`. Signed-in editors also see a
 personal 90-day activity summary on the public campaigns page. See

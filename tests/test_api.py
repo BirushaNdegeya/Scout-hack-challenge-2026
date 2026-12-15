@@ -712,6 +712,39 @@ def test_campaigns_list(client):
     assert all(c["description"] and c["geographic_scope"] for c in body)
 
 
+def test_campaign_directory_is_read_only_and_does_not_query_wdqs(
+    client,
+    monkeypatch,
+):
+    def fail_wdqs(*args, **kwargs):
+        raise AssertionError("Campaign listings must not query WDQS")
+
+    monkeypatch.setattr(tasks_routes, "run_query", fail_wdqs)
+    monkeypatch.setattr("services.contributions.requests.get", fail_wdqs)
+
+    page_response = client.get("/campaigns")
+    api_response = client.get("/api/tasks/campaigns")
+
+    assert page_response.status_code == 200
+    assert b"<h1>Campaigns</h1>" in page_response.data
+    assert api_response.status_code == 200
+    assert api_response.get_json()
+    assert client.post("/campaigns").status_code == 405
+    assert client.post("/api/tasks/campaigns").status_code == 405
+
+
+def test_campaign_directory_handles_empty_public_campaigns(client, monkeypatch):
+    monkeypatch.setattr(tasks_routes, "get_campaigns", lambda **kwargs: [])
+
+    response = client.get("/api/tasks/campaigns")
+    page = client.get("/campaigns")
+
+    assert response.status_code == 200
+    assert response.get_json() == []
+    assert page.status_code == 200
+    assert b"No campaigns are available right now." in page.data
+
+
 def test_campaigns_list_can_filter_by_status(client):
     response = client.get("/api/tasks/campaigns?status=draft")
 

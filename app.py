@@ -153,7 +153,7 @@ def home():
     return render_template("index.html")
 
 
-@app.route("/campaigns")
+@app.route("/campaigns", methods=["GET"])
 def campaigns():
     return render_template("campaigns.html")
 

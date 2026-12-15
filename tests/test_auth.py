@@ -332,6 +332,14 @@ def test_campaigns_page_uses_the_same_account_chip(client):
     assert "Log out" in html
 
 
+def test_home_and_campaign_pages_share_signed_out_navigation(client):
+    for path in ("/", "/campaigns"):
+        html = client.get(path).get_data(as_text=True)
+
+        assert 'href="/campaigns"' in html
+        assert "/auth/login" in html
+
+
 def test_home_upgrades_a_legacy_global_edit_count(client, monkeypatch):
     monkeypatch.setattr("app.fetch_wikidata_editcount", lambda username: 5088)
 
