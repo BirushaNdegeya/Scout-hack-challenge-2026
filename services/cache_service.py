@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 VALID_DIFFICULTIES = {"beginner", "intermediate", "general"}
 VALID_TASK_SORTS = {"title", "difficulty", "freshness"}
-SEARCH_TTL_SECONDS = int(os.environ.get("SCOUT_SEARCH_TTL", str(6 * 60 * 60)))
+SEARCH_TTL_SECONDS = int(os.environ.get("SCOUT_SEARCH_TTL", str(15 * 60)))
 
 # Deterministic ORDER BY clauses for the finder's sort options. Every clause
 # ends with the QID and task id so rows with equal metadata stay in a stable
@@ -246,6 +246,19 @@ def make_search_key(country, topic, task_type, difficulty=None):
     return "|".join(
         str(value or "") for value in (country, topic, task_type, difficulty)
     )
+
+
+def make_direct_search_key(
+    country,
+    topic,
+    task_type,
+    difficulty=None,
+    limit=20,
+    language=None,
+):
+    """Build a direct-result cache key without colliding with pool keys."""
+    filters = make_search_key(country, topic, task_type, difficulty)
+    return f"direct|{filters}|limit={int(limit)}|lang={language or ''}"
 
 
 def get_cached_search(search_key, max_age_seconds=None):

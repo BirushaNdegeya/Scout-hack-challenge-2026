@@ -21,15 +21,19 @@ from services.property_catalog import (
 from services.sparql_builder import QUERY_LIMIT, build_query
 from services.task_types import build_tasks
 from services.cache_service import (
+    SEARCH_TTL_SECONDS,
     VALID_DIFFICULTIES,
     VALID_TASK_SORTS,
     count_pool_tasks,
+    get_cached_search,
     get_combo_state,
     get_pool_page,
     get_sorted_pool_page,
+    make_direct_search_key,
     make_search_key,
     mark_resolved,
     queue_refresh,
+    save_search,
 )
 from services.validation_service import filter_open_tasks, localize_labels
 from services.visit_service import record_visit
@@ -234,23 +238,49 @@ def get_tasks() -> ResponseReturnValue:
         country_name = resolved["name"]
         broad_filter = resolved["qid"] == "ALL" or topic == "all" or task_type == "any"
         combo_key = make_search_key(country_name, topic, task_type)
+        direct_cache_key = make_direct_search_key(
+            country_name,
+            topic,
+            task_type,
+            difficulty,
+            limit,
+            label_language,
+        )
 
-        # Finder requests query Wikidata immediately. The local pool remains a
+        # Finder requests query Wikidata directly. The local pool remains a
         # fallback for pagination and for temporary WDQS/API failures.
         page = None
         direct_error = None
+        direct_cache_hit = False
+        direct_output = False
         if cursor is None:
-            try:
-                page = _query_wikidata(
-                    resolved, topic, task_type, limit, label_language
-                )
+            cached_page = get_cached_search(
+                direct_cache_key,
+                max_age_seconds=SEARCH_TTL_SECONDS,
+            )
+            if isinstance(cached_page, list) and all(
+                isinstance(task, dict) for task in cached_page
+            ):
+                page = cached_page
+                direct_cache_hit = True
+                direct_output = True
                 logger.info(
-                    "Queried Wikidata directly: %s | %s | %s",
+                    "Served direct search from cache: %s | %s | %s",
                     country_name, topic, task_type,
                 )
-            except (FetchError, ValueError) as exc:
-                direct_error = exc
-                logger.warning("Direct Wikidata query failed: %s", exc)
+            else:
+                try:
+                    page = _query_wikidata(
+                        resolved, topic, task_type, limit, label_language
+                    )
+                    direct_output = True
+                    logger.info(
+                        "Queried Wikidata directly: %s | %s | %s",
+                        country_name, topic, task_type,
+                    )
+                except (FetchError, ValueError) as exc:
+                    direct_error = exc
+                    logger.warning("Direct Wikidata query failed: %s", exc)
 
         if page is None:
             if sort_by:
@@ -306,6 +336,7 @@ def get_tasks() -> ResponseReturnValue:
                     tasks = open_tasks
                     removed_for_cursor = len(resolved_keys)
                 else:
+                    direct_output = False
                     page = get_pool_page(
                         combo_key,
                         cursor,
@@ -320,6 +351,14 @@ def get_tasks() -> ResponseReturnValue:
                         mark_resolved(list(more_resolved))
             else:
                 tasks = open_tasks
+
+        if (
+            cursor is None
+            and direct_error is None
+            and direct_output
+            and not direct_cache_hit
+        ):
+            save_search(direct_cache_key, tasks)
 
         if sort_by and direct_error is None and cursor is None:
             tasks = _sort_tasks(tasks, sort_by)

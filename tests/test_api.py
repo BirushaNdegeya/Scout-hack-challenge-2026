@@ -1,16 +1,22 @@
 import sqlite3
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from routes import tasks as tasks_routes
 import utils.fetcher as fetcher
 from services.cache_service import (
+    SEARCH_TTL_SECONDS,
     count_refresh_requests,
+    get_cached_search,
     get_task_ids,
     link_combo_tasks,
+    make_direct_search_key,
     make_search_key,
+    save_search,
     save_tasks,
 )
+from services.property_catalog import resolve_label_language
 from services.visit_service import get_visit_map
 from utils.fetcher import FetchError
 
@@ -184,6 +190,109 @@ def test_tasks_response_is_paged(client, temp_db):
     assert body["tasks"][0]["qid"] == "Q1"
     assert body["tasks"][0]["hint"] is not None
     assert "fetchedAt" in body["tasks"][0]
+
+
+def test_direct_search_reuses_successful_result_cache(client, monkeypatch):
+    tasks = [
+        make_task(qid="Q2", label="Zulu"),
+        make_task(qid="Q1", label="Alpha"),
+    ]
+    calls = []
+
+    def direct_query(resolved, topic, task_type, limit, language):
+        calls.append(
+            (resolved["name"], topic, task_type, limit, language)
+        )
+        return tasks
+
+    monkeypatch.setattr(tasks_routes, "_query_wikidata", direct_query)
+    url = (
+        "/api/tasks/?country=nigeria&topic=musicians"
+        "&type=missing_birthdate&sort=title"
+    )
+
+    first = client.get(url)
+    second = client.get(url)
+
+    assert first.status_code == second.status_code == 200
+    assert calls == [(
+        "Nigeria",
+        "musicians",
+        "missing_birthdate",
+        20,
+        resolve_label_language(None),
+    )]
+    assert second.headers["X-Scout-Cache"] == "hit"
+    assert [task["qid"] for task in second.get_json()["tasks"]] == ["Q1", "Q2"]
+
+
+def test_direct_search_cache_separates_label_languages(client, monkeypatch):
+    calls = []
+
+    def direct_query(resolved, topic, task_type, limit, language):
+        calls.append(language)
+        return [make_task(qid="Q1", label=language)]
+
+    monkeypatch.setattr(tasks_routes, "_query_wikidata", direct_query)
+    base = (
+        "/api/tasks/?country=nigeria&topic=musicians"
+        "&type=missing_birthdate"
+    )
+
+    yo = client.get(base + "&lang=yo")
+    sw = client.get(base + "&lang=sw")
+    yo_again = client.get(base + "&lang=yo")
+
+    assert calls == ["yo", "sw"]
+    assert yo.get_json()["labelLanguage"] == "yo"
+    assert sw.get_json()["labelLanguage"] == "sw"
+    assert yo_again.get_json()["tasks"][0]["label"] == "yo"
+
+
+def test_stale_direct_result_is_refreshed_without_overwriting_on_failure(
+    client,
+    monkeypatch,
+):
+    language = resolve_label_language(None)
+    key = make_direct_search_key(
+        "Nigeria",
+        "musicians",
+        "missing_birthdate",
+        None,
+        20,
+        language,
+    )
+    stale_tasks = [make_task(qid="Q-old")]
+    stale_time = (
+        datetime.now(timezone.utc)
+        - timedelta(seconds=SEARCH_TTL_SECONDS + 60)
+    ).isoformat()
+    save_search(key, stale_tasks, fetched_at=stale_time)
+    calls = []
+
+    def fail_then_succeed(resolved, topic, task_type, limit, language):
+        calls.append(True)
+        if len(calls) == 1:
+            raise FetchError("WDQS temporarily unavailable")
+        return [make_task(qid="Q-new")]
+
+    monkeypatch.setattr(tasks_routes, "_query_wikidata", fail_then_succeed)
+    url = (
+        "/api/tasks/?country=nigeria&topic=musicians"
+        "&type=missing_birthdate"
+    )
+
+    failed_refresh = client.get(url)
+    assert failed_refresh.status_code == 200
+    assert get_cached_search(key, max_age_seconds=None) == stale_tasks
+
+    refreshed = client.get(url)
+    assert refreshed.status_code == 200
+    assert [task["qid"] for task in refreshed.get_json()["tasks"]] == ["Q-new"]
+    assert get_cached_search(key, max_age_seconds=None) == [
+        make_task(qid="Q-new")
+    ]
+    assert len(calls) == 2
 
 
 def test_tasks_meta_response(client, temp_db):
