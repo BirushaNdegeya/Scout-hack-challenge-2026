@@ -68,5 +68,16 @@
 	"scout-account-editor": "Fallback description in the account menu when the signed-in user's edit count is unknown.",
 	"scout-account-edits": "Edit count in the account menu. $1 is the formatted number of edits.",
 	"scout-account-edits-one": "Edit count in the account menu when the user has exactly one edit. $1 is the number 1.",
-	"scout-account-oauth-help": "Link to the help page explaining why Scout requests Wikimedia access."
+	"scout-account-oauth-help": "Link to the help page explaining why Scout requests Wikimedia access.",
+	"scout-task-detail-title": "Browser page-title suffix for the individual task detail page. The task label is shown before it.",
+	"scout-task-detail-breadcrumb-label": "Accessible name (aria-label) of the breadcrumb navigation on the task detail page.",
+	"scout-task-detail-breadcrumb": "Current page name in the task detail breadcrumb.",
+	"scout-task-detail-eyebrow": "Small label above the task title on the task detail page.",
+	"scout-task-detail-item-heading": "Heading of the section linking to the Wikidata item.",
+	"scout-task-detail-edit": "Button that opens the Wikidata item for editing in a new tab.",
+	"scout-task-detail-missing-heading": "Heading of the section describing the missing Wikidata property.",
+	"scout-task-detail-guidance-heading": "Heading of the section with editing guidance for the task.",
+	"scout-task-detail-back": "Link returning to the task finder from the task detail page.",
+	"scout-task-detail-footer": "Footer note explaining where task guidance comes from.",
+	"scout-task-detail-browse": "Footer link to the campaigns page."
 }

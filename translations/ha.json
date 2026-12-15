@@ -71,5 +71,16 @@
 	"scout-account-editor": "Editan Wikimedia",
 	"scout-account-edits": "$1 gyare-gyare",
 	"scout-account-edits-one": "$1 gyara",
-	"scout-account-oauth-help": "Me yasa Scout ke neman izinin shiga Wikimedia?"
+	"scout-account-oauth-help": "Me yasa Scout ke neman izinin shiga Wikimedia?",
+	"scout-task-detail-title": "Bayanan aikin Scout",
+	"scout-task-detail-breadcrumb-label": "Hanyar kewayawa",
+	"scout-task-detail-breadcrumb": "Bayanan aiki",
+	"scout-task-detail-eyebrow": "Aikin Wikidata",
+	"scout-task-detail-item-heading": "Abu na Wikidata",
+	"scout-task-detail-edit": "Buɗe kuma gyara wannan abu a Wikidata",
+	"scout-task-detail-missing-heading": "Bayanan da suka ɓace",
+	"scout-task-detail-guidance-heading": "Yadda za a inganta wannan abu",
+	"scout-task-detail-back": "Koma zuwa mai neman ayyuka",
+	"scout-task-detail-footer": "Shawarwarin aiki sun dogara ne kan kasidar kadarori ta Scout.",
+	"scout-task-detail-browse": "Duba gangami"
 }

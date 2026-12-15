@@ -41,6 +41,10 @@ Open <http://127.0.0.1:5000> in your browser.
 
 The current homepage searches for **Nigerian musicians missing dates of birth**. Scout queries Wikidata directly when you click **Find tasks**.
 
+Selecting a task title opens a task detail page with the Wikidata item, the
+missing property, editing guidance, and a direct link to edit the item on
+Wikidata.
+
 ## Run tests
 
 With the virtual environment activated:

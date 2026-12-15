@@ -71,5 +71,16 @@
 	"scout-account-editor": "Olùṣàtúnṣe Wikimedia",
 	"scout-account-edits": "$1 àwọn àtúnṣe",
 	"scout-account-edits-one": "$1 àtúnṣe",
-	"scout-account-oauth-help": "Kí ni ìdí tí Scout fi ń béèrè ààyè Wikimedia?"
+	"scout-account-oauth-help": "Kí ni ìdí tí Scout fi ń béèrè ààyè Wikimedia?",
+	"scout-task-detail-title": "Àwọn àlàyé iṣẹ́ Scout",
+	"scout-task-detail-breadcrumb-label": "Ọ̀nà ìtọ́sọ́nà",
+	"scout-task-detail-breadcrumb": "Àlàyé iṣẹ́",
+	"scout-task-detail-eyebrow": "Iṣẹ́ Wikidata",
+	"scout-task-detail-item-heading": "Ohun Wikidata",
+	"scout-task-detail-edit": "Ṣí àti ṣàtúnṣe ohun yìí lórí Wikidata",
+	"scout-task-detail-missing-heading": "Ìsọfúnni tí kò sí",
+	"scout-task-detail-guidance-heading": "Bí a ṣe lè mú ohun yìí dára sí i",
+	"scout-task-detail-back": "Padà sí olùwá iṣẹ́",
+	"scout-task-detail-footer": "Ìtọ́sọ́nà iṣẹ́ dá lórí kátálọ́gù àwọn ohun-ìní Scout.",
+	"scout-task-detail-browse": "Wo àwọn ìpolongo"
 }

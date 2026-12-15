@@ -233,6 +233,16 @@ function taskDifficultyLabel(difficulty) {
     }[difficulty] || difficulty;
 }
 
+function taskDetailUrl(task) {
+    const params = new URLSearchParams();
+    if (task.label) params.set("label", task.label);
+    if (task.country) params.set("country", task.country);
+    if (task.topic) params.set("topic", task.topic);
+    const query = params.toString();
+    const path = `/tasks/${encodeURIComponent(task.qid)}/${encodeURIComponent(task.taskType)}`;
+    return query ? `${path}?${query}` : path;
+}
+
 function formContext() {
     const difficulty = document.getElementById("difficulty").value;
     const sort = document.getElementById("sort").value;
@@ -499,7 +509,7 @@ function renderTasks() {
 
         li.innerHTML = `
             <div class="task-head">
-                <a class="task-title" href="${esc(ScoutLabels.wikidataUrl(task))}" data-scout-qid="${esc(task.qid)}" target="_blank" rel="noopener"${ScoutLabels.titleAttributes(task)}>${esc(task.label)}${ScoutLabels.fallbackBadge(task)}</a>
+                <a class="task-title" href="${esc(taskDetailUrl(task))}" data-scout-qid="${esc(task.qid)}"${ScoutLabels.titleAttributes(task)}>${esc(task.label)}${ScoutLabels.fallbackBadge(task)}</a>
                 <span class="badge badge-${esc(task.difficulty)}">${esc(taskDifficultyLabel(task.difficulty))}</span>
             </div>
             <p class="task-meta">${metaBits.join(" · ")}</p>

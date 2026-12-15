@@ -71,5 +71,16 @@
 	"scout-account-editor": "Onye ndezi Wikimedia",
 	"scout-account-edits": "$1 ndezi",
 	"scout-account-edits-one": "$1 ndezi",
-	"scout-account-oauth-help": "Gịnị mere Scout ji arịọ ohere Wikimedia?"
+	"scout-account-oauth-help": "Gịnị mere Scout ji arịọ ohere Wikimedia?",
+	"scout-task-detail-title": "Nkọwa ọrụ Scout",
+	"scout-task-detail-breadcrumb-label": "Akara ụzọ",
+	"scout-task-detail-breadcrumb": "Nkọwa ọrụ",
+	"scout-task-detail-eyebrow": "Ọrụ Wikidata",
+	"scout-task-detail-item-heading": "Ihe Wikidata",
+	"scout-task-detail-edit": "Mepee ma dezie ihe a na Wikidata",
+	"scout-task-detail-missing-heading": "Ozi na-efu",
+	"scout-task-detail-guidance-heading": "Otu esi emeziwanye ihe a",
+	"scout-task-detail-back": "Laghachi na nchọta ọrụ",
+	"scout-task-detail-footer": "Ntuziaka ọrụ dabere na katalọgụ ngwaahịa Scout.",
+	"scout-task-detail-browse": "Lelee mkpọsa"
 }

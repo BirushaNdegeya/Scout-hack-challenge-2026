@@ -71,5 +71,16 @@
 	"scout-account-editor": "Contributeur Wikimedia",
 	"scout-account-edits": "$1 modifications",
 	"scout-account-edits-one": "$1 modification",
-	"scout-account-oauth-help": "Pourquoi Scout demande-t-il l’accès à Wikimedia ?"
+	"scout-account-oauth-help": "Pourquoi Scout demande-t-il l’accès à Wikimedia ?",
+	"scout-task-detail-title": "Détails de la tâche Scout",
+	"scout-task-detail-breadcrumb-label": "Fil d’Ariane",
+	"scout-task-detail-breadcrumb": "Détails de la tâche",
+	"scout-task-detail-eyebrow": "Tâche Wikidata",
+	"scout-task-detail-item-heading": "Élément Wikidata",
+	"scout-task-detail-edit": "Ouvrir et modifier cet élément sur Wikidata",
+	"scout-task-detail-missing-heading": "Informations manquantes",
+	"scout-task-detail-guidance-heading": "Comment améliorer cet élément",
+	"scout-task-detail-back": "Retour à la recherche de tâches",
+	"scout-task-detail-footer": "Les conseils de tâche s’appuient sur le catalogue de propriétés de Scout.",
+	"scout-task-detail-browse": "Parcourir les campagnes"
 }

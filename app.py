@@ -22,6 +22,7 @@ from database.db import ensure_schema
 from routes.auth import auth_routes, fetch_wikidata_editcount
 from routes.contributions import contributions_routes
 from routes.language import language_routes
+from routes.task_detail import task_detail_routes
 from routes.tasks import task_routes
 from services.campaign_analytics import (
     get_campaign_analytics_report,
@@ -85,6 +86,7 @@ app.register_blueprint(task_routes, url_prefix="/api/tasks")
 app.register_blueprint(auth_routes)
 app.register_blueprint(contributions_routes)
 app.register_blueprint(language_routes)
+app.register_blueprint(task_detail_routes)
 
 
 @app.context_processor

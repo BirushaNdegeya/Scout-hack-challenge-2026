@@ -71,5 +71,16 @@
 	"scout-account-editor": "Wikimedia editor",
 	"scout-account-edits": "$1 edits",
 	"scout-account-edits-one": "$1 edit",
-	"scout-account-oauth-help": "Why does Scout request Wikimedia access?"
+	"scout-account-oauth-help": "Why does Scout request Wikimedia access?",
+	"scout-task-detail-title": "Scout task details",
+	"scout-task-detail-breadcrumb-label": "Breadcrumb",
+	"scout-task-detail-breadcrumb": "Task details",
+	"scout-task-detail-eyebrow": "Wikidata task",
+	"scout-task-detail-item-heading": "Wikidata item",
+	"scout-task-detail-edit": "Open and edit this item on Wikidata",
+	"scout-task-detail-missing-heading": "Missing information",
+	"scout-task-detail-guidance-heading": "How to improve this item",
+	"scout-task-detail-back": "Back to task finder",
+	"scout-task-detail-footer": "Task guidance is based on Scout's property catalog.",
+	"scout-task-detail-browse": "Browse campaigns"
 }

@@ -217,7 +217,7 @@ function renderTask(task) {
         ? `<p class="task-message">${escapeHtml(task.message)}</p>` : "";
     return `<li>
         <div class="task-head">
-            <a class="task-title" href="${escapeHtml(ScoutLabels.wikidataUrl(task))}" data-scout-qid="${escapeHtml(task.qid)}" target="_blank" rel="noopener"${ScoutLabels.titleAttributes(task)}>${escapeHtml(task.label)}${ScoutLabels.fallbackBadge(task)}</a>
+            <a class="task-title" href="${escapeHtml(taskDetailUrl(task))}" data-scout-qid="${escapeHtml(task.qid)}"${ScoutLabels.titleAttributes(task)}>${escapeHtml(task.label)}${ScoutLabels.fallbackBadge(task)}</a>
             <span class="badge badge-${escapeHtml(task.difficulty)}">${escapeHtml(task.difficulty)}</span>
         </div>
         <p class="task-meta">${meta.join(" · ")}</p>
@@ -234,6 +234,16 @@ function formatTaskDate(value) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return null;
     return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+function taskDetailUrl(task) {
+    const params = new URLSearchParams();
+    if (task.label) params.set("label", task.label);
+    if (task.country) params.set("country", task.country);
+    if (task.topic) params.set("topic", task.topic);
+    const query = params.toString();
+    const path = `/tasks/${encodeURIComponent(task.qid)}/${encodeURIComponent(task.taskType)}`;
+    return query ? `${path}?${query}` : path;
 }
 
 function formatRelativeTime(value) {

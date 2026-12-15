@@ -71,5 +71,16 @@
 	"scout-account-editor": "Mhariri wa Wikimedia",
 	"scout-account-edits": "$1 hariri",
 	"scout-account-edits-one": "$1 hariri",
-	"scout-account-oauth-help": "Kwa nini Scout inaomba ufikiaji wa Wikimedia?"
+	"scout-account-oauth-help": "Kwa nini Scout inaomba ufikiaji wa Wikimedia?",
+	"scout-task-detail-title": "Maelezo ya kazi ya Scout",
+	"scout-task-detail-breadcrumb-label": "Njia ya urambazaji",
+	"scout-task-detail-breadcrumb": "Maelezo ya kazi",
+	"scout-task-detail-eyebrow": "Kazi ya Wikidata",
+	"scout-task-detail-item-heading": "Kipengee cha Wikidata",
+	"scout-task-detail-edit": "Fungua na uhariri kipengee hiki kwenye Wikidata",
+	"scout-task-detail-missing-heading": "Taarifa inayokosekana",
+	"scout-task-detail-guidance-heading": "Jinsi ya kuboresha kipengee hiki",
+	"scout-task-detail-back": "Rudi kwenye kitafuta kazi",
+	"scout-task-detail-footer": "Mwongozo wa kazi unatokana na katalogi ya sifa za Scout.",
+	"scout-task-detail-browse": "Vinjari kampeni"
 }
