@@ -157,6 +157,17 @@ def ensure_schema():
     )
     """)
 
+    # Fair rotation cursor for broad-request sampling. Each concrete combo keeps
+    # its own cursor/last_refresh in combo_state; this only rotates which window
+    # of a broad expansion is selected next.
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS discovery_sampling (
+        scope_key TEXT PRIMARY KEY,
+        next_offset INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+    )
+    """)
+
     # Items already surfaced for a combo. Used to avoid rediscovering the same
     # Wikidata items on every refresh cycle.
     cursor.execute("""

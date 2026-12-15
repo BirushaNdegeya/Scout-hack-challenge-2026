@@ -13,6 +13,8 @@ from discover_tasks import (
     refresh_combo,
 )
 from services.cache_service import (
+    BACKGROUND_REQUEST_PRIORITY,
+    FOLLOWUP_REQUEST_PRIORITY,
     USER_REQUEST_PRIORITY,
     count_pool_tasks,
     count_refresh_requests,
@@ -20,10 +22,12 @@ from services.cache_service import (
     get_combo_state,
     get_discovery_metrics,
     get_pool_page,
+    make_search_key,
     pop_refresh_request_items,
     pop_refresh_requests,
     queue_refresh,
     record_discovery_metrics,
+    set_combo_cursor,
 )
 from services.sparql_builder import QUERY_LIMIT
 from services.task_schema import TaskSchemaError
@@ -54,6 +58,8 @@ def worker_args(**overrides):
         "poll": 0,
         "worker_max_queries": 2,
         "worker_sweep_queries": 2,
+        "worldwide_sample_size": None,
+        "concrete_combo_budget": None,
     }
     values.update(overrides)
     return Namespace(**values)
@@ -92,8 +98,16 @@ def test_next_cursor_advances_only_on_a_full_batch():
 def test_expand_request_key_seeds_concrete_combos(temp_db):
     keys = expand_request_key("all|all|any")
 
-    assert len(keys) == 41
+    assert len(keys) == discover_tasks.WORLDWIDE_SAMPLE_SIZE
+    assert len(set(keys)) == len(keys)
     assert all(get_combo_state(key) is not None for key in keys)
+
+    all_keys = {
+        make_search_key("All countries", topic, task_type)
+        for topic, task_type in concrete_pairs("all", "any")
+    }
+    assert len(all_keys) == 41
+    assert all(get_combo_state(key) is not None for key in all_keys)
 
 
 def test_refresh_combo_adds_tasks_and_links_broad_aliases(temp_db, monkeypatch):
@@ -470,3 +484,165 @@ def test_single_run_main_records_cycle_metrics(temp_db, monkeypatch):
     assert stored[0]["successes"] == 0
     assert stored[0]["failures"] == 0
     assert stored[0]["tasks_saved"] == 0
+
+
+def test_sampling_controls_are_configurable_and_validated(monkeypatch):
+    monkeypatch.delenv(discover_tasks.WORLDWIDE_SAMPLE_SIZE_ENV, raising=False)
+    monkeypatch.delenv(discover_tasks.CONCRETE_COMBO_BUDGET_ENV, raising=False)
+
+    assert discover_tasks.get_worldwide_sample_size() == (
+        discover_tasks.WORLDWIDE_SAMPLE_SIZE
+    )
+    assert discover_tasks.get_concrete_combo_budget() == (
+        discover_tasks.CONCRETE_COMBO_BUDGET
+    )
+
+    monkeypatch.setenv(discover_tasks.WORLDWIDE_SAMPLE_SIZE_ENV, "3")
+    monkeypatch.setenv(discover_tasks.CONCRETE_COMBO_BUDGET_ENV, "4")
+
+    assert discover_tasks.get_worldwide_sample_size() == 3
+    assert discover_tasks.get_concrete_combo_budget() == 4
+    assert discover_tasks.get_worldwide_sample_size(2) == 2
+    assert discover_tasks.get_concrete_combo_budget(5) == 5
+
+    with pytest.raises(ValueError, match="Worldwide sample size"):
+        discover_tasks.get_worldwide_sample_size(0)
+    with pytest.raises(ValueError, match="Concrete combo budget"):
+        discover_tasks.get_concrete_combo_budget("many")
+
+
+def test_sampling_caps_bound_requests_and_rotate_fairly(
+        temp_db, monkeypatch):
+    monkeypatch.setenv(discover_tasks.WORLDWIDE_SAMPLE_SIZE_ENV, "2")
+    monkeypatch.setenv(discover_tasks.CONCRETE_COMBO_BUDGET_ENV, "3")
+
+    seeded_key = "All countries|musicians|missing_birthdate|"
+    ensure_combo_state(
+        seeded_key,
+        "All countries",
+        "musicians",
+        "missing_birthdate",
+    )
+    set_combo_cursor(
+        seeded_key,
+        40,
+        fetched_at="2026-01-01T00:00:00+00:00",
+    )
+    original_state = get_combo_state(seeded_key)
+
+    first = expand_request_key("All countries|all|any|")
+    second = expand_request_key("All countries|all|any|")
+
+    assert len(first) == 2
+    assert len(second) == 2
+    assert set(first).isdisjoint(second)
+
+    nigerian = expand_request_key("Nigeria|all|any|")
+    assert len(nigerian) == 3  # concrete budget applies outside worldwide too
+
+    capped = expand_request_key(
+        "All countries|all|any|",
+        concrete_combo_budget=10,
+        worldwide_sample_size=4,
+    )
+    assert len(capped) == 4
+
+    seen = set(first) | set(second) | set(capped)
+    for _ in range(25):
+        seen.update(expand_request_key("All countries|all|any|"))
+    assert len(seen) == 41  # every concrete combo eventually sampled
+
+    after_state = get_combo_state(seeded_key)
+    assert after_state["cursor"] == original_state["cursor"] == 40
+    assert after_state["last_refresh"] == original_state["last_refresh"]
+
+
+def test_broad_request_sampling_caps_queries_without_unbounded_fanout(
+        temp_db, monkeypatch):
+    monkeypatch.setenv(discover_tasks.WORLDWIDE_SAMPLE_SIZE_ENV, "3")
+    monkeypatch.setenv(discover_tasks.CONCRETE_COMBO_BUDGET_ENV, "20")
+    monkeypatch.setattr("discover_tasks.time.sleep", lambda seconds: None)
+    executed = []
+    monkeypatch.setattr(
+        "discover_tasks.refresh_combo",
+        lambda key: executed.append(key) or True,
+    )
+    queue_refresh("All countries|all|any|")
+
+    ok, attempted = _drain_queue(set(), 10, None, 0)
+
+    assert attempted == 3
+    assert ok == 3
+    assert len(executed) == 3
+    assert len(set(executed)) == 3
+    assert count_refresh_requests() == 0
+
+    monkeypatch.setenv(discover_tasks.CONCRETE_COMBO_BUDGET_ENV, "4")
+    executed.clear()
+    queue_refresh("Nigeria|all|any|")
+
+    ok, attempted = _drain_queue(set(), 10, None, 0)
+
+    assert attempted == 4
+    assert ok == 4
+    assert len(executed) == 4
+
+
+def test_broad_sampling_preserves_user_priority_and_worker_query_cap(
+        temp_db, monkeypatch):
+    monkeypatch.setenv(discover_tasks.WORLDWIDE_SAMPLE_SIZE_ENV, "3")
+    monkeypatch.setenv(discover_tasks.CONCRETE_COMBO_BUDGET_ENV, "3")
+    monkeypatch.setattr("discover_tasks.time.sleep", lambda seconds: None)
+    monkeypatch.setattr("discover_tasks.DEFER_DELAY_SECONDS", 0)
+    executed = []
+    monkeypatch.setattr(
+        "discover_tasks.refresh_combo",
+        lambda key: executed.append(key) or True,
+    )
+    broad_key = "Nigeria|all|any|"
+    direct_key = "Ghana|writers|missing_description|"
+    queue_refresh(broad_key, priority=BACKGROUND_REQUEST_PRIORITY)
+    queue_refresh(direct_key, priority=USER_REQUEST_PRIORITY)
+
+    ok, attempted = _drain_queue(set(), 10, 1, 0)
+
+    assert attempted == 1
+    assert executed == [direct_key]
+    deferred = pop_refresh_request_items(limit=10)
+    assert len(deferred) == 3
+    assert {
+        item["priority"] for item in deferred
+    } == {FOLLOWUP_REQUEST_PRIORITY}
+
+    next_user_key = "Kenya|politicians|missing_description|"
+    queue_refresh(next_user_key, priority=USER_REQUEST_PRIORITY)
+    ordered = pop_refresh_request_items(limit=10)
+    assert ordered[0]["combo_key"] == next_user_key
+    assert all(
+        item["priority"] == FOLLOWUP_REQUEST_PRIORITY
+        for item in ordered[1:]
+    )
+
+
+def test_worker_cycle_uses_configured_sampling_controls(
+        temp_db, monkeypatch):
+    monkeypatch.setattr("discover_tasks.time.sleep", lambda seconds: None)
+    executed = []
+    monkeypatch.setattr(
+        "discover_tasks.refresh_combo",
+        lambda key: executed.append(key) or True,
+    )
+    queue_refresh("All countries|all|any|")
+
+    metrics, _ = discover_tasks.run_worker_cycle(
+        worker_args(
+            worldwide_sample_size=2,
+            concrete_combo_budget=10,
+            worker_max_queries=10,
+        ),
+        last_routine=1234567890.0,
+    )
+
+    assert len(executed) == 2
+    assert metrics["query_count"] == 2
+    assert metrics["successes"] == 2

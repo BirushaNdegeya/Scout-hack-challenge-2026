@@ -90,6 +90,14 @@ python discover_tasks.py --show-metrics
 ```
 
 Use `--metrics-limit N` to change the number of recent cycles printed.
+Broad discovery requests are bounded by two configurable sampling controls:
+`--worldwide-sample-size` / `SCOUT_WORLDWIDE_SAMPLE_SIZE` (default 10) caps
+concrete combos sampled for all-countries requests, while
+`--concrete-combo-budget` / `SCOUT_CONCRETE_COMBO_BUDGET` (default 20) caps
+concrete combos expanded from any broad request. Sampling rotates fairly using a
+persisted window in `discovery_sampling` without resetting per-combo cursors or
+refresh timestamps, and worker query caps and request priority ordering remain
+enforced.
 Campaign definitions support optional `start_date` and `end_date` values in
 `YYYY-MM-DD` format. Dates are compared using the UTC calendar, and an end
 date is inclusive. Campaigns outside their date range are labeled as upcoming

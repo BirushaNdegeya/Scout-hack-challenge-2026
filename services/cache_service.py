@@ -462,6 +462,32 @@ def get_due_combo_keys(max_age_seconds):
     return [row["combo_key"] for row in rows]
 
 
+# ================= FAIR SAMPLING ROTATION =================
+def get_sampling_offset(scope_key):
+    ensure_schema()
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT next_offset FROM discovery_sampling WHERE scope_key = ?",
+        (scope_key,),
+    ).fetchone()
+    conn.close()
+    return int(row["next_offset"]) if row else 0
+
+
+def set_sampling_offset(scope_key, next_offset, updated_at=None):
+    ensure_schema()
+    conn = get_connection()
+    conn.execute("""
+    INSERT INTO discovery_sampling (scope_key, next_offset, updated_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(scope_key) DO UPDATE SET
+        next_offset = excluded.next_offset,
+        updated_at = excluded.updated_at
+    """, (scope_key, int(next_offset), updated_at or _now_iso()))
+    conn.commit()
+    conn.close()
+
+
 # ================= SEEN ITEMS =================
 def record_seen(combo_key, qids):
     if not qids:
