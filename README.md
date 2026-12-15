@@ -61,13 +61,23 @@ or expired on the campaigns page; blank dates leave existing campaigns active.
 
 ## Run tests
 
-With the virtual environment activated:
+With the virtual environment activated, install the Chromium browser used by the
+accessibility regression tests:
+
+```bash
+python -m playwright install chromium
+```
+
+Then run the complete test suite, including accessibility regression tests:
 
 ```bash
 python -m pytest
 ```
 
-The tests use mocked Wikidata responses and do not require network access.
+The tests use mocked Wikidata responses and do not require network access. The
+accessibility tests in `tests/test_accessibility.py` use Playwright to check
+form labels, focusable controls, status regions, accessible link names, and
+keyboard-reachable task results on the homepage.
 
 ## Static type checking
 
