@@ -38,7 +38,8 @@ Campaign schema changes are managed by versioned migrations in
 automatically. Run `python -m migrations status` to inspect them or
 `python -m migrations upgrade` to apply them directly. See
 [Database migrations](docs/database-migrations.md) for backup, rollback, and
-safe recovery guidance.
+safe recovery guidance, and [Campaign database schema](docs/campaign-database-schema.md)
+for the reviewed tables, indexes, audit fields, and lifecycle rules.
 
 Open <http://127.0.0.1:5000> in your browser.
 

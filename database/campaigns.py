@@ -47,6 +47,8 @@ def _campaigns_from_rows(rows, include_unpublished):
                     if row["has_publication_history"]
                     else "draft"
                 )
+                campaign["created_at"] = row["created_at"]
+                campaign["created_by"] = row["created_by"]
                 campaign["updated_at"] = row["updated_at"]
                 campaign["updated_by"] = row["updated_by"]
                 campaign["revision"] = row["revision"]
@@ -70,7 +72,7 @@ def _fetch_campaign_rows(campaign_id=None, include_unpublished=False):
     query = f"""
         SELECT c.id, c.name, c.description, c.country, c.geographic_scope,
                c.image_url, c.topic, c.start_date, c.end_date, c.is_published,
-               c.updated_at, c.updated_by,
+               c.created_at, c.created_by, c.updated_at, c.updated_by,
                c.revision,
                EXISTS(
                    SELECT 1 FROM campaign_publication_history AS h
@@ -124,9 +126,9 @@ def create_campaign_record(changes, creator, created_at):
                 INSERT INTO campaigns (
                     id, name, description, country, geographic_scope, topic,
                     start_date, end_date, image_url, position, is_published,
-                    updated_at, updated_by,
+                    created_at, created_by, updated_at, updated_by,
                     revision
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 1)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 1)
                 """,
                 (
                     campaign_id,
@@ -139,6 +141,8 @@ def create_campaign_record(changes, creator, created_at):
                     changes.get("end_date"),
                     changes["image_url"],
                     position,
+                    created_at,
+                    creator,
                     created_at,
                     creator,
                 ),

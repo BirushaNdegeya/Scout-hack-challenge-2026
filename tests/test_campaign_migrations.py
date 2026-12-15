@@ -32,6 +32,8 @@ CAMPAIGN_COLUMNS = {
     "image_url",
     "position",
     "is_published",
+    "created_at",
+    "created_by",
     "updated_at",
     "updated_by",
     "revision",
@@ -96,6 +98,8 @@ def test_apply_migrations_creates_campaign_schema_on_disposable_db(tmp_path):
         assert CAMPAIGN_TABLES <= tables
         assert "schema_migrations" in tables
         assert columns == CAMPAIGN_COLUMNS
+        assert "idx_campaigns_publication_position" in indexes
+        assert "idx_campaign_task_types_task_type" in indexes
         assert "idx_campaign_publication_history_campaign" in indexes
         assert "idx_campaign_analytics_retention" in indexes
         assert [row["version"] for row in ledger] == ALL_VERSIONS
@@ -204,6 +208,8 @@ def test_upgrade_preserves_legacy_campaign_rows_and_task_types(tmp_path):
         assert campaign["start_date"] is None
         assert campaign["end_date"] is None
         assert campaign["image_url"] is None
+        assert campaign["created_at"] is None
+        assert campaign["created_by"] is None
         assert campaign["updated_at"] is None
         assert campaign["updated_by"] is None
         assert campaign["revision"] == 1
@@ -290,6 +296,8 @@ def test_current_schema_without_ledger_is_adopted_without_data_loss(tmp_path):
         ).fetchone()
         assert campaign["is_published"] == 0
         assert campaign["revision"] == 4
+        assert campaign["created_at"] is None
+        assert campaign["created_by"] is None
         assert campaign["updated_by"] == "EditorOne"
         assert campaign["image_url"].endswith("example.jpg")
         assert conn.execute(
@@ -338,11 +346,18 @@ def test_rollback_reverses_applied_migrations_and_can_reapply(tmp_path):
 
     rolled_back = rollback_to(db_path, "002_campaign_publication_history")
 
-    assert rolled_back == ["003_campaign_analytics_daily"]
+    assert rolled_back == [
+        "004_campaign_audit_and_indexes",
+        "003_campaign_analytics_daily",
+    ]
     with _connect(db_path) as conn:
         assert "campaign_analytics_daily" not in _table_names(conn)
         assert "idx_campaign_analytics_retention" not in _index_names(conn)
+        assert "idx_campaigns_publication_position" not in _index_names(conn)
+        assert "idx_campaign_task_types_task_type" not in _index_names(conn)
         assert "campaign_publication_history" in _table_names(conn)
+        assert "created_at" not in _columns(conn, "campaigns")
+        assert "created_by" not in _columns(conn, "campaigns")
         assert [
             row[0]
             for row in conn.execute(
@@ -364,6 +379,9 @@ def test_rollback_reverses_applied_migrations_and_can_reapply(tmp_path):
     with _connect(db_path) as conn:
         assert CAMPAIGN_TABLES <= _table_names(conn)
 
+    assert rollback_migration(db_path, "004_campaign_audit_and_indexes") == [
+        "004_campaign_audit_and_indexes"
+    ]
     assert rollback_migration(db_path, "003_campaign_analytics_daily") == [
         "003_campaign_analytics_daily"
     ]

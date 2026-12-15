@@ -15,6 +15,7 @@ database.
 | `001_campaign_management_tables` | `campaigns` (including legacy column upgrades) and `campaign_task_types` |
 | `002_campaign_publication_history` | `campaign_publication_history` and its campaign index |
 | `003_campaign_analytics_daily` | `campaign_analytics_daily` and its retention index |
+| `004_campaign_audit_and_indexes` | `campaigns.created_at`/`created_by` and query indexes |
 
 ## Inspect and apply
 
@@ -43,9 +44,11 @@ schema.
 
 ## Back up before rollback
 
-Rollback is destructive. Downgrading removes the tables, indexes, and any data
-created by the rolled-back migrations:
+Rollback can be destructive. Downgrading removes tables, indexes, columns, and
+any data created by the rolled-back migrations:
 
+- `004_campaign_audit_and_indexes` drops campaign creator columns and query
+  indexes; campaign rows remain, but creator metadata is lost.
 - `003_campaign_analytics_daily` drops daily analytics aggregates.
 - `002_campaign_publication_history` drops publication audit history.
 - `001_campaign_management_tables` drops campaign definitions and task-type

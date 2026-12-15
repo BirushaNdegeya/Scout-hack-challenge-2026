@@ -324,7 +324,7 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
     conn = sqlite3.connect(temp_db)
     campaign = conn.execute(
         "SELECT name, is_published, image_url, start_date, end_date, "
-        "updated_by, updated_at, revision "
+        "updated_by, updated_at, revision, created_by, created_at "
         "FROM campaigns WHERE id = 'new_draft_campaign'"
     ).fetchone()
     task_types = conn.execute(
@@ -341,6 +341,8 @@ def test_maintainer_can_save_a_private_campaign_draft(client, temp_db):
     assert campaign[5] == "Trusted Editor"
     assert campaign[6]
     assert campaign[7] == 1
+    assert campaign[8] == "Trusted Editor"
+    assert campaign[9]
     assert task_types == [("missing_birthdate",)]
 
 

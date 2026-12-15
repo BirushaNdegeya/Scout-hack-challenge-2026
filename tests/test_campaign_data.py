@@ -34,6 +34,8 @@ def test_campaign_data_layer_supports_create_read_list_update_and_state_changes(
         include_unpublished=True,
     )
     assert draft["status"] == "draft"
+    assert draft["created_at"] == "2026-01-01T00:00:00+00:00"
+    assert draft["created_by"] == "Data Layer Tester"
     assert draft["task_types"] == [
         "missing_birthdate",
         "missing_description",
@@ -53,6 +55,15 @@ def test_campaign_data_layer_supports_create_read_list_update_and_state_changes(
         "updated_at": "2026-01-02T00:00:00+00:00",
         "revision": 2,
     }
+    updated = campaign_data.get_campaign_record(
+        campaign_id,
+        include_unpublished=True,
+    )
+    assert updated["created_at"] == "2026-01-01T00:00:00+00:00"
+    assert updated["created_by"] == "Data Layer Tester"
+    assert updated["updated_at"] == "2026-01-02T00:00:00+00:00"
+    assert updated["updated_by"] == "Second Editor"
+    assert updated["revision"] == 2
     assert campaign_data.update_campaign_record(
         campaign_id,
         expected_revision=1,
