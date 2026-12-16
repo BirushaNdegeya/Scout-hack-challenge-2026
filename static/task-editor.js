@@ -159,11 +159,42 @@
             missing_genre: {
                 label: "Genre",
                 form: {
-                    fields: createCommonTaskFields(
-                        "Tell editors which genre to add and where to verify it."
-                    )
+                    fields: [
+                        {
+                            name: "genre",
+                            label: "Genre value",
+                            type: "text",
+                            required: true,
+                            multiple: false,
+                            help: (
+                                "Enter one genre per save (for example, " +
+                                "Afrobeats or a genre item ID such as " +
+                                "Q1234). Add additional genres in separate " +
+                                "submissions."
+                            ),
+                            requiredMessage: "Enter one genre value."
+                        },
+                        ...createCommonTaskFields(
+                            "Tell editors which genre to add and where to " +
+                            "verify it."
+                        )
+                    ]
                 },
-                buildPayload: createTaskPayloadBuilder("missing_genre"),
+                buildPayload: function buildGenrePayload(task, values) {
+                    const basePayload = createTaskPayloadBuilder(
+                        "missing_genre"
+                    )(task, values);
+                    const genre = (
+                        typeof values.genre === "string"
+                            ? values.genre.trim()
+                            : ""
+                    );
+                    // MVP decision: one scalar genre value per submission.
+                    return {
+                        ...basePayload,
+                        genre: genre || null
+                    };
+                },
                 successMessage: task => (
                     `Genre task guidance saved for ${task.qid}.`
                 )

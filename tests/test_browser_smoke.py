@@ -1486,3 +1486,173 @@ async def _task_type_registry_flow(base_url):
 
 def test_browser_smoke_task_type_editor_registry(live_server):
     _run_browser_scenario(_task_type_registry_flow, live_server)
+
+
+async def _missing_genre_single_value_flow(base_url):
+    task = _task_payload(
+        qid="Q701",
+        label="Genre Task",
+        task_type="missing_genre",
+        message="Missing music genre",
+        action="Add the genre (e.g., Afrobeats, Hip-hop)",
+        property_label="Genre (P136)",
+        difficulty="intermediate",
+        hint="Check album liner notes or music journalism.",
+    )
+    payload = _response_payload([task], total=1)
+
+    async def mock_finder(route):
+        await route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(payload),
+        )
+
+    async with playwright_api.async_playwright() as playwright:
+        browser = await _launch_browser(playwright)
+        try:
+            page = await browser.new_page(viewport={"width": 1280, "height": 900})
+            page_errors = []
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
+            await page.route(re.compile(r".*/api/tasks/\?.*"), mock_finder)
+            await page.goto(base_url, wait_until="domcontentloaded")
+            await page.wait_for_function(
+                "document.querySelector('#country').options.length > 0"
+            )
+            await page.select_option("#type", "any")
+            await page.click("#findBtn")
+            await page.wait_for_selector("#taskList > li")
+
+            card = page.locator("#taskList > li").first
+            trigger = card.locator("[data-task-edit]")
+            editor = card.locator("[data-task-editor]")
+            await trigger.click()
+            await editor.wait_for(state="visible")
+            assert await editor.locator(".task-editor-heading").inner_text() == (
+                "Edit task: missing_genre"
+            )
+
+            genre_field = editor.locator(
+                '[data-task-editor-field="genre"]'
+            )
+            assert await genre_field.is_visible()
+            assert "Genre value" in await genre_field.locator("label").inner_text()
+            assert await genre_field.locator(
+                ".task-editor-required"
+            ).count() == 1
+            genre_input = genre_field.locator('input[name="genre"]')
+            assert await genre_input.count() == 1
+            assert await genre_input.get_attribute("type") == "text"
+            assert await genre_input.get_attribute("required") is not None
+            assert await genre_input.get_attribute("aria-required") == "true"
+            assert await genre_input.get_attribute("multiple") is None
+            genre_help = await genre_field.locator(
+                ".task-editor-field-help"
+            ).inner_text()
+            assert "one genre per save" in genre_help
+            assert "separate submissions" in genre_help
+            assert await editor.locator('input[name="genre"]').count() == 1
+
+            registry_contract = await page.evaluate("""() => {
+                const api = window.ScoutTaskEditor;
+                const entry = api.getTaskTypeEditor("missing_genre");
+                const field = entry.form.fields.find(
+                    item => item.name === "genre"
+                );
+                const baseTask = {
+                    qid: "Q701",
+                    taskType: "missing_genre",
+                    label: "Genre Task",
+                    action: "Old action",
+                    hint: "Old hint"
+                };
+                const values = {
+                    label: "Genre Task",
+                    action: "New action",
+                    hint: "New hint"
+                };
+                const payload = entry.buildPayload(baseTask, {
+                    ...values,
+                    genre: "  Afrobeats  "
+                });
+                const clearedPayload = entry.buildPayload(baseTask, {
+                    ...values,
+                    genre: ""
+                });
+                return {
+                    fieldName: field.name,
+                    fieldRequired: Boolean(field.required),
+                    fieldMultiple: field.multiple,
+                    genre: payload.genre,
+                    genreType: typeof payload.genre,
+                    hasGenres: Object.prototype.hasOwnProperty.call(
+                        payload,
+                        "genres"
+                    ),
+                    clearedGenre: clearedPayload.genre,
+                    clearedHasGenres: Object.prototype.hasOwnProperty.call(
+                        clearedPayload,
+                        "genres"
+                    )
+                };
+            }""")
+            assert registry_contract["fieldName"] == "genre"
+            assert registry_contract["fieldRequired"] is True
+            assert registry_contract["fieldMultiple"] is False
+            assert registry_contract["genre"] == "Afrobeats"
+            assert registry_contract["genreType"] == "string"
+            assert registry_contract["hasGenres"] is False
+            assert registry_contract["clearedGenre"] is None
+            assert registry_contract["clearedHasGenres"] is False
+
+            validation = editor.locator("[data-task-editor-validation]")
+            submit_button = editor.locator("[data-task-editor-submit]")
+            await submit_button.click()
+            await validation.wait_for(state="visible")
+            assert "Enter one genre value." in await validation.inner_text()
+            assert await genre_input.get_attribute("aria-invalid") == "true"
+            assert await genre_field.locator("[data-field-error]").is_visible()
+            assert await editor.is_visible()
+            assert "editor=Q701%3Amissing_genre" in page.url
+
+            await genre_input.fill("Afrobeats")
+            assert await validation.is_hidden()
+            assert await genre_input.get_attribute("aria-invalid") is None
+            await submit_button.click()
+            await editor.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            status = page.locator("[data-task-editor-status]")
+            assert await status.is_visible()
+            assert await status.inner_text() == (
+                "Genre task guidance saved for Q701."
+            )
+            stored = await page.evaluate("""() => {
+                const task = currentTasks[0];
+                return {
+                    genre: task.genre,
+                    hasGenres: Object.prototype.hasOwnProperty.call(
+                        task,
+                        "genres"
+                    )
+                };
+            }""")
+            assert stored["genre"] == "Afrobeats"
+            assert stored["hasGenres"] is False
+
+            await trigger.click()
+            await editor.wait_for(state="visible")
+            assert await genre_input.input_value() == "Afrobeats"
+            await editor.locator("[data-task-editor-cancel]").click()
+            await editor.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            assert page_errors == []
+        finally:
+            await browser.close()
+
+
+def test_browser_smoke_missing_genre_single_value_editor(live_server):
+    _run_browser_scenario(_missing_genre_single_value_flow, live_server)

@@ -69,7 +69,6 @@ task choices. It currently includes date of birth (P569), genre (P136), English
 description, references (P27), official website (P856), and place of birth
 (P19). A property is shown to users only when its generation rule is
 implemented.
-
 Background discovery expands broad filter requests into concrete
 country/topic/property queries. Two validated controls bound that fan-out:
 `--worldwide-sample-size` / `SCOUT_WORLDWIDE_SAMPLE_SIZE` (default 10) caps the
@@ -78,6 +77,12 @@ all-countries sample, and `--concrete-combo-budget` /
 rotates fairly using a persisted `discovery_sampling` offset without resetting
 per-combo cursors or refresh timestamps, and queued user requests keep priority
 over deferred broad expansions.
+
+Inline task editing on the task finder and task detail page uses the shared
+task-type editor registry in `static/task-editor.js`. For `missing_genre`, the
+MVP form accepts one genre value per save as a scalar `genre` string; see
+[Missing-genre inline editor](docs/missing-genre-editor.md) for the decision,
+rationale, and payload contract.
 
 Discovery worker cycles record structured metrics in the `discovery_metrics`
 SQLite table and as `discovery_cycle_metrics {...}` JSON log lines. Each cycle
