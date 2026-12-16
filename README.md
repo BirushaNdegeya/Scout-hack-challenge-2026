@@ -345,6 +345,25 @@ QID. Each task reports where its label came from in `labelLanguage`. When a
 card shows another language's label, a small badge such as `EN` marks it, a
 hint that the item still needs a label in your language.
 
+## Description languages
+
+The "missing description" task looks for a description in the same language,
+so a Yoruba visitor gets items that have no Yoruba description, even when they
+already have an English one. The SPARQL filter (`FILTER(LANG(?itemDescription) = "yo")`)
+and the Wikidata API check both take the validated `?lang=` value, so they
+always agree. Each task reports the language in `gapLanguage` (`null` for gaps
+that do not depend on a language). Cards show it after the property, for
+example "Description · Yoruba", and open Wikidata with `uselang` set to that
+language so its description box comes first.
+
+The shared task pool is discovered in English (`POOL_LANGUAGE`). When the pool
+is used for another language, its tasks are checked again in that language.
+Items that already have a description there are hidden, but they stay open in
+the pool for English.
+
+A rule can be pinned to one language with `GenerationRule(language="fr")`.
+That language must be listed in `LABEL_LANGUAGES`.
+
 ## API reference
 
 Scout exposes task and campaign data under `/api/tasks`. The examples below
