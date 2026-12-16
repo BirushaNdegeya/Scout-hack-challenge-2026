@@ -204,6 +204,41 @@ def test_mock_mode_guard_blocks_external_hosts(network_guard):
     ]
 
 
+def test_entity_endpoint_serves_mock_entity_and_validates_qid(
+        client, mock_wikidata, network_guard):
+    response = client.get("/api/tasks/entities/Q1001")
+
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "private, no-store"
+    body = response.get_json()
+    assert body["qid"] == "Q1001"
+    assert body["entity"]["claims"]["P27"][0]["references"] == []
+
+    missing = client.get("/api/tasks/entities/Q9999")
+    assert missing.status_code == 404
+    assert "unavailable" in missing.get_json()["error"]
+
+    invalid = client.get("/api/tasks/entities/not-a-qid")
+    assert invalid.status_code == 400
+    assert "Invalid Wikidata item ID" in invalid.get_json()["error"]
+    assert network_guard["blocked"] == []
+
+
+def test_entity_endpoint_reports_fetch_failure(client, monkeypatch):
+    from routes import tasks as tasks_routes
+    from utils.wikidata_api import WikidataApiError
+
+    def failing(qids):
+        raise WikidataApiError("API down")
+
+    monkeypatch.setattr(tasks_routes, "get_entities", failing)
+
+    response = client.get("/api/tasks/entities/Q1001")
+
+    assert response.status_code == 502
+    assert "Could not load current Wikidata data" in response.get_json()["error"]
+
+
 def test_endpoint_helpers_keep_public_defaults(monkeypatch):
     monkeypatch.delenv("SCOUT_WDQS_URL", raising=False)
     monkeypatch.delenv("SCOUT_WIKIDATA_API_URL", raising=False)

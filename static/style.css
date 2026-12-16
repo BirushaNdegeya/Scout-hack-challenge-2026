@@ -1537,10 +1537,94 @@ button.campaign-action:disabled { cursor: wait; }
     margin: 0 0 12px;
 }
 
+.task-editor-loading {
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: flex;
+    gap: 12px;
+    margin: 0 0 12px;
+    padding: 12px 14px;
+}
+
+.task-editor-loading[hidden] { display: none; }
+
+.task-editor-spinner {
+    animation: button-spin 0.7s linear infinite;
+    border: 2px solid var(--border-strong);
+    border-radius: 50%;
+    border-right-color: var(--accent);
+    flex: 0 0 auto;
+    height: 20px;
+    width: 20px;
+}
+
+.task-editor-loading-title {
+    font-size: 14px;
+    font-weight: 600;
+    margin: 0;
+}
+
+.task-editor-loading-detail {
+    color: var(--muted);
+    font-size: 13px;
+    margin: 2px 0 0;
+}
+
+.task-editor-error {
+    background: var(--accent-soft);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    color: var(--accent-dark);
+    margin: 0 0 12px;
+    padding: 12px 14px;
+}
+
+.task-editor-error[hidden] { display: none; }
+
+.task-editor-error p { margin: 0 0 8px; }
+
+.task-editor-retry {
+    font-size: 13px;
+    padding: 5px 12px;
+}
+
+.task-editor-prerequisite {
+    display: grid;
+    gap: 4px;
+    margin: 0 0 12px;
+}
+
+.task-editor-prerequisite[hidden] { display: none; }
+
+.task-editor-prerequisite label {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.task-editor-prerequisite select {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    color: var(--text);
+    font: inherit;
+    padding: 7px 9px;
+    width: 100%;
+}
+
+.task-editor-field-help {
+    color: var(--muted);
+    font-size: 12.5px;
+    margin: 0;
+}
+
 .task-editor-form {
     display: grid;
     gap: 10px;
 }
+
+.task-editor-form[hidden] { display: none; }
 
 .task-editor-field {
     display: grid;

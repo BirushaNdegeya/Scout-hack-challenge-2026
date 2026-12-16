@@ -752,3 +752,217 @@ async def _discard_guard_flow(base_url):
 
 def test_browser_smoke_editor_dirty_state_and_discard_confirmation(live_server):
     _run_browser_scenario(_discard_guard_flow, live_server)
+
+
+async def _reference_prerequisite_flow(base_url):
+    tasks = [
+        _task_payload(
+            qid="Q401",
+            label="Reference Task",
+            task_type="missing_reference",
+            message="This item likely lacks references",
+            action="Add a reliable source to support one of the statements",
+            property_label="Reference",
+            difficulty="beginner",
+        ),
+        _task_payload(
+            qid="Q402",
+            label="Instant Task",
+            task_type="missing_birthdate",
+            difficulty="beginner",
+        ),
+    ]
+    payload = _response_payload(tasks, total=2)
+    entity_requests = []
+    first_started = asyncio.Event()
+    release_first = asyncio.Event()
+    second_started = asyncio.Event()
+    release_second = asyncio.Event()
+    success_entity = {
+        "qid": "Q401",
+        "entity": {
+            "id": "Q401",
+            "claims": {
+                "P27": [
+                    {
+                        "id": "Q401$statement-1",
+                        "mainsnak": {
+                            "datavalue": {"value": {"id": "Q1033"}}
+                        },
+                        "references": [],
+                    }
+                ]
+            },
+        },
+    }
+
+    async def mock_finder(route):
+        await route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(payload),
+        )
+
+    async def mock_entity(route):
+        entity_requests.append(route.request.url)
+        if len(entity_requests) == 1:
+            first_started.set()
+            await release_first.wait()
+            await route.fulfill(
+                status=502,
+                content_type="application/json",
+                body=json.dumps({
+                    "error": "Could not load current Wikidata data. Please try again."
+                }),
+            )
+        else:
+            second_started.set()
+            await release_second.wait()
+            await route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps(success_entity),
+            )
+
+    async with playwright_api.async_playwright() as playwright:
+        browser = await _launch_browser(playwright)
+        try:
+            page = await browser.new_page(viewport={"width": 1280, "height": 720})
+            page_errors = []
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
+            await page.route(re.compile(r".*/api/tasks/\?.*"), mock_finder)
+            await page.route(
+                re.compile(r".*/api/tasks/entities/Q401"),
+                mock_entity,
+            )
+            await page.goto(base_url, wait_until="domcontentloaded")
+            await page.wait_for_function(
+                "document.querySelector('#country').options.length > 0"
+            )
+            await page.select_option("#topic", "politicians")
+            await page.select_option("#type", "any")
+            await page.select_option("#difficulty", "beginner")
+            await page.click("#findBtn")
+            await page.wait_for_selector("#taskList > li")
+
+            card_reference = page.locator("#taskList > li").nth(0)
+            card_instant = page.locator("#taskList > li").nth(1)
+            reference_editor = card_reference.locator("[data-task-editor]")
+            instant_editor = card_instant.locator("[data-task-editor]")
+
+            # Task types that do not need entity data still open immediately.
+            await card_instant.locator("[data-task-edit]").click()
+            await instant_editor.wait_for(state="visible")
+            assert await instant_editor.locator(
+                "[data-task-editor-loading]"
+            ).is_hidden()
+            assert await instant_editor.locator("[data-task-editor-form]").is_visible()
+            await instant_editor.locator("[data-task-editor-cancel]").click()
+            await instant_editor.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+
+            filters_before = {
+                selector: await page.input_value(selector)
+                for selector in ("#country", "#topic", "#type", "#difficulty", "#sort")
+            }
+            count_before = await page.inner_text("#taskCount")
+
+            trigger = card_reference.locator("[data-task-edit]")
+            await trigger.click()
+            await reference_editor.wait_for(state="visible")
+            loading = reference_editor.locator("[data-task-editor-loading]")
+            error_box = reference_editor.locator("[data-task-editor-error]")
+            form = reference_editor.locator("[data-task-editor-form]")
+            save_button = reference_editor.locator(".task-editor-save")
+
+            await loading.wait_for(state="visible")
+            assert "Loading" in await loading.inner_text()
+            assert "missing_reference" in await loading.inner_text()
+            assert "Q401" in await loading.inner_text()
+            assert await form.is_hidden()
+            assert await save_button.is_disabled()
+            assert await reference_editor.get_attribute(
+                "data-prerequisite-state"
+            ) == "loading"
+            await asyncio.wait_for(first_started.wait(), timeout=5)
+            assert len(entity_requests) == 1
+            assert "editor=Q401%3Amissing_reference" in page.url
+
+            # Submitting before data arrives is blocked.
+            await form.evaluate(
+                "form => form.dispatchEvent(new Event("
+                "'submit', {bubbles: true, cancelable: true}))"
+            )
+            assert await reference_editor.is_visible()
+            assert await card_reference.locator(".task-title").inner_text() == (
+                "Reference Task"
+            )
+
+            release_first.set()
+            await error_box.wait_for(state="visible")
+            error_text = await error_box.inner_text()
+            assert "Could not load current Wikidata data" in error_text
+            assert "missing_reference" in error_text
+            assert await form.is_hidden()
+            assert await save_button.is_disabled()
+            assert await reference_editor.is_visible()
+            assert await page.inner_text("#taskCount") == count_before
+            assert await page.is_visible("#resultsBar")
+            assert {
+                selector: await page.input_value(selector)
+                for selector in ("#country", "#topic", "#type", "#difficulty", "#sort")
+            } == filters_before
+
+            retry = reference_editor.locator("[data-task-editor-retry]")
+            await retry.wait_for(state="visible")
+            await retry.click()
+            await loading.wait_for(state="visible")
+            await asyncio.wait_for(second_started.wait(), timeout=5)
+            assert len(entity_requests) == 2
+            assert await error_box.is_hidden()
+            assert await form.is_hidden()
+            assert await save_button.is_disabled()
+            assert "Loading" in await loading.inner_text()
+            assert await page.inner_text("#taskCount") == count_before
+            assert "editor=Q401%3Amissing_reference" in page.url
+
+            release_second.set()
+            await form.wait_for(state="visible")
+            assert await loading.is_hidden()
+            assert await error_box.is_hidden()
+            assert not await save_button.is_disabled()
+            assert await reference_editor.get_attribute(
+                "data-prerequisite-state"
+            ) == "ready"
+            prerequisite = reference_editor.locator(
+                "[data-task-editor-prerequisite]"
+            )
+            assert await prerequisite.is_visible()
+            statement_select = prerequisite.locator(
+                "[data-task-editor-statement]"
+            )
+            assert await statement_select.locator("option").count() == 1
+            assert await statement_select.input_value() == "Q401$statement-1"
+            assert "Q1033" in await statement_select.locator("option").inner_text()
+
+            label_input = reference_editor.locator('input[name="label"]')
+            await label_input.fill("Reference Task Updated")
+            await save_button.click()
+            await reference_editor.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            assert await card_reference.locator(".task-title").inner_text() == (
+                "Reference Task Updated"
+            )
+            assert await page.inner_text("#taskCount") == count_before
+            assert await page.is_visible("#resultsBar")
+            assert page_errors == []
+        finally:
+            await browser.close()
+
+
+def test_browser_smoke_prerequisite_loading_failure_and_retry(live_server):
+    _run_browser_scenario(_reference_prerequisite_flow, live_server)

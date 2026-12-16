@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=16">
+    <link rel="stylesheet" href="/static/style.css?v=17">
 </head>
 <body>
 
@@ -220,6 +220,14 @@ function taskEditorId(task) {
 }
 
 const FINDER_STATE_KEY = "scoutFinderState.v1";
+const ENTITY_DATA_TASK_TYPES = new Set(["missing_reference"]);
+const ENTITY_PROPERTY_BY_TASK_TYPE = {
+    missing_reference: "P27"
+};
+
+function taskRequiresEntityData(task) {
+    return Boolean(task && ENTITY_DATA_TASK_TYPES.has(task.taskType));
+}
 
 function finderFilters() {
     return {
@@ -644,6 +652,7 @@ function renderTasks() {
     visible.forEach(task => {
         const li = document.createElement("li");
         const editorId = taskEditorId(task);
+        const requiresPrerequisite = taskRequiresEntityData(task);
         li.dataset.taskQid = task.qid || "";
         li.dataset.taskType = task.taskType || "";
 
@@ -671,7 +680,23 @@ function renderTasks() {
             <section class="task-editor" id="${esc(editorId)}" data-task-editor data-task-type="${esc(task.taskType)}" data-task-qid="${esc(task.qid)}" role="region" aria-label="Edit task: ${esc(task.taskType)} for ${esc(task.label || task.qid)}" hidden>
                 <h3 class="task-editor-heading">Edit task: ${esc(task.taskType)}</h3>
                 <p class="task-editor-meta"><code>${esc(task.qid)}</code> · ${esc(task.property || "")}</p>
-                <form class="task-editor-form" data-task-editor-form>
+                <div class="task-editor-loading" data-task-editor-loading role="status" aria-live="polite" hidden>
+                    <span class="task-editor-spinner" aria-hidden="true"></span>
+                    <div>
+                        <p class="task-editor-loading-title">Loading task data…</p>
+                        <p class="task-editor-loading-detail" data-task-editor-loading-detail>Fetching current Wikidata information.</p>
+                    </div>
+                </div>
+                <div class="task-editor-error" data-task-editor-error role="alert" hidden>
+                    <p data-task-editor-error-message>Could not load current Wikidata data for this task.</p>
+                    <button type="button" class="task-editor-retry" data-task-editor-retry>Retry</button>
+                </div>
+                <div class="task-editor-prerequisite" data-task-editor-prerequisite hidden>
+                    <label for="${esc(editorId)}-statement">Statement to reference</label>
+                    <select id="${esc(editorId)}-statement" name="statement" data-task-editor-statement></select>
+                    <p class="task-editor-field-help">Select the statement that should receive the reference.</p>
+                </div>
+                <form class="task-editor-form" data-task-editor-form${requiresPrerequisite ? " hidden" : ""}>
                     <div class="task-editor-field">
                         <label for="${esc(editorId)}-label">Task label</label>
                         <input id="${esc(editorId)}-label" name="label" type="text" value="${esc(task.label || "")}">
@@ -775,6 +800,190 @@ function syncEditorFields(editor) {
     form.elements.label.value = task.label || "";
     form.elements.action.value = task.action || "";
     form.elements.hint.value = task.hint || "";
+}
+
+function setEditorPrerequisiteState(editor, state) {
+    editor.dataset.prerequisiteState = state;
+    const loading = editor.querySelector("[data-task-editor-loading]");
+    const error = editor.querySelector("[data-task-editor-error]");
+    const prerequisite = editor.querySelector(
+        "[data-task-editor-prerequisite]"
+    );
+    const form = editorForm(editor);
+    if (loading) loading.hidden = state !== "loading";
+    if (error) error.hidden = state !== "error";
+    if (form) {
+        form.hidden = state !== "ready";
+        Array.from(form.querySelectorAll(
+            "input, textarea, select, button"
+        )).forEach(control => {
+            control.disabled = state !== "ready";
+        });
+    }
+    if (prerequisite) {
+        prerequisite.hidden = !(
+            state === "ready" &&
+            editor.dataset.prerequisiteRequired === "true"
+        );
+    }
+    editor.setAttribute(
+        "aria-busy",
+        state === "loading" ? "true" : "false"
+    );
+}
+
+function statementOptionLabel(statement, index) {
+    const statementId = (
+        statement && statement.id
+            ? statement.id
+            : `statement-${index + 1}`
+    );
+    const snak = statement && statement.mainsnak;
+    const dataValue = snak && snak.datavalue ? snak.datavalue.value : null;
+    let valueLabel = "";
+    if (dataValue && typeof dataValue === "object" && dataValue.id) {
+        valueLabel = dataValue.id;
+    } else if (typeof dataValue === "string") {
+        valueLabel = dataValue;
+    }
+    return valueLabel ? `${statementId} — ${valueLabel}` : statementId;
+}
+
+function populateStatementSelect(editor, task, entity) {
+    const select = editor.querySelector("[data-task-editor-statement]");
+    const prerequisite = editor.querySelector(
+        "[data-task-editor-prerequisite]"
+    );
+    if (!select || !prerequisite) return;
+    const propertyId = ENTITY_PROPERTY_BY_TASK_TYPE[task.taskType];
+    const claims = (
+        entity && entity.claims && typeof entity.claims === "object"
+            ? entity.claims
+            : {}
+    );
+    const statements = (
+        propertyId && Array.isArray(claims[propertyId])
+            ? claims[propertyId]
+            : []
+    );
+    select.replaceChildren();
+    if (!statements.length) {
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = "No statements available";
+        select.appendChild(option);
+        select.disabled = true;
+    } else {
+        statements.forEach((statement, index) => {
+            const option = document.createElement("option");
+            option.value = (
+                statement && statement.id
+                    ? statement.id
+                    : `statement-${index + 1}`
+            );
+            option.textContent = statementOptionLabel(statement, index);
+            select.appendChild(option);
+        });
+        select.disabled = false;
+    }
+    prerequisite.hidden = false;
+}
+
+function loadEditorPrerequisite(editor) {
+    const trigger = taskEditorTrigger(editor);
+    const task = trigger ? taskFromTrigger(trigger) : null;
+    if (!editor || !task) return;
+
+    const required = taskRequiresEntityData(task);
+    editor.dataset.prerequisiteRequired = required ? "true" : "false";
+    if (!required) {
+        setEditorPrerequisiteState(editor, "ready");
+        return;
+    }
+
+    const requestId = String(
+        (Number(editor.dataset.entityRequestId) || 0) + 1
+    );
+    editor.dataset.entityRequestId = requestId;
+    const loadingDetail = editor.querySelector(
+        "[data-task-editor-loading-detail]"
+    );
+    if (loadingDetail) {
+        loadingDetail.textContent = (
+            `Loading current Wikidata statement data for ${task.taskType} ` +
+            `(${task.qid})…`
+        );
+    }
+    const errorMessage = editor.querySelector(
+        "[data-task-editor-error-message]"
+    );
+    if (errorMessage) errorMessage.textContent = "";
+    setEditorPrerequisiteState(editor, "loading");
+
+    fetch(`/api/tasks/entities/${encodeURIComponent(task.qid)}`, {
+        headers: { Accept: "application/json" }
+    })
+        .then(async response => {
+            let payload = null;
+            try {
+                payload = await response.json();
+            } catch (error) {
+                payload = null;
+            }
+            if (!response.ok) {
+                const detail = (
+                    payload && payload.error
+                        ? payload.error
+                        : `Request failed (${response.status}).`
+                );
+                throw new Error(detail);
+            }
+            if (!payload || typeof payload !== "object") {
+                throw new Error("Empty Wikidata response.");
+            }
+            return payload;
+        })
+        .then(payload => {
+            if (
+                editor.hidden ||
+                editor.dataset.entityRequestId !== requestId
+            ) {
+                return;
+            }
+            const entity = (
+                payload.entity && typeof payload.entity === "object"
+                    ? payload.entity
+                    : payload
+            );
+            setEditorPrerequisiteState(editor, "ready");
+            populateStatementSelect(editor, task, entity);
+            const firstField = editor.querySelector("input, textarea, button");
+            if (firstField && !firstField.disabled) {
+                firstField.focus({ preventScroll: true });
+            }
+        })
+        .catch(error => {
+            if (
+                editor.hidden ||
+                editor.dataset.entityRequestId !== requestId
+            ) {
+                return;
+            }
+            const detail = (
+                error && error.message
+                    ? error.message
+                    : "Please try again."
+            );
+            if (errorMessage) {
+                errorMessage.textContent = (
+                    `Could not load current Wikidata data for ` +
+                    `${task.taskType} (${task.qid}). ${detail}`
+                );
+            }
+            setEditorPrerequisiteState(editor, "error");
+            const retry = editor.querySelector("[data-task-editor-retry]");
+            if (retry) retry.focus({ preventScroll: true });
+        });
 }
 
 function showDiscardConfirmation(trigger, editor, intent = {}) {
@@ -922,14 +1131,24 @@ function openTaskEditor(trigger, options = {}) {
         }
     }
 
-    const firstField = editor.querySelector("input, textarea, button");
-    if (firstField) firstField.focus({ preventScroll: true });
+    const task = taskFromTrigger(trigger);
+    editor.dataset.prerequisiteRequired = (
+        taskRequiresEntityData(task) ? "true" : "false"
+    );
+    loadEditorPrerequisite(editor);
+    if (editor.dataset.prerequisiteState === "ready") {
+        const firstField = editor.querySelector("input, textarea, button");
+        if (firstField && !firstField.disabled) {
+            firstField.focus({ preventScroll: true });
+        }
+    }
 }
 
 function saveTaskEditor(form) {
     const editor = form.closest("[data-task-editor]");
     const trigger = taskEditorTrigger(editor);
     if (!editor || !trigger) return;
+    if (editor.dataset.prerequisiteState !== "ready") return;
     const task = taskFromTrigger(trigger);
     if (!task) return;
 
@@ -984,6 +1203,14 @@ document.getElementById("taskList").addEventListener("click", function (event) {
                 detail: { task, trigger }
             }));
         }
+        return;
+    }
+
+    const retry = event.target.closest("[data-task-editor-retry]");
+    if (retry) {
+        event.preventDefault();
+        const editor = retry.closest("[data-task-editor]");
+        if (editor) loadEditorPrerequisite(editor);
         return;
     }
 
