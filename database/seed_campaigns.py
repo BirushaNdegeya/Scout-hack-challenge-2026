@@ -68,27 +68,26 @@ def seed_campaigns():
                 conn.execute(
                     """
                     INSERT INTO campaigns (
-                        id, name, description, country, geographic_scope, topic, status, position
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(id) DO UPDATE SET
-                        name = excluded.name,
-                        description = excluded.description,
-                        country = excluded.country,
-                        geographic_scope = excluded.geographic_scope,
-                        topic = excluded.topic,
-                        status = excluded.status,
-                        position = excluded.position
-                    """,
-                    (
+    id, name, description, country, geographic_scope, topic, event, status, position
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+    name = excluded.name,
+    description = excluded.description,
+    country = excluded.country,
+    geographic_scope = excluded.geographic_scope,
+    topic = excluded.topic,
+    event = excluded.event,
+    status = excluded.status,
+    position = excluded.position
+    (
                         campaign["id"],
                         campaign["name"],
                         campaign["description"],
                         campaign["country"],
                         campaign["geographic_scope"],
                         campaign["topic"],
-                        campaign["status"],
-                        position,
-                    ),
+                        campaign.get("event"),
+                        campaign["status"],            ),
                 )
                 conn.execute(
                     "DELETE FROM campaign_task_types WHERE campaign_id = ?",
