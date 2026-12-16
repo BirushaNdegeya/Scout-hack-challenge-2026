@@ -320,6 +320,10 @@ def main():
     parser.add_argument("--worker-sweep-queries", type=int,
                         default=WORKER_SWEEP_QUERIES,
                         help="Routine sweeps per worker hour")
+    parser.add_argument("--cleanup-orphaned", action="store_true",
+                    help="Clean up orphaned task rows")
+    parser.add_argument("--apply", action="store_true",
+                    help="Apply orphaned task cleanup")
     args = parser.parse_args()
         if args.apply and not args.cleanup_orphaned:
         parser.error("--apply requires --cleanup-orphaned")
