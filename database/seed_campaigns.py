@@ -2,6 +2,7 @@ import json
 from contextlib import closing
 
 from database.db import BASE_DIR, ensure_schema, get_connection
+from services.campaign_dates import normalize_campaign_dates
 from services.property_catalog import campaign_task_types_are_valid
 
 
@@ -34,6 +35,15 @@ def _load_campaigns():
             for field in required_fields[:-1]
         ):
             raise ValueError("Campaign seed entries must include all metadata fields")
+        try:
+            campaign["start_date"], campaign["end_date"] = normalize_campaign_dates(
+                campaign.get("start_date"),
+                campaign.get("end_date"),
+            )
+        except ValueError as exc:
+            raise ValueError(
+                f"Campaign '{campaign['id']}' has invalid schedule dates: {exc}"
+            ) from exc
         task_types = campaign.get("task_types")
         if (
             not isinstance(task_types, list)
@@ -65,7 +75,7 @@ def seed_campaigns():
     with closing(get_connection()) as conn:
         with conn:
             for position, campaign in enumerate(campaigns):
-                conn.execute(
+                inserted = conn.execute(
                     """
                     INSERT INTO campaigns (
     id, name, description, country, geographic_scope, topic, event, status, position
@@ -80,6 +90,12 @@ ON CONFLICT(id) DO UPDATE SET
     status = excluded.status,
     position = excluded.position
     (
+                        id, name, description, country, geographic_scope, topic,
+                        start_date, end_date, image_url, status, position
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(id) DO NOTHING
+                    """,
+                    (
                         campaign["id"],
                         campaign["name"],
                         campaign["description"],
@@ -88,21 +104,24 @@ ON CONFLICT(id) DO UPDATE SET
                         campaign["topic"],
                         campaign.get("event"),
                         campaign["status"],            ),
+                        campaign["start_date"],
+                        campaign["end_date"],
+                        campaign.get("image_url"),
+                        campaign["status"],
+                        position,
+                    ),
                 )
-                conn.execute(
-                    "DELETE FROM campaign_task_types WHERE campaign_id = ?",
-                    (campaign["id"],),
-                )
-                conn.executemany(
-                    """
-                    INSERT INTO campaign_task_types (campaign_id, task_type, position)
-                    VALUES (?, ?, ?)
-                    """,
-                    [
-                        (campaign["id"], task_type, task_position)
-                        for task_position, task_type in enumerate(campaign["task_types"])
-                    ],
-                )
+                if inserted.rowcount:
+                    conn.executemany(
+                        """
+                        INSERT INTO campaign_task_types (campaign_id, task_type, position)
+                        VALUES (?, ?, ?)
+                        """,
+                        [
+                            (campaign["id"], task_type, task_position)
+                            for task_position, task_type in enumerate(campaign["task_types"])
+                        ],
+                    )
 
     return len(campaigns), sum(len(c["task_types"]) for c in campaigns)
 

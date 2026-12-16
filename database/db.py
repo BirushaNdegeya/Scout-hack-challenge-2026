@@ -3,6 +3,8 @@ import os
 import sqlite3
 from pathlib import Path
 
+from migrations import apply_migrations
+
 logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -103,8 +105,6 @@ def ensure_schema():
         iso2 TEXT
     )
     """)
-
-    # ================= CAMPAIGNS =================
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS campaigns (
         id TEXT PRIMARY KEY,
@@ -130,15 +130,19 @@ def ensure_schema():
     logger.info("Migrating campaigns table: adding event column")
     cursor.execute("ALTER TABLE campaigns ADD COLUMN event TEXT")
     
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS campaign_task_types (
-        campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
-        task_type TEXT NOT NULL,
-        position INTEGER NOT NULL,
-        PRIMARY KEY (campaign_id, task_type),
-        UNIQUE (campaign_id, position)
+    CREATE TABLE IF NOT EXISTS country_regions (
+        country_qid TEXT NOT NULL REFERENCES countries(qid) ON DELETE CASCADE,
+        region_qid TEXT NOT NULL,
+        PRIMARY KEY (country_qid, region_qid)
     )
     """)
+    cursor.execute("""
+    CREATE INDEX IF NOT EXISTS idx_country_regions_region
+    ON country_regions (region_qid, country_qid)
+    """)
+
+    # ================= CAMPAIGN MANAGEMENT MIGRATIONS =================
+    apply_migrations(conn)
 
     # ================= BROAD SEARCH RESULTS =================
     cursor.execute("""
@@ -159,6 +163,15 @@ def ensure_schema():
     )
     """)
 
+    # ================= USER PREFERENCES =================
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS user_preferences (
+        username TEXT PRIMARY KEY,
+        locale TEXT NOT NULL,
+        task_density TEXT NOT NULL
+    )
+    """)
+
     # ================= DISCOVERY STATE =================
     # One row per concrete (country, topic, task type) query. The cursor is the
     # WDQS OFFSET used by the background job only; interactive pages never see it.
@@ -171,6 +184,17 @@ def ensure_schema():
         cursor INTEGER NOT NULL DEFAULT 0,
         last_refresh TEXT,
         fail_count INTEGER NOT NULL DEFAULT 0
+    )
+    """)
+
+    # Fair rotation cursor for broad-request sampling. Each concrete combo keeps
+    # its own cursor/last_refresh in combo_state; this only rotates which window
+    # of a broad expansion is selected next.
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS discovery_sampling (
+        scope_key TEXT PRIMARY KEY,
+        next_offset INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
     )
     """)
 
@@ -205,6 +229,28 @@ def ensure_schema():
             "ALTER TABLE refresh_requests ADD COLUMN priority INTEGER NOT NULL DEFAULT 0"
         )
 
+    # ================= DISCOVERY METRICS =================
+    # One structured row per discovery worker cycle (or single-run CLI pass).
+    # Only allowlisted numeric and timestamp fields are stored; secrets and
+    # free-form request data are never written here.
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS discovery_metrics (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        recorded_at TEXT NOT NULL,
+        mode TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        finished_at TEXT NOT NULL,
+        duration_ms REAL NOT NULL,
+        query_count INTEGER NOT NULL,
+        query_duration_ms REAL NOT NULL,
+        successes INTEGER NOT NULL,
+        failures INTEGER NOT NULL,
+        queued_requests INTEGER NOT NULL,
+        queued_requests_remaining INTEGER NOT NULL,
+        tasks_saved INTEGER NOT NULL
+    )
+    """)
+
     # Links a pooled task to every filter combo that should surface it. This
     # keeps one canonical task row per (qid, task_type) while allowing a result
     # to appear under narrow and broad filters at the same time.
@@ -233,6 +279,10 @@ def ensure_schema():
     cursor.execute("""
     CREATE INDEX IF NOT EXISTS idx_refresh_requests_priority
     ON refresh_requests (priority, requested_at)
+    """)
+    cursor.execute("""
+    CREATE INDEX IF NOT EXISTS idx_discovery_metrics_recorded_at
+    ON discovery_metrics (recorded_at)
     """)
 
     conn.commit()
