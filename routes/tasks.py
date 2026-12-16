@@ -20,9 +20,9 @@ from services.property_catalog import (
     QUERY_LIMIT,
     resolve_label_language,
     topic_metadata,
-    validate_selection,
+    validate_selection_multi,
 )
-from services.task_search import search_tasks
+from services.task_search import search_tasks, search_tasks_multi
 from services.cache_service import (
     SEARCH_TTL_SECONDS,
     VALID_DIFFICULTIES,
@@ -134,6 +134,15 @@ def _query_wikidata(
     language: str,
 ) -> list[TaskRecord]:
     """Fetch the requested batch directly from WDQS for interactive searches."""
+    task_types = [value for value in task_type.split(",") if value]
+    if len(task_types) > 1:
+        return search_tasks_multi(
+            resolved,
+            topic,
+            task_types,
+            limit,
+            language=language,
+        )
     return search_tasks(
         resolved,
         topic,
@@ -229,7 +238,7 @@ def get_tasks() -> ResponseReturnValue:
 
     country = request.args.get('country', 'all')
     topic = request.args.get('topic', 'all')
-    task_type = request.args.get('type', 'any')
+    raw_task_type = request.args.get('type', 'any')
     difficulty = request.args.get('difficulty')
     sort_by = request.args.get('sort', '').strip()
     live = request.args.get('live', '0').lower() in ('1', 'true')
@@ -252,7 +261,13 @@ def get_tasks() -> ResponseReturnValue:
                 f"Supported: {', '.join(sorted(VALID_TASK_SORTS))}"
             )
 
-        validate_selection(topic, task_type)
+        task_types = list(dict.fromkeys(
+            value.strip()
+            for value in raw_task_type.split(',')
+            if value.strip()
+        ))
+        validate_selection_multi(topic, task_types)
+        task_type = ",".join(task_types)
 
         resolved = resolve_country(country)
 
@@ -264,7 +279,7 @@ def get_tasks() -> ResponseReturnValue:
             )
 
         country_name = resolved["name"]
-        broad_filter = resolved["qid"] == "ALL" or topic == "all" or task_type == "any"
+        broad_filter = resolved["qid"] == "ALL" or topic == "all" or "any" in task_types
         combo_key = make_search_key(country_name, topic, task_type)
         direct_cache_key = make_direct_search_key(
             country_name,

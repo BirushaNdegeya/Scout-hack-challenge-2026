@@ -1,10 +1,13 @@
-from collections.abc import Mapping
+import logging
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from services import validation_service
 from services.sparql_builder import build_query
 from services.task_types import build_tasks
 from utils import fetcher
+
+logger = logging.getLogger(__name__)
 
 
 def run_query(query):
@@ -53,3 +56,44 @@ def search_tasks(
             tasks, memoized=True, language=language
         )
     return tasks
+
+
+def search_tasks_multi(
+    resolved_country: Mapping[str, str],
+    topic: str,
+    task_types: Sequence[str],
+    limit: int,
+    language: str | None = None,
+) -> list[dict[str, Any]]:
+    """Search several task types, merge results, and keep a bounded batch."""
+    results: list[dict[str, Any]] = []
+    seen: set[tuple[Any, Any]] = set()
+    errors: list[Exception] = []
+
+    for task_type in dict.fromkeys(task_types):
+        try:
+            tasks = search_tasks(
+                resolved_country,
+                topic,
+                task_type,
+                limit,
+                language=language,
+            )
+        except (fetcher.FetchError, ValueError) as exc:
+            logger.warning(
+                "Direct Wikidata query failed for %s: %s", task_type, exc
+            )
+            errors.append(exc)
+            continue
+
+        for task in tasks:
+            key = (task.get("qid"), task.get("taskType"))
+            if key not in seen:
+                seen.add(key)
+                results.append(task)
+
+    if not results and errors:
+        raise errors[-1]
+
+    results.sort(key=lambda task: str(task.get("label") or "").casefold())
+    return results[:limit]

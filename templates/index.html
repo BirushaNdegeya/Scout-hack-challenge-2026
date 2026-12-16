@@ -77,12 +77,31 @@
                 <p id="topicMetadata" class="topic-metadata" role="status" aria-live="polite"></p>
             </div>
             <div>
-                <label for="type"><span class="field-icon" id="typeIcon" aria-hidden="true"></span>{{ t('scout-finder-property') }}</label>
-                <select id="type" name="type">
-                    {% for value, label in property_options %}
-                    <option value="{{ value }}"{% if loop.first %} selected{% endif %}>{{ label }}</option>
-                    {% endfor %}
-                </select>
+                <label for="type" id="typeLabel"><span class="field-icon" id="typeIcon" aria-hidden="true"></span>{{ t('scout-finder-property') }}</label>
+                <div class="dropdown-checkboxes" id="typeDropdown">
+                    <button type="button" class="dropdown-toggle" id="typeToggle"
+                            aria-haspopup="true" aria-expanded="false"
+                            aria-labelledby="typeLabel typeToggleText">
+                        <span class="dropdown-selected" id="typeToggleText">{{ property_options[0][1] }}</span>
+                        <svg class="dropdown-arrow" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                            <path fill="currentColor" d="M7 10l5 5 5-5z"/>
+                        </svg>
+                    </button>
+                    <div class="dropdown-menu" id="typeMenu" role="group" aria-labelledby="typeLabel" hidden>
+                        {% for value, label in property_options %}
+                        <div class="dropdown-item">
+                            <input type="checkbox" id="type_option_{{ value }}" data-task-type="true"
+                                   value="{{ value }}"{% if loop.first %} checked{% endif %}>
+                            <label for="type_option_{{ value }}">{{ label }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <select id="type" name="type" multiple class="native-select-fallback">
+                        {% for value, label in property_options %}
+                        <option value="{{ value }}"{% if loop.first %} selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
             </div>
             <div>
                 <label for="difficulty">{{ t('scout-finder-difficulty') }}</label>
@@ -238,9 +257,74 @@ function taskIconSvg(type) {
     return `<svg class="task-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ti-${taskIconName(type)}"></use></svg>`;
 }
 
+function taskTypeCheckboxes() {
+    return Array.from(document.querySelectorAll('#typeMenu input[data-task-type]'));
+}
+
+function selectedTaskTypes() {
+    return taskTypeCheckboxes()
+        .filter(checkbox => checkbox.checked)
+        .map(checkbox => checkbox.value);
+}
+
+function syncNativeTypeSelect() {
+    const selected = new Set(selectedTaskTypes());
+    const select = document.getElementById("type");
+    if (!select) return;
+    Array.from(select.options).forEach(option => {
+        option.selected = selected.has(option.value);
+    });
+}
+
+function updateTypeToggleText() {
+    const checkboxes = taskTypeCheckboxes();
+    const checked = checkboxes.filter(checkbox => checkbox.checked);
+    const summary = document.getElementById("typeToggleText");
+    if (!summary) return;
+
+    const anyCheckbox = checkboxes.find(checkbox => checkbox.value === "any");
+    if (!checked.length || (anyCheckbox && anyCheckbox.checked)) {
+        const anyLabel = document.querySelector('#typeMenu label[for="type_option_any"]');
+        summary.textContent = anyLabel ? anyLabel.textContent.trim() : "Any missing property";
+        return;
+    }
+
+    const labels = checked.map(checkbox => {
+        const label = document.querySelector(`#typeMenu label[for="${checkbox.id}"]`);
+        return label ? label.textContent.trim() : checkbox.value;
+    });
+    summary.textContent = labels.length <= 2
+        ? labels.join(", ")
+        : `${labels.length} properties selected`;
+}
+
+function setSelectedTaskTypes(values) {
+    const wanted = new Set(Array.isArray(values) ? values : [values]);
+    const checkboxes = taskTypeCheckboxes();
+    const available = checkboxes.filter(checkbox =>
+        !checkbox.disabled && !checkbox.closest(".dropdown-item").hidden
+    );
+    const availableValues = new Set(available.map(checkbox => checkbox.value));
+    let chosen = Array.from(wanted).filter(value => availableValues.has(value));
+    if (!chosen.length) {
+        chosen = availableValues.has("any")
+            ? ["any"]
+            : (available[0] ? [available[0].value] : ["any"]);
+    }
+    if (chosen.includes("any") && chosen.length > 1) chosen = ["any"];
+
+    checkboxes.forEach(checkbox => {
+        checkbox.checked = chosen.includes(checkbox.value);
+    });
+    syncNativeTypeSelect();
+    updateTypeToggleText();
+    updateTypeIcon();
+}
+
 function updateTypeIcon() {
-    document.getElementById("typeIcon").innerHTML =
-        taskIconSvg(document.getElementById("type").value);
+    const types = selectedTaskTypes();
+    const iconType = types.length === 1 ? types[0] : "any";
+    document.getElementById("typeIcon").innerHTML = taskIconSvg(iconType);
 }
 
 function formatDate(iso) {
@@ -281,10 +365,11 @@ function taskDetailUrl(task) {
 function formContext() {
     const difficulty = document.getElementById("difficulty").value;
     const sort = document.getElementById("sort").value;
+    const typeSummary = document.getElementById("typeToggleText");
     return [
         selectedText("country"),
         selectedText("topic"),
-        selectedText("type"),
+        typeSummary ? typeSummary.textContent.trim() : "",
         ...(difficulty ? [selectedText("difficulty")] : []),
         ...(sort ? [selectedText("sort")] : [])
     ]
@@ -399,7 +484,7 @@ document.getElementById("retryBtn").addEventListener("click", function () {
 document.getElementById("clearFiltersBtn").addEventListener("click", function () {
     document.getElementById("country").value = "all";
     document.getElementById("topic").value = "all";
-    document.getElementById("type").value = "any";
+    setSelectedTaskTypes(["any"]);
     document.getElementById("difficulty").value = "";
     document.getElementById("sort").value = "";
     document.getElementById("topic").dispatchEvent(new Event("change"));
@@ -410,7 +495,7 @@ function fetchFormTasks(live, opts = {}) {
     if (!opts.auto) discoveryPollCount = 0;
     const country = document.getElementById("country").value;
     const topic = document.getElementById("topic").value;
-    const type = document.getElementById("type").value;
+    const type = selectedTaskTypes().join(",") || "any";
     const difficulty = document.getElementById("difficulty").value;
     const sort = document.getElementById("sort").value;
 
@@ -579,7 +664,66 @@ function renderTasks() {
         note.hidden = true;
     }
 }
-document.getElementById("type").addEventListener("change", updateTypeIcon);
+function setupTypeDropdown() {
+    const toggle = document.getElementById("typeToggle");
+    const menu = document.getElementById("typeMenu");
+    const checkboxes = taskTypeCheckboxes();
+    const select = document.getElementById("type");
+    if (!toggle || !menu) return;
+
+    toggle.addEventListener("click", function (event) {
+        event.stopPropagation();
+        const opening = menu.hidden;
+        menu.hidden = !opening;
+        toggle.setAttribute("aria-expanded", String(opening));
+    });
+
+    document.addEventListener("click", function (event) {
+        if (!event.target.closest("#typeDropdown")) {
+            menu.hidden = true;
+            toggle.setAttribute("aria-expanded", "false");
+        }
+    });
+
+    document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && !menu.hidden) {
+            menu.hidden = true;
+            toggle.setAttribute("aria-expanded", "false");
+            toggle.focus();
+        }
+    });
+
+    checkboxes.forEach(checkbox => {
+        checkbox.addEventListener("change", function () {
+            if (this.checked && this.value === "any") {
+                checkboxes.forEach(other => {
+                    if (other !== this) other.checked = false;
+                });
+            } else if (this.checked) {
+                const anyCheckbox = checkboxes.find(other => other.value === "any");
+                if (anyCheckbox) anyCheckbox.checked = false;
+            }
+
+            const remaining = taskTypeCheckboxes().filter(item => item.checked && !item.disabled);
+            if (!remaining.length) this.checked = true;
+
+            syncNativeTypeSelect();
+            updateTypeToggleText();
+            updateTypeIcon();
+        });
+    });
+
+    if (select) {
+        select.addEventListener("change", function () {
+            const values = Array.from(this.selectedOptions).map(option => option.value);
+            setSelectedTaskTypes(values.length ? values : ["any"]);
+        });
+    }
+
+    updateTypeToggleText();
+    updateTypeIcon();
+    syncNativeTypeSelect();
+}
 
 document.getElementById("taskList").addEventListener("click", function (event) {
     const trigger = event.target.closest("[data-task-edit]");
@@ -676,22 +820,23 @@ function propertyAvailableForTopic(type, topic) {
 }
 
 document.getElementById("topic").addEventListener("change", function () {
-    const typeSelect = document.getElementById("type");
     updateTopicMetadata(this.value);
+    const checkboxes = taskTypeCheckboxes();
 
-    Array.from(typeSelect.options).forEach(option => {
-        if (option.value === "any") return;
-        const available = propertyAvailableForTopic(option.value, this.value);
-        option.hidden = !available;
-        option.disabled = !available;
+    checkboxes.forEach(checkbox => {
+        const available = checkbox.value === "any"
+            || propertyAvailableForTopic(checkbox.value, this.value);
+        checkbox.disabled = !available;
+        const item = checkbox.closest(".dropdown-item");
+        if (item) item.hidden = !available;
     });
 
-    if (!propertyAvailableForTopic(typeSelect.value, this.value)) {
-        const fallback = Array.from(typeSelect.options)
-            .find(option => !option.disabled && !option.hidden);
-        typeSelect.value = fallback ? fallback.value : "any";
-    }
-    updateTypeIcon();
+    const current = selectedTaskTypes();
+    const valid = current.filter(value => {
+        const checkbox = checkboxes.find(item => item.value === value);
+        return checkbox && !checkbox.disabled;
+    });
+    setSelectedTaskTypes(valid.length ? valid : ["any"]);
 });
 document.getElementById("topic").dispatchEvent(new Event("change"));
 
@@ -730,7 +875,21 @@ function restoreSearch() {
     if (!selectIfAvailable("topic", params.get("topic"))) return false;
     // The topic decides which properties are offered.
     document.getElementById("topic").dispatchEvent(new Event("change"));
-    if (!selectIfAvailable("type", params.get("type"))) return false;
+
+    const requestedTypes = params.get("type")
+        .split(",")
+        .map(value => value.trim())
+        .filter(Boolean);
+    if (!requestedTypes.length) return false;
+    if (requestedTypes.includes("any") && requestedTypes.length > 1) return false;
+    const availableTypes = new Set(
+        taskTypeCheckboxes()
+            .filter(checkbox => !checkbox.disabled && !checkbox.closest(".dropdown-item").hidden)
+            .map(checkbox => checkbox.value)
+    );
+    if (!requestedTypes.every(value => availableTypes.has(value))) return false;
+    setSelectedTaskTypes(requestedTypes);
+
     selectIfAvailable("difficulty", params.get("difficulty"));
     selectIfAvailable("sort", params.get("sort"));
     return true;
@@ -739,6 +898,7 @@ function restoreSearch() {
 // ================= INIT =================
 async function init() {
     await loadCountries();
+    setupTypeDropdown();
     if (restoreSearch()) {
         runWithButtonLoader(document.getElementById("findBtn"),
                             () => fetchFormTasks(false), message("findingTasks"));

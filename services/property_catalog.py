@@ -599,6 +599,25 @@ def validate_selection(topic: str, task_type: str) -> None:
         )
 
 
+def validate_selection_multi(topic: str, task_types: list[str]) -> None:
+    """Validate a single or multi-select task type selection."""
+    if topic != "all" and not get_topic(topic):
+        raise ValueError(
+            f"Unknown topic: '{topic}'. Supported: all, {', '.join(sorted(TOPICS))}"
+        )
+
+    if not task_types:
+        raise ValueError("At least one task type must be selected")
+
+    if "any" in task_types:
+        if len(task_types) > 1:
+            raise ValueError("'any' cannot be combined with other task types")
+        return
+
+    for task_type in task_types:
+        validate_selection(topic, task_type)
+
+
 def gap_sparql(task_type: str, language: Optional[str] = None) -> str:
     prop = get_property(task_type)
     if not prop:
