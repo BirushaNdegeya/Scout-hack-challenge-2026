@@ -98,6 +98,25 @@ def test_validate_tasks_reports_position_and_rejects_non_task_values():
     assert validate_task(fallback_task) is fallback_task
 
 
+def test_missing_genre_payload_accepts_single_genre_only():
+    single = make_task(taskType="missing_genre", genre="Afrobeats")
+    assert validate_task(single) is single
+
+    cleared = make_task(taskType="missing_genre", genre=None)
+    assert validate_task(cleared) is cleared
+
+    with pytest.raises(
+        TaskSchemaError,
+        match="genre must be a string or null",
+    ):
+        validate_task(
+            make_task(
+                taskType="missing_genre",
+                genre=["Afrobeats", "Highlife"],
+            )
+        )
+
+
 def test_build_tasks_validates_generated_tasks_and_sparql_bindings():
     data = [{
         "item": {"value": "http://www.wikidata.org/entity/Q1"},

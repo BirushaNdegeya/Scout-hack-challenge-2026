@@ -73,9 +73,14 @@ implemented.
 Task dictionaries are validated by `services/task_schema.py` before cache
 writes, after cache reads, and before finder or preview results reach templates.
 Required fields are `qid`, `label`, `country`, `topic`, `taskType`, `message`,
-`action`, `property`, `wikidataUrl`, and `difficulty`; `hint` and `fetchedAt`
-are optional. Malformed tasks raise `TaskSchemaError` naming the task and every
-missing or invalid field.
+`action`, `property`, `wikidataUrl`, and `difficulty`; `hint`, `fetchedAt`, and
+the single-value `genre` edit field are optional. Malformed tasks raise
+`TaskSchemaError` naming the task and every missing or invalid field.
+Inline task editing on the task finder and task detail page uses the shared
+task-type editor registry in `static/task-editor.js`. For `missing_genre`, the
+MVP form accepts one genre value per save as a scalar `genre` string; see
+[Missing-genre inline editor](docs/missing-genre-editor.md) for the decision,
+rationale, and payload contract.
 Discovery worker cycles record structured metrics in the `discovery_metrics`
 SQLite table and as `discovery_cycle_metrics {...}` JSON log lines. Each cycle
 records `mode`, `started_at`, `finished_at`, `duration_ms`, `query_count`,

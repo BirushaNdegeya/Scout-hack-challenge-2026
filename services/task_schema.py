@@ -2,8 +2,9 @@
 
 SPARQL result rows and wbgetentities responses are converted into task
 dictionaries by ``services.task_types.build_tasks``. Cached tasks are rebuilt
-from SQLite by ``services.cache_service``. Both paths, and direct search cache
-payloads, must satisfy the same required fields before templates consume them.
+from SQLite by ``services.cache_service``. Both paths, direct search cache
+payloads, and inline task-editor edit payloads must satisfy the same field
+contract before templates or backend handlers consume them.
 """
 
 from collections.abc import Iterable, Mapping
@@ -23,6 +24,9 @@ REQUIRED_TASK_FIELDS = (
 OPTIONAL_TASK_FIELDS = (
     "hint",
     "fetchedAt",
+    # Single-value missing_genre edit payload field (MVP decision); arrays
+    # such as ``genres`` are not part of the contract.
+    "genre",
 )
 TASK_FIELDS = REQUIRED_TASK_FIELDS + OPTIONAL_TASK_FIELDS
 
