@@ -381,6 +381,29 @@ def ensure_schema():
     )
     """)
 
+    # ================= EDIT FUNNEL ANALYTICS =================
+    # Aggregate only: no usernames, QIDs, free-text form values, or per-user
+    # request records. Rows are keyed by event, catalog task type, and UTC date.
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS edit_funnel_analytics_daily (
+        event TEXT NOT NULL CHECK (
+            event IN (
+                'editor_opened',
+                'editor_cancelled',
+                'editor_submitted',
+                'editor_succeeded',
+                'editor_already_resolved',
+                'editor_conflicted',
+                'editor_failed'
+            )
+        ),
+        task_type TEXT NOT NULL,
+        metric_date TEXT NOT NULL,
+        event_count INTEGER NOT NULL DEFAULT 0 CHECK (event_count >= 0),
+        PRIMARY KEY (event, task_type, metric_date)
+    )
+    """)
+
     # Links a pooled task to every filter combo that should surface it. This
     # keeps one canonical task row per (qid, task_type) while allowing a result
     # to appear under narrow and broad filters at the same time.
@@ -413,6 +436,10 @@ def ensure_schema():
     cursor.execute("""
     CREATE INDEX IF NOT EXISTS idx_discovery_metrics_recorded_at
     ON discovery_metrics (recorded_at)
+    """)
+    cursor.execute("""
+    CREATE INDEX IF NOT EXISTS idx_edit_funnel_analytics_retention
+    ON edit_funnel_analytics_daily (metric_date)
     """)
 
     conn.commit()
