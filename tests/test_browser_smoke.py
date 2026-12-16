@@ -478,6 +478,9 @@ async def _inline_editor_context_flow(base_url):
 
             await editor.locator("[data-task-editor-cancel]").click()
             await editor.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
             assert await trigger.get_attribute("aria-expanded") == "false"
             assert abs(await page.evaluate("() => window.scrollY") - scroll_before) <= 5
             assert await page.inner_text("#taskCount") == count_before
@@ -495,6 +498,81 @@ async def _inline_editor_context_flow(base_url):
             assert await card.locator("[data-task-editor]").is_hidden()
             assert urllib.parse.urlparse(page.url).path == "/"
             assert await page.inner_text("#pageStatus") == page_status_before
+            assert page_errors == []
+
+            await page.keyboard.press("Escape")
+            await other_editor.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            assert await page.inner_text("#taskCount") == count_before
+            assert await page.is_visible("#resultsBar")
+
+            await trigger.click()
+            await editor.wait_for(state="visible")
+            await page.wait_for_function(
+                "new URLSearchParams(window.location.search).get('editor') "
+                "=== 'Q206:missing_place_of_birth'"
+            )
+            editor_url = page.url
+
+            await page.go_back()
+            await editor.wait_for(state="hidden")
+            assert "editor=" not in page.url
+            assert urllib.parse.urlparse(page.url).path == "/"
+            assert await page.inner_text("#taskCount") == count_before
+            assert await page.inner_text("#pageStatus") == page_status_before
+            assert await page.is_visible("#resultsBar")
+            assert {
+                selector: await page.input_value(selector)
+                for selector in ("#country", "#topic", "#type", "#difficulty", "#sort")
+            } == filters_before
+
+            await page.go_forward()
+            await editor.wait_for(state="visible")
+            assert page.url == editor_url
+            assert await editor.locator(".task-editor-heading").inner_text() == (
+                "Edit task: missing_place_of_birth"
+            )
+            assert await page.inner_text("#taskCount") == count_before
+            assert await page.is_visible("#resultsBar")
+
+            await page.keyboard.press("Escape")
+            await editor.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            assert urllib.parse.urlparse(page.url).path == "/"
+
+            scroll_before_reload = await page.evaluate("() => window.scrollY")
+            await trigger.click()
+            await editor.wait_for(state="visible")
+            await page.wait_for_function(
+                "new URLSearchParams(window.location.search).get('editor') "
+                "=== 'Q206:missing_place_of_birth'"
+            )
+            await page.reload(wait_until="domcontentloaded")
+            await page.wait_for_function(
+                "document.querySelector('#country').options.length > 0"
+            )
+            restored_card = page.locator("#taskList > li").nth(5)
+            restored_editor = restored_card.locator("[data-task-editor]")
+            await restored_editor.wait_for(state="visible")
+
+            assert await restored_editor.locator(".task-editor-heading").inner_text() == (
+                "Edit task: missing_place_of_birth"
+            )
+            assert {
+                selector: await page.input_value(selector)
+                for selector in ("#country", "#topic", "#type", "#difficulty", "#sort")
+            } == filters_before
+            assert await page.inner_text("#taskCount") == count_before
+            assert await page.inner_text("#pageStatus") == page_status_before
+            assert await page.is_visible("#resultsBar")
+            assert not await page.is_disabled("#previousPageBtn")
+            assert abs(
+                await page.evaluate("() => window.scrollY") - scroll_before_reload
+            ) <= 5
             assert page_errors == []
         finally:
             await browser.close()

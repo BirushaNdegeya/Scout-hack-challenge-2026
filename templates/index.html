@@ -386,6 +386,192 @@ function taskEditorId(task) {
     return `task-editor-${safeQid}-${safeType}`;
 }
 
+const FINDER_STATE_KEY = "scoutFinderState.v1";
+
+function finderFilters() {
+    return {
+        country: document.getElementById("country").value,
+        topic: document.getElementById("topic").value,
+        type: selectedTaskTypes().join(",") || "any",
+        difficulty: document.getElementById("difficulty").value,
+        sort: document.getElementById("sort").value
+    };
+}
+
+function applyFinderFilters(filters) {
+    if (!filters || typeof filters !== "object") return;
+    const setSelect = (id, value) => {
+        const select = document.getElementById(id);
+        if (!select || value === undefined || value === null) return;
+        if (Array.from(select.options).some(option => option.value === value)) {
+            select.value = value;
+        }
+    };
+    setSelect("country", filters.country);
+    const topic = document.getElementById("topic");
+    if (
+        topic &&
+        filters.topic &&
+        Array.from(topic.options).some(option => option.value === filters.topic)
+    ) {
+        topic.value = filters.topic;
+        topic.dispatchEvent(new Event("change"));
+    }
+    if (filters.type) {
+        const types = Array.isArray(filters.type)
+            ? filters.type
+            : String(filters.type).split(",").map(value => value.trim()).filter(Boolean);
+        if (types.length) setSelectedTaskTypes(types);
+    }
+    setSelect("difficulty", filters.difficulty);
+    setSelect("sort", filters.sort);
+}
+
+function saveFinderSnapshot() {
+    const snapshot = {
+        filters: finderFilters(),
+        tasks: currentTasks,
+        paging: { ...paging },
+        cursorHistory: cursorHistory.slice(),
+        currentPage,
+        lastRequest: lastRequest ? { ...lastRequest } : null,
+        resultsContext: document.getElementById("resultsContext").textContent,
+        scrollY: window.scrollY
+    };
+    try {
+        window.sessionStorage.setItem(FINDER_STATE_KEY, JSON.stringify(snapshot));
+    } catch (error) {
+        console.debug("Could not persist finder state", error);
+    }
+    return snapshot;
+}
+
+function finderSnapshotMatchesLocation(snapshot) {
+    const params = new URLSearchParams(window.location.search);
+    if (!SEARCH_FIELDS.every(field => params.get(field))) return true;
+    const filters = snapshot.filters || {};
+    if (!SEARCH_FIELDS.every(
+        field => String(filters[field] || "") === params.get(field)
+    )) {
+        return false;
+    }
+    return OPTIONAL_SEARCH_FIELDS.every(
+        field => String(filters[field] || "") === (params.get(field) || "")
+    );
+}
+
+function restoreFinderSnapshot() {
+    let snapshot;
+    try {
+        const raw = window.sessionStorage.getItem(FINDER_STATE_KEY);
+        if (!raw) return false;
+        snapshot = JSON.parse(raw);
+    } catch (error) {
+        console.debug("Could not restore finder state", error);
+        return false;
+    }
+    if (!snapshot || !Array.isArray(snapshot.tasks)) return false;
+    if (!finderSnapshotMatchesLocation(snapshot)) return false;
+
+    applyFinderFilters(snapshot.filters);
+    currentTasks = snapshot.tasks;
+    paging = { ...paging, ...(snapshot.paging || {}) };
+    cursorHistory = (
+        Array.isArray(snapshot.cursorHistory) && snapshot.cursorHistory.length
+            ? snapshot.cursorHistory.slice()
+            : [null]
+    );
+    currentPage = Number.isInteger(snapshot.currentPage) ? snapshot.currentPage : 0;
+    lastRequest = snapshot.lastRequest ? { ...snapshot.lastRequest } : null;
+    document.getElementById("resultsContext").textContent = (
+        snapshot.resultsContext || ""
+    );
+
+    if (!currentTasks.length) {
+        setState("empty");
+        hideResultsBar();
+        return true;
+    }
+
+    setState("none");
+    showResultsBar();
+    renderTasks();
+    const scrollY = Number(snapshot.scrollY);
+    if (Number.isFinite(scrollY) && scrollY > 0) {
+        window.scrollTo({ top: scrollY, left: 0, behavior: "instant" });
+    }
+    saveFinderSnapshot();
+    return true;
+}
+
+function editorFromLocation() {
+    const value = new URLSearchParams(window.location.search).get("editor");
+    if (!value) return null;
+    const separator = value.indexOf(":");
+    if (separator <= 0 || separator === value.length - 1) return null;
+    return {
+        qid: value.slice(0, separator),
+        taskType: value.slice(separator + 1)
+    };
+}
+
+function editorFromHistoryState(state) {
+    if (!state || typeof state !== "object") return null;
+    const editor = state.scoutEditor;
+    if (
+        !editor ||
+        typeof editor.qid !== "string" ||
+        !editor.qid ||
+        typeof editor.taskType !== "string" ||
+        !editor.taskType
+    ) {
+        return null;
+    }
+    return { qid: editor.qid, taskType: editor.taskType };
+}
+
+function urlWithEditor(editor) {
+    const url = new URL(window.location.href);
+    if (editor) {
+        url.searchParams.set(
+            "editor",
+            `${editor.qid}:${editor.taskType}`
+        );
+    } else {
+        url.searchParams.delete("editor");
+    }
+    return `${url.pathname}${url.search}${url.hash}`;
+}
+
+function currentHistoryState(editor, options = {}) {
+    const base = (
+        history.state && typeof history.state === "object"
+            ? { ...history.state }
+            : {}
+    );
+    base.scoutEditor = editor || null;
+    if (editor) {
+        base.scoutEditorPushed = (
+            options.pushed !== undefined
+                ? Boolean(options.pushed)
+                : Boolean(history.state && history.state.scoutEditorPushed)
+        );
+    } else {
+        base.scoutEditorPushed = false;
+    }
+    return base;
+}
+
+function findEditorTrigger(editor) {
+    if (!editor) return null;
+    return Array.from(
+        document.querySelectorAll("#taskList [data-task-edit]")
+    ).find(trigger =>
+        trigger.dataset.taskQid === editor.qid &&
+        trigger.dataset.taskType === editor.taskType
+    ) || null;
+}
+
 function formContext() {
     const difficulty = document.getElementById("difficulty").value;
     const sort = document.getElementById("sort").value;
@@ -714,6 +900,7 @@ function renderTasks() {
     } else {
         note.hidden = true;
     }
+    saveFinderSnapshot();
 }
 function setupTypeDropdown() {
     const toggle = document.getElementById("typeToggle");
@@ -817,6 +1004,8 @@ document.getElementById("taskList").addEventListener("click", async function (ev
     }, 2000);
 });
 
+let closingEditorWithHistory = false;
+
 function taskFromTrigger(trigger) {
     return currentTasks.find(item =>
         item.qid === trigger.dataset.taskQid &&
@@ -851,7 +1040,26 @@ function closeTaskEditor(trigger, editor, options = {}) {
     }
 }
 
-function openTaskEditor(trigger) {
+function closeEditorHistory() {
+    const state = history.state;
+    const hasEditorState = Boolean(editorFromHistoryState(state));
+    if (hasEditorState && state.scoutEditorPushed) {
+        closingEditorWithHistory = true;
+        history.back();
+        return;
+    }
+    if (hasEditorState || editorFromLocation()) {
+        history.replaceState(currentHistoryState(null), "", urlWithEditor(null));
+    }
+}
+
+function requestCloseEditor(trigger, editor) {
+    closeTaskEditor(trigger, editor);
+    closeEditorHistory();
+}
+
+function openTaskEditor(trigger, options = {}) {
+    const updateHistory = options.updateHistory !== false;
     const editorId = trigger.getAttribute("aria-controls");
     const editor = editorId ? document.getElementById(editorId) : null;
     if (!editor) return;
@@ -866,13 +1074,41 @@ function openTaskEditor(trigger) {
     });
 
     if (isOpen) {
-        closeTaskEditor(trigger, editor);
+        requestCloseEditor(trigger, editor);
         return;
     }
 
+    saveFinderSnapshot();
     editor.dataset.returnScroll = String(window.scrollY);
     editor.hidden = false;
     trigger.setAttribute("aria-expanded", "true");
+
+    if (updateHistory) {
+        const descriptor = {
+            qid: trigger.dataset.taskQid,
+            taskType: trigger.dataset.taskType
+        };
+        const existingEditor = (
+            editorFromHistoryState(history.state) || editorFromLocation()
+        );
+        if (existingEditor) {
+            const pushed = Boolean(
+                history.state && history.state.scoutEditorPushed
+            );
+            history.replaceState(
+                currentHistoryState(descriptor, { pushed }),
+                "",
+                urlWithEditor(descriptor)
+            );
+        } else {
+            history.pushState(
+                currentHistoryState(descriptor, { pushed: true }),
+                "",
+                urlWithEditor(descriptor)
+            );
+        }
+    }
+
     const firstField = editor.querySelector("input, textarea, button");
     if (firstField) firstField.focus({ preventScroll: true });
 }
@@ -919,7 +1155,8 @@ function saveTaskEditor(form) {
         "aria-label",
         `Edit task: ${task.taskType} for ${task.label || task.qid}`
     );
-    closeTaskEditor(trigger, editor);
+    saveFinderSnapshot();
+    requestCloseEditor(trigger, editor);
 }
 
 document.getElementById("taskList").addEventListener("click", function (event) {
@@ -928,7 +1165,7 @@ document.getElementById("taskList").addEventListener("click", function (event) {
         event.preventDefault();
         openTaskEditor(trigger);
         const task = taskFromTrigger(trigger);
-        if (task) {
+        if (task && trigger.getAttribute("aria-expanded") === "true") {
             trigger.dispatchEvent(new CustomEvent("scout:edit-task", {
                 bubbles: true,
                 detail: { task, trigger }
@@ -941,7 +1178,7 @@ document.getElementById("taskList").addEventListener("click", function (event) {
     if (cancel) {
         event.preventDefault();
         const editor = cancel.closest("[data-task-editor]");
-        closeTaskEditor(taskEditorTrigger(editor), editor);
+        requestCloseEditor(taskEditorTrigger(editor), editor);
     }
 });
 
@@ -951,6 +1188,52 @@ document.getElementById("taskList").addEventListener("submit", function (event) 
     event.preventDefault();
     saveTaskEditor(form);
 });
+
+window.addEventListener("popstate", function (event) {
+    if (closingEditorWithHistory) {
+        closingEditorWithHistory = false;
+        if (!editorFromHistoryState(event.state) && !editorFromLocation()) {
+            return;
+        }
+    }
+    const editorState = (
+        editorFromHistoryState(event.state) || editorFromLocation()
+    );
+    if (editorState) {
+        const trigger = findEditorTrigger(editorState);
+        if (!trigger) return;
+        const editor = document.getElementById(
+            trigger.getAttribute("aria-controls")
+        );
+        if (editor && editor.hidden) {
+            openTaskEditor(trigger, { updateHistory: false });
+        }
+        return;
+    }
+    const openTrigger = document.querySelector(
+        "#taskList [data-task-edit][aria-expanded='true']"
+    );
+    if (openTrigger) {
+        const editor = document.getElementById(
+            openTrigger.getAttribute("aria-controls")
+        );
+        closeTaskEditor(openTrigger, editor);
+    }
+});
+
+document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    const openTrigger = document.querySelector(
+        "#taskList [data-task-edit][aria-expanded='true']"
+    );
+    if (!openTrigger) return;
+    event.preventDefault();
+    const editor = document.getElementById(
+        openTrigger.getAttribute("aria-controls")
+    );
+    requestCloseEditor(openTrigger, editor);
+});
+
 // ================= PAGINATION =================
 async function fetchPageAtCursor(cursor, pushHistory) {
     if (!lastRequest || lastRequest.mode !== "form") return;
@@ -1112,11 +1395,34 @@ function restoreSearch() {
 async function init() {
     await loadCountries();
     setupTypeDropdown();
-    if (restoreSearch()) {
+    const restoredSnapshot = restoreFinderSnapshot();
+    if (!restoredSnapshot && restoreSearch()) {
         runWithButtonLoader(document.getElementById("findBtn"),
                             () => fetchFormTasks(false), message("findingTasks"));
     }
     updateTypeIcon();
+    const editorState = (
+        editorFromHistoryState(history.state) || editorFromLocation()
+    );
+    if (editorState) {
+        const trigger = findEditorTrigger(editorState);
+        if (trigger) {
+            const editor = document.getElementById(
+                trigger.getAttribute("aria-controls")
+            );
+            if (editor && editor.hidden) {
+                openTaskEditor(trigger, { updateHistory: false });
+            }
+        } else {
+            if (editorFromHistoryState(history.state)) {
+                history.replaceState(
+                    currentHistoryState(null),
+                    "",
+                    urlWithEditor(null)
+                );
+            }
+        }
+    }
 }
 
 init();
