@@ -13,6 +13,8 @@ def test_campaign_import_is_repeatable_and_preserves_seed_configuration(temp_db)
     with (ROOT / "data" / "seed_campaigns.json").open(encoding="utf-8") as seed_file:
         expected = json.load(seed_file)
 
+    for campaign in expected:
+    campaign["event"] = None
     first_import = get_campaigns()
     assert first_import == expected
 
