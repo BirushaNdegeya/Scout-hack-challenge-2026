@@ -41,7 +41,8 @@ def test_campaign_status_filter_is_database_backed(temp_db):
     ]
     assert get_campaigns(status="unpublished") == []
     
-def test_draft_campaign_can_be_published_with_publisher_metadata(temp_db):
+def test_draft_campaign_can_be_published_with_publisher_metadata(temp_db):    
+    get_campaigns()
     result = publish_campaign("politicians_cleanup", "Example")
 
     assert result["id"] == "politicians_cleanup"
