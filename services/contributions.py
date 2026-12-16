@@ -62,6 +62,8 @@ def fetch_contribution_page(
     max_pages=MAX_PAGES,
     display_limit=DISPLAY_LIMIT,
     continuation=None,
+    start_date=None,
+    end_date=None,
 ):
     """Fetch one bounded, filtered page and return its Wikidata continuation.
 
@@ -69,6 +71,9 @@ def fetch_contribution_page(
     made before the item was first opened from Scout are ignored. The returned
     continuation can be passed back in to load the next page without repeating
     edits.
+
+    If ``start_date`` and/or ``end_date`` are provided (ISO 8601 strings),
+    only edits within the inclusive range are returned.
     """
     params = {
         "action": "query",
@@ -79,6 +84,10 @@ def fetch_contribution_page(
         "format": "json",
         "formatversion": "2",
     }
+    if start_date:
+        params["ucstart"] = start_date
+    if end_date:
+        params["ucend"] = end_date
     current_continuation = dict(continuation) if continuation else None
     if current_continuation:
         params.update(current_continuation)
@@ -164,11 +173,16 @@ def fetch_contributions(
     page_limit=PAGE_LIMIT,
     max_pages=MAX_PAGES,
     display_limit=DISPLAY_LIMIT,
+    start_date=None,
+    end_date=None,
 ):
     """Return recent Wikidata edits, optionally limited to Scout-opened items.
 
     When ``visits`` is provided, only edits to those QIDs are kept, and edits
     made before the item was first opened from Scout are ignored.
+
+    If ``start_date`` and/or ``end_date`` are provided (ISO 8601 strings),
+    only edits within the inclusive range are returned.
     """
     items, _ = fetch_contribution_page(
         username,
@@ -176,5 +190,7 @@ def fetch_contributions(
         page_limit=page_limit,
         max_pages=max_pages,
         display_limit=display_limit,
+        start_date=start_date,
+        end_date=end_date,
     )
     return items[:display_limit]

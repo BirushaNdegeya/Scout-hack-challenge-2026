@@ -83,12 +83,26 @@
     <p class="section-desc" role="status">{{ page_notice }}</p>
     {% endif %}
 
+    <section class="filter-panel" aria-labelledby="date-filter-heading">
+        <h2 id="date-filter-heading" class="sr-only">Filter by date</h2>
+        <form method="get" action="{{ url_for('contributions.contributions') }}" class="date-filter-form">
+            <label for="start_date">Start date</label>
+            <input type="date" id="start_date" name="start_date" value="{{ start_date }}">
+            <label for="end_date">End date</label>
+            <input type="date" id="end_date" name="end_date" value="{{ end_date }}">
+            <button type="submit" class="btn-primary">Filter</button>
+            {% if start_date or end_date %}
+            <a href="{{ url_for('contributions.contributions') }}" class="browse-link">Clear dates</a>
+            {% endif %}
+        </form>
+    </section>
+
     {% if error %}
     <div class="state" role="alert">
         <p>{{ error }}</p>
         <p><a class="browse-link" href="{{ full_url }}" target="_blank" rel="noopener">Open Wikidata history ↗</a></p>
         {% if retry_cursor %}
-        <p><a class="browse-link" href="{{ url_for('contributions.contributions', cursor=retry_cursor) }}">Retry this page</a></p>
+        <p><a class="browse-link" href="{{ url_for('contributions.contributions', cursor=retry_cursor, start_date=start_date or None, end_date=end_date or None) }}">Retry this page</a></p>
         {% endif %}
     </div>
     {% elif contributions %}
@@ -143,12 +157,12 @@
     {% if previous_cursor or next_cursor %}
     <nav class="contribution-pagination" aria-label="Contribution pages">
         {% if previous_cursor %}
-        <a class="contribution-page-link" href="{{ url_for('contributions.contributions', cursor=previous_cursor) }}">← Previous page</a>
+        <a class="contribution-page-link" href="{{ url_for('contributions.contributions', cursor=previous_cursor, start_date=start_date or None, end_date=end_date or None) }}">← Previous page</a>
         {% else %}
         <span></span>
         {% endif %}
         {% if next_cursor %}
-        <a class="contribution-page-link" href="{{ url_for('contributions.contributions', cursor=next_cursor) }}">Next page →</a>
+        <a class="contribution-page-link" href="{{ url_for('contributions.contributions', cursor=next_cursor, start_date=start_date or None, end_date=end_date or None) }}">Next page →</a>
         {% else %}
         <span></span>
         {% endif %}

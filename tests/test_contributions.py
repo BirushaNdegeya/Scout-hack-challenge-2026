@@ -195,8 +195,8 @@ def test_contribution_next_and_previous_pages_keep_the_task_filter(
     signed_in(client)
     calls = []
 
-    def fake_fetch(username, visits=None, continuation=None):
-        calls.append((username, set(visits), continuation))
+    def fake_fetch(username, visits=None, continuation=None, start_date=None, end_date=None):
+        calls.append((username, set(visits), continuation, start_date, end_date))
         if continuation is None:
             return [rendered_contribution("Q42", 12345)], {
                 "uccontinue": "page-2",
@@ -215,11 +215,11 @@ def test_contribution_next_and_previous_pages_keep_the_task_filter(
     )
 
     first_html = client.get("/contributions").get_data(as_text=True)
-    next_url = page_link(first_html, "Next page →")
+    next_url = page_link(first_html, "Next page \u2192")
     assert next_url
 
     second_html = client.get(next_url).get_data(as_text=True)
-    previous_url = page_link(second_html, "← Previous page")
+    previous_url = page_link(second_html, "\u2190 Previous page")
     assert previous_url
     assert "Special:Diff/23456" in second_html
     assert "Special:Diff/12345" not in second_html
@@ -228,12 +228,12 @@ def test_contribution_next_and_previous_pages_keep_the_task_filter(
     assert "Special:Diff/12345" in first_again
     assert "Special:Diff/23456" not in first_again
     assert calls == [
-        ("Example", {"Q42", "Q43"}, None),
+        ("Example", {"Q42", "Q43"}, None, None, None),
         ("Example", {"Q42", "Q43"}, {
             "uccontinue": "page-2",
             "continue": "-||",
-        }),
-        ("Example", {"Q42", "Q43"}, None),
+        }, None, None),
+        ("Example", {"Q42", "Q43"}, None, None, None),
     ]
 
 
@@ -242,8 +242,8 @@ def test_contribution_cursor_resets_if_task_filter_changes(client, monkeypatch):
     signed_in(client)
     calls = []
 
-    def fake_fetch(username, visits=None, continuation=None):
-        calls.append((set(visits), continuation))
+    def fake_fetch(username, visits=None, continuation=None, start_date=None, end_date=None):
+        calls.append((set(visits), continuation, start_date, end_date))
         return [rendered_contribution("Q42", 12345)], {
             "uccontinue": "page-2",
             "continue": "-||",
@@ -256,7 +256,7 @@ def test_contribution_cursor_resets_if_task_filter_changes(client, monkeypatch):
     )
 
     first_html = client.get("/contributions").get_data(as_text=True)
-    next_url = page_link(first_html, "Next page →")
+    next_url = page_link(first_html, "Next page \u2192")
     assert next_url
     record_visit("Example", "Q43", first_seen="2026-11-02T00:00:00+00:00")
 
@@ -264,8 +264,8 @@ def test_contribution_cursor_resets_if_task_filter_changes(client, monkeypatch):
 
     assert "Your Scout task filter changed" in reset_html
     assert calls == [
-        ({"Q42"}, None),
-        ({"Q42", "Q43"}, None),
+        ({"Q42"}, None, None, None),
+        ({"Q42", "Q43"}, None, None, None),
     ]
 
 
@@ -276,7 +276,7 @@ def test_invalid_contribution_cursor_resets_to_latest_page(
     signed_in(client)
     calls = []
 
-    def fake_fetch(username, visits=None, continuation=None):
+    def fake_fetch(username, visits=None, continuation=None, start_date=None, end_date=None):
         calls.append(continuation)
         return [rendered_contribution("Q42", 12345)], None
 
@@ -300,7 +300,7 @@ def test_expired_wikidata_continuation_restarts_safely(client, monkeypatch):
     signed_in(client)
     calls = []
 
-    def fake_fetch(username, visits=None, continuation=None):
+    def fake_fetch(username, visits=None, continuation=None, start_date=None, end_date=None):
         calls.append(continuation)
         if continuation:
             raise ContinuationExpiredError("Continuation expired")
@@ -333,7 +333,7 @@ def test_failed_contribution_page_has_retry_and_previous_navigation(
     record_visit("Example", "Q42", first_seen="2026-11-01T00:00:00+00:00")
     signed_in(client)
 
-    def fake_fetch(username, visits=None, continuation=None):
+    def fake_fetch(username, visits=None, continuation=None, start_date=None, end_date=None):
         if continuation:
             raise requests.ConnectionError("Wikidata is unavailable")
         return [rendered_contribution("Q42", 12345)], {
@@ -457,3 +457,122 @@ def test_invalid_preferences_are_rejected_and_not_saved(client, temp_db):
     ).fetchone()
     conn.close()
     assert row[0] == 0
+
+
+def test_contributions_date_filter_passes_dates_to_api(client, monkeypatch):
+    record_visit("Example", "Q42", first_seen="2026-11-01T00:00:00+00:00")
+    signed_in(client)
+    calls = []
+
+    def fake_fetch(username, visits=None, continuation=None, start_date=None, end_date=None):
+        calls.append((start_date, end_date))
+        return [rendered_contribution("Q42", 12345)], None
+
+    monkeypatch.setattr(
+        contributions_routes,
+        "fetch_contribution_page",
+        fake_fetch,
+    )
+
+    client.get("/contributions?start_date=2024-01-01&end_date=2024-12-31")
+
+    assert len(calls) == 1
+    assert calls[0] == ("2024-01-01", "2024-12-31")
+
+
+def test_contributions_only_start_date(client, monkeypatch):
+    record_visit("Example", "Q42", first_seen="2026-11-01T00:00:00+00:00")
+    signed_in(client)
+    calls = []
+
+    def fake_fetch(username, visits=None, continuation=None, start_date=None, end_date=None):
+        calls.append((start_date, end_date))
+        return [rendered_contribution("Q42", 12345)], None
+
+    monkeypatch.setattr(
+        contributions_routes,
+        "fetch_contribution_page",
+        fake_fetch,
+    )
+
+    client.get("/contributions?start_date=2024-06-15")
+
+    assert len(calls) == 1
+    assert calls[0] == ("2024-06-15", None)
+
+
+def test_contributions_only_end_date(client, monkeypatch):
+    record_visit("Example", "Q42", first_seen="2026-11-01T00:00:00+00:00")
+    signed_in(client)
+    calls = []
+
+    def fake_fetch(username, visits=None, continuation=None, start_date=None, end_date=None):
+        calls.append((start_date, end_date))
+        return [rendered_contribution("Q42", 12345)], None
+
+    monkeypatch.setattr(
+        contributions_routes,
+        "fetch_contribution_page",
+        fake_fetch,
+    )
+
+    client.get("/contributions?end_date=2024-06-15")
+
+    assert len(calls) == 1
+    assert calls[0] == (None, "2024-06-15")
+
+
+def test_invalid_start_date_returns_400(client):
+    signed_in(client)
+
+    response = client.get("/contributions?start_date=not-a-date")
+
+    assert response.status_code == 400
+    assert b"Invalid start date" in response.data
+
+
+def test_invalid_end_date_returns_400(client):
+    signed_in(client)
+
+    response = client.get("/contributions?end_date=not-a-date")
+
+    assert response.status_code == 400
+    assert b"Invalid end date" in response.data
+
+
+def test_date_filter_form_shows_entered_values(client, monkeypatch):
+    record_visit("Example", "Q42", first_seen="2026-11-01T00:00:00+00:00")
+    signed_in(client)
+
+    def fake_fetch(username, visits=None, continuation=None, start_date=None, end_date=None):
+        return [rendered_contribution("Q42", 12345)], None
+
+    monkeypatch.setattr(
+        contributions_routes,
+        "fetch_contribution_page",
+        fake_fetch,
+    )
+
+    html = client.get("/contributions?start_date=2024-01-15&end_date=2024-06-30").get_data(as_text=True)
+
+    assert 'value="2024-01-15"' in html
+    assert 'value="2024-06-30"' in html
+
+
+def test_clear_dates_link_removes_date_parameters(client, monkeypatch):
+    record_visit("Example", "Q42", first_seen="2026-11-01T00:00:00+00:00")
+    signed_in(client)
+
+    def fake_fetch(username, visits=None, continuation=None, start_date=None, end_date=None):
+        return [rendered_contribution("Q42", 12345)], None
+
+    monkeypatch.setattr(
+        contributions_routes,
+        "fetch_contribution_page",
+        fake_fetch,
+    )
+
+    html = client.get("/contributions?start_date=2024-01-15&end_date=2024-06-30").get_data(as_text=True)
+
+    assert 'href="/contributions"' in html
+    assert "Clear dates" in html
