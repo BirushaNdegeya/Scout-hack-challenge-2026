@@ -21,6 +21,7 @@ def test_ensure_schema_creates_tables(temp_db):
     assert "seen_tasks" in tables
     assert "refresh_requests" in tables
     assert "combo_tasks" in tables
+    assert "discovery_metrics" in tables
     assert "campaigns" in tables
     assert "campaign_task_types" in tables
     assert "campaign_publication_history" in tables
