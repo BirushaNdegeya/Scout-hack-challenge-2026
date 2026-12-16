@@ -1572,6 +1572,69 @@ button.campaign-action:disabled { cursor: wait; }
     color: var(--accent-dark);
 }
 
+.task-editor {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-top: 14px;
+    padding: 14px 16px;
+}
+
+.task-editor[hidden] { display: none; }
+
+.task-editor-heading {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    line-height: 1.3;
+    margin: 0 0 4px;
+}
+
+.task-editor-meta {
+    color: var(--muted);
+    font-size: 13px;
+    margin: 0 0 12px;
+}
+
+.task-editor-form {
+    display: grid;
+    gap: 10px;
+}
+
+.task-editor-field {
+    display: grid;
+    gap: 4px;
+}
+
+.task-editor-field label {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.task-editor-field input,
+.task-editor-field textarea {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    color: var(--text);
+    font: inherit;
+    padding: 7px 9px;
+    width: 100%;
+}
+
+.task-editor-field textarea { resize: vertical; }
+
+.task-editor-actions {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.task-editor-cancel {
+    font-size: 13px;
+    padding: 6px 12px;
+}
+
 .task-title {
     font-family: var(--font-serif);
     font-weight: 600;

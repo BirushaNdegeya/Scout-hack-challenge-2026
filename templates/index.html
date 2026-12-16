@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=16">
+    <link rel="stylesheet" href="/static/style.css?v=17">
     <script src="/static/task-labels.js?v=2" data-fallback-title="{{ t('scout-label-fallback') }}" data-gap-title="{{ t('scout-gap-language') }}"></script>
 </head>
 <body>
@@ -380,6 +380,12 @@ function taskDetailUrl(task) {
     return query ? `${path}?${query}` : path;
 }
 
+function taskEditorId(task) {
+    const safeQid = String(task.qid || "").replace(/[^A-Za-z0-9_-]/g, "-");
+    const safeType = String(task.taskType || "").replace(/[^A-Za-z0-9_-]/g, "-");
+    return `task-editor-${safeQid}-${safeType}`;
+}
+
 function formContext() {
     const difficulty = document.getElementById("difficulty").value;
     const sort = document.getElementById("sort").value;
@@ -638,6 +644,9 @@ function renderTasks() {
 
     visible.forEach(task => {
         const li = document.createElement("li");
+        const editorId = taskEditorId(task);
+        li.dataset.taskQid = task.qid || "";
+        li.dataset.taskType = task.taskType || "";
 
         const checked = formatDate(task.fetchedAt);
         const metaBits = [`<code>${esc(task.qid)}</code>`];
@@ -651,7 +660,7 @@ function renderTasks() {
                 <div class="task-head-actions">
                     <span class="badge badge-${esc(task.difficulty)}">${esc(taskDifficultyLabel(task.difficulty))}</span>
                     <button type="button" class="copy-task-link" data-copy-task-link data-task-type="${esc(task.taskType)}" data-task-qid="${esc(task.qid)}" aria-label="Copy link to task ${esc(task.label || task.qid)}">Copy task link</button>
-                    <button type="button" class="task-edit" data-task-edit data-task-type="${esc(task.taskType)}" data-task-qid="${esc(task.qid)}" aria-label="Edit task: ${esc(task.taskType)} for ${esc(task.label || task.qid)}">Edit task</button>
+                    <button type="button" class="task-edit" data-task-edit data-task-type="${esc(task.taskType)}" data-task-qid="${esc(task.qid)}" aria-controls="${esc(editorId)}" aria-expanded="false" aria-label="Edit task: ${esc(task.taskType)} for ${esc(task.label || task.qid)}">Edit task</button>
                 </div>
             </div>
             <p class="task-meta">${metaBits.join(" · ")}</p>
@@ -661,6 +670,28 @@ function renderTasks() {
             <p class="task-detail"><span class="label">${esc(message("action"))} </span><strong>${esc(task.action)}</strong></p>
             ${task.hint ? `<p class="task-hint"><span class="label">${esc(message("hint"))} </span>${esc(task.hint)}</p>` : ""}
             <p class="task-open"><a href="${esc(ScoutLabels.wikidataUrl(task))}" data-scout-qid="${esc(task.qid)}" target="_blank" rel="noopener">${esc(message("openInWikidata"))}</a></p>
+            <section class="task-editor" id="${esc(editorId)}" data-task-editor data-task-type="${esc(task.taskType)}" data-task-qid="${esc(task.qid)}" role="region" aria-label="Edit task: ${esc(task.taskType)} for ${esc(task.label || task.qid)}" hidden>
+                <h3 class="task-editor-heading">Edit task: ${esc(task.taskType)}</h3>
+                <p class="task-editor-meta"><code>${esc(task.qid)}</code> · ${esc(task.property || "")}</p>
+                <form class="task-editor-form" data-task-editor-form>
+                    <div class="task-editor-field">
+                        <label for="${esc(editorId)}-label">Task label</label>
+                        <input id="${esc(editorId)}-label" name="label" type="text" value="${esc(task.label || "")}">
+                    </div>
+                    <div class="task-editor-field">
+                        <label for="${esc(editorId)}-action">What to do</label>
+                        <textarea id="${esc(editorId)}-action" name="action" rows="2">${esc(task.action || "")}</textarea>
+                    </div>
+                    <div class="task-editor-field">
+                        <label for="${esc(editorId)}-hint">Where to look</label>
+                        <textarea id="${esc(editorId)}-hint" name="hint" rows="2">${esc(task.hint || "")}</textarea>
+                    </div>
+                    <div class="task-editor-actions">
+                        <button type="submit" class="btn-primary task-editor-save">Save changes</button>
+                        <button type="button" class="task-editor-cancel" data-task-editor-cancel>Cancel</button>
+                    </div>
+                </form>
+            </section>
             <p class="copy-status" data-copy-status role="status" aria-live="polite"></p>
         `;
 
@@ -764,40 +795,161 @@ async function copyTextToClipboard(text) {
 
 document.getElementById("taskList").addEventListener("click", async function (event) {
     const copyButton = event.target.closest("[data-copy-task-link]");
-    if (copyButton) {
-        const task = currentTasks.find(item =>
-            item.qid === copyButton.dataset.taskQid &&
-            item.taskType === copyButton.dataset.taskType
-        );
-        if (!task) return;
-        const status = copyButton.closest("li")?.querySelector("[data-copy-status]");
-        const link = new URL(taskDetailUrl(task), window.location.origin).href;
-        try {
-            await copyTextToClipboard(link);
-            copyButton.textContent = "Link copied";
-            if (status) status.textContent = "Task link copied to clipboard.";
-        } catch (error) {
-            copyButton.textContent = "Copy failed";
-            if (status) status.textContent = "Could not copy the task link.";
-        }
-        window.setTimeout(() => {
-            copyButton.textContent = "Copy task link";
-            if (status) status.textContent = "";
-        }, 2000);
-        return;
-    }
-
-    const trigger = event.target.closest("[data-task-edit]");
-    if (!trigger) return;
+    if (!copyButton) return;
     const task = currentTasks.find(item =>
+        item.qid === copyButton.dataset.taskQid &&
+        item.taskType === copyButton.dataset.taskType
+    );
+    if (!task) return;
+    const status = copyButton.closest("li")?.querySelector("[data-copy-status]");
+    const link = new URL(taskDetailUrl(task), window.location.origin).href;
+    try {
+        await copyTextToClipboard(link);
+        copyButton.textContent = "Link copied";
+        if (status) status.textContent = "Task link copied to clipboard.";
+    } catch (error) {
+        copyButton.textContent = "Copy failed";
+        if (status) status.textContent = "Could not copy the task link.";
+    }
+    window.setTimeout(() => {
+        copyButton.textContent = "Copy task link";
+        if (status) status.textContent = "";
+    }, 2000);
+});
+
+function taskFromTrigger(trigger) {
+    return currentTasks.find(item =>
         item.qid === trigger.dataset.taskQid &&
         item.taskType === trigger.dataset.taskType
     );
+}
+
+function taskEditorTrigger(editor) {
+    if (!editor) return null;
+    return Array.from(
+        document.querySelectorAll("#taskList [data-task-edit]")
+    ).find(trigger => trigger.getAttribute("aria-controls") === editor.id) || null;
+}
+
+function closeTaskEditor(trigger, editor, options = {}) {
+    const restoreScroll = options.restoreScroll !== false;
+    let scrollTarget = null;
+    if (editor) {
+        editor.hidden = true;
+        if (restoreScroll && editor.dataset.returnScroll !== undefined) {
+            const target = Number(editor.dataset.returnScroll);
+            if (Number.isFinite(target)) scrollTarget = target;
+            delete editor.dataset.returnScroll;
+        }
+    }
+    if (trigger) {
+        trigger.setAttribute("aria-expanded", "false");
+        trigger.focus({ preventScroll: true });
+    }
+    if (scrollTarget !== null) {
+        window.scrollTo({ top: scrollTarget, left: 0, behavior: "instant" });
+    }
+}
+
+function openTaskEditor(trigger) {
+    const editorId = trigger.getAttribute("aria-controls");
+    const editor = editorId ? document.getElementById(editorId) : null;
+    if (!editor) return;
+
+    const isOpen = trigger.getAttribute("aria-expanded") === "true";
+    document.querySelectorAll("#taskList [data-task-editor]").forEach(other => {
+        if (other === editor) return;
+        other.hidden = true;
+        delete other.dataset.returnScroll;
+        const otherTrigger = taskEditorTrigger(other);
+        if (otherTrigger) otherTrigger.setAttribute("aria-expanded", "false");
+    });
+
+    if (isOpen) {
+        closeTaskEditor(trigger, editor);
+        return;
+    }
+
+    editor.dataset.returnScroll = String(window.scrollY);
+    editor.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+    const firstField = editor.querySelector("input, textarea, button");
+    if (firstField) firstField.focus({ preventScroll: true });
+}
+
+function saveTaskEditor(form) {
+    const editor = form.closest("[data-task-editor]");
+    const trigger = taskEditorTrigger(editor);
+    if (!editor || !trigger) return;
+    const task = taskFromTrigger(trigger);
     if (!task) return;
-    trigger.dispatchEvent(new CustomEvent("scout:edit-task", {
-        bubbles: true,
-        detail: { task, trigger }
-    }));
+
+    task.label = form.elements.label.value.trim() || task.qid;
+    task.action = form.elements.action.value.trim() || task.action || "";
+    task.hint = form.elements.hint.value.trim() || null;
+
+    const card = editor.closest("li");
+    if (card) {
+        const title = card.querySelector(".task-title");
+        if (title) {
+            title.textContent = task.label || task.qid;
+            title.href = taskDetailUrl(task);
+        }
+        const action = card.querySelector(".task-detail strong");
+        if (action) action.textContent = task.action;
+        let hint = card.querySelector(".task-hint");
+        if (task.hint) {
+            if (!hint) {
+                hint = document.createElement("p");
+                hint.className = "task-hint";
+                const open = card.querySelector(".task-open");
+                card.insertBefore(hint, open || null);
+            }
+            hint.innerHTML = `<span class="label">${esc(message("hint"))} </span>${esc(task.hint)}`;
+        } else if (hint) {
+            hint.remove();
+        }
+    }
+
+    trigger.setAttribute(
+        "aria-label",
+        `Edit task: ${task.taskType} for ${task.label || task.qid}`
+    );
+    editor.setAttribute(
+        "aria-label",
+        `Edit task: ${task.taskType} for ${task.label || task.qid}`
+    );
+    closeTaskEditor(trigger, editor);
+}
+
+document.getElementById("taskList").addEventListener("click", function (event) {
+    const trigger = event.target.closest("[data-task-edit]");
+    if (trigger) {
+        event.preventDefault();
+        openTaskEditor(trigger);
+        const task = taskFromTrigger(trigger);
+        if (task) {
+            trigger.dispatchEvent(new CustomEvent("scout:edit-task", {
+                bubbles: true,
+                detail: { task, trigger }
+            }));
+        }
+        return;
+    }
+
+    const cancel = event.target.closest("[data-task-editor-cancel]");
+    if (cancel) {
+        event.preventDefault();
+        const editor = cancel.closest("[data-task-editor]");
+        closeTaskEditor(taskEditorTrigger(editor), editor);
+    }
+});
+
+document.getElementById("taskList").addEventListener("submit", function (event) {
+    const form = event.target.closest("[data-task-editor-form]");
+    if (!form) return;
+    event.preventDefault();
+    saveTaskEditor(form);
 });
 // ================= PAGINATION =================
 async function fetchPageAtCursor(cursor, pushHistory) {
