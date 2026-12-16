@@ -1948,3 +1948,335 @@ async def _missing_description_language_flow(base_url):
 
 def test_browser_smoke_missing_description_language_editor(live_server):
     _run_browser_scenario(_missing_description_language_flow, live_server)
+
+
+async def _inline_edit_funnel_analytics_flow(base_url):
+    tasks = [
+        _task_payload(
+            qid="Q901",
+            label="Analytics Task",
+            task_type="missing_birthdate",
+            message="Missing date of birth",
+            action="Add a birth date",
+            property_label="Date of Birth (P569)",
+            difficulty="beginner",
+            hint="Use a reliable source.",
+        ),
+        _task_payload(
+            qid="Q902",
+            label="Genre Analytics Task",
+            task_type="missing_genre",
+            message="Missing music genre",
+            action="Add a genre",
+            property_label="Genre (P136)",
+            difficulty="intermediate",
+            hint="Check music sources.",
+        ),
+        _task_payload(
+            qid="Q903",
+            label="Broken Task",
+            task_type="missing_broken",
+            message="Broken task",
+            action="Test failure handling",
+            property_label="Broken (P999)",
+            difficulty="beginner",
+            hint="None.",
+        ),
+    ]
+    payload = _response_payload(tasks, total=3)
+
+    async def mock_finder(route):
+        await route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(payload),
+        )
+
+    async with playwright_api.async_playwright() as playwright:
+        browser = await _launch_browser(playwright)
+        try:
+            page = await browser.new_page(viewport={"width": 1280, "height": 900})
+            page_errors = []
+            analytics_requests = []
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
+            page.on(
+                "request",
+                lambda request: analytics_requests.append(request.url)
+                if request.url.endswith("/api/tasks/editor-events")
+                else None,
+            )
+            await page.route(re.compile(r".*/api/tasks/\?.*"), mock_finder)
+            await page.goto(base_url, wait_until="domcontentloaded")
+            await page.wait_for_function(
+                "document.querySelector('#country').options.length > 0"
+            )
+            await page.evaluate("""() => {
+                const analytics = window.ScoutEditAnalytics;
+                window.__analyticsRecorder = (
+                    analytics.createFakeEditEventRecorder()
+                );
+                analytics.setEditEventRecorder(window.__analyticsRecorder);
+                window.ScoutTaskEditor.registerTaskTypeEditor(
+                    "missing_broken",
+                    {
+                        label: "Broken",
+                        form: {
+                            fields: [
+                                {
+                                    name: "label",
+                                    label: "Task label",
+                                    type: "text",
+                                    required: true,
+                                    help: "Shown as the task title."
+                                },
+                                {
+                                    name: "action",
+                                    label: "What to do",
+                                    type: "textarea",
+                                    rows: 2,
+                                    required: true,
+                                    help: "Tell editors what to do."
+                                },
+                                {
+                                    name: "hint",
+                                    label: "Where to look",
+                                    type: "textarea",
+                                    rows: 2,
+                                    required: false,
+                                    help: "Optional suggestions."
+                                }
+                            ]
+                        },
+                        buildPayload: function () {
+                            throw new Error("simulated payload failure");
+                        },
+                        successMessage: "Broken task saved."
+                    }
+                );
+            }""")
+            await page.select_option("#type", "any")
+            await page.click("#findBtn")
+            await page.wait_for_selector("#taskList > li")
+
+            card_birthdate = page.locator("#taskList > li").nth(0)
+            trigger_birthdate = card_birthdate.locator("[data-task-edit]")
+            editor_birthdate = card_birthdate.locator("[data-task-editor]")
+
+            await trigger_birthdate.click()
+            await editor_birthdate.wait_for(state="visible")
+            events = await page.evaluate(
+                "() => window.__analyticsRecorder.events.map("
+                "event => ({ ...event }))"
+            )
+            assert events == [{
+                "event": "editor_opened",
+                "taskType": "missing_birthdate",
+            }]
+
+            await editor_birthdate.locator(
+                "[data-task-editor-cancel]"
+            ).click()
+            await editor_birthdate.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            events = await page.evaluate(
+                "() => window.__analyticsRecorder.events.map("
+                "event => ({ ...event }))"
+            )
+            assert events == [
+                {"event": "editor_opened", "taskType": "missing_birthdate"},
+                {"event": "editor_cancelled", "taskType": "missing_birthdate"},
+            ]
+
+            await trigger_birthdate.click()
+            await editor_birthdate.wait_for(state="visible")
+            await editor_birthdate.locator('input[name="label"]').fill(
+                "Secret Private Label Value"
+            )
+            await editor_birthdate.locator('textarea[name="hint"]').fill(
+                "Secret Hint Value"
+            )
+            await editor_birthdate.locator("[data-task-editor-submit]").click()
+            await editor_birthdate.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            events = await page.evaluate(
+                "() => window.__analyticsRecorder.events.map("
+                "event => ({ ...event }))"
+            )
+            assert events == [
+                {"event": "editor_opened", "taskType": "missing_birthdate"},
+                {"event": "editor_cancelled", "taskType": "missing_birthdate"},
+                {"event": "editor_opened", "taskType": "missing_birthdate"},
+                {"event": "editor_submitted", "taskType": "missing_birthdate"},
+                {"event": "editor_succeeded", "taskType": "missing_birthdate"},
+            ]
+            serialized_events = json.dumps(events)
+            assert "Secret Private Label Value" not in serialized_events
+            assert "Secret Hint Value" not in serialized_events
+            assert "Q901" not in serialized_events
+            assert all(
+                set(event) == {"event", "taskType"}
+                for event in events
+            )
+
+            # Invalid submissions do not emit submitted/succeeded events.
+            await trigger_birthdate.click()
+            await editor_birthdate.wait_for(state="visible")
+            label_input = editor_birthdate.locator('input[name="label"]')
+            await label_input.fill("")
+            await editor_birthdate.locator("[data-task-editor-submit]").click()
+            validation = editor_birthdate.locator(
+                "[data-task-editor-validation]"
+            )
+            await validation.wait_for(state="visible")
+            events = await page.evaluate(
+                "() => window.__analyticsRecorder.events.map("
+                "event => ({ ...event }))"
+            )
+            assert len(events) == 6  # only the reopened editor_opened event
+
+            await editor_birthdate.locator(
+                "[data-task-editor-cancel]"
+            ).click()
+            overlay = page.locator("[data-task-discard-overlay]")
+            await overlay.wait_for(state="visible")
+            await overlay.locator("[data-task-discard-confirm]").click()
+            await overlay.wait_for(state="hidden")
+            await editor_birthdate.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            events = await page.evaluate(
+                "() => window.__analyticsRecorder.events.map("
+                "event => ({ ...event }))"
+            )
+            assert events[-1] == {
+                "event": "editor_cancelled",
+                "taskType": "missing_birthdate",
+            }
+
+            # A failing payload builder records submitted then failed, and the
+            # editor stays open for the contributor to recover or cancel.
+            card_broken = page.locator("#taskList > li").nth(2)
+            editor_broken = card_broken.locator("[data-task-editor]")
+            await card_broken.locator("[data-task-edit]").click()
+            await editor_broken.wait_for(state="visible")
+            await editor_broken.locator("[data-task-editor-submit]").click()
+            assert await editor_broken.is_visible()
+            assert await editor_broken.get_attribute(
+                "data-submitting"
+            ) == "false"
+            events = await page.evaluate(
+                "() => window.__analyticsRecorder.events.map("
+                "event => ({ ...event }))"
+            )
+            assert events[-2:] == [
+                {"event": "editor_submitted", "taskType": "missing_broken"},
+                {"event": "editor_failed", "taskType": "missing_broken"},
+            ]
+            await editor_broken.locator(
+                "[data-task-editor-cancel]"
+            ).click()
+            await editor_broken.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            events = await page.evaluate(
+                "() => window.__analyticsRecorder.events.map("
+                "event => ({ ...event }))"
+            )
+            assert events[-1] == {
+                "event": "editor_cancelled",
+                "taskType": "missing_broken",
+            }
+            assert all(
+                set(event) == {"event", "taskType"}
+                for event in events
+            )
+
+            registry_contract = await page.evaluate("""() => {
+                const analytics = window.ScoutEditAnalytics;
+                const expectedEvents = [
+                    "editor_opened",
+                    "editor_cancelled",
+                    "editor_submitted",
+                    "editor_succeeded",
+                    "editor_already_resolved",
+                    "editor_conflicted",
+                    "editor_failed"
+                ];
+                const taskTypes = [
+                    "missing_birthdate",
+                    "missing_genre",
+                    "missing_description",
+                    "missing_reference",
+                    "missing_official_website",
+                    "missing_place_of_birth"
+                ];
+                window.__analyticsRecorder.clear();
+                const recorded = analytics.EVENTS.map((eventName, index) => {
+                    const taskType = taskTypes[index % taskTypes.length];
+                    return analytics.recordEvent(eventName, taskType);
+                });
+                const stored = window.__analyticsRecorder.events.map(
+                    event => ({ ...event })
+                );
+                const extraArguments = analytics.recordEvent(
+                    "editor_opened",
+                    "missing_genre",
+                    { label: "Secret extra value", username: "EditorOne" }
+                );
+                const invalid = [
+                    analytics.recordEvent("unknown_event", "missing_birthdate"),
+                    analytics.recordEvent("editor_opened", "free text value"),
+                    analytics.buildEventPayload("editor_opened", "EditorOne"),
+                    analytics.buildEventPayload(
+                        "editor_opened",
+                        "missing_birthdate<script>"
+                    )
+                ];
+                return {
+                    events: analytics.EVENTS,
+                    expectedEvents: expectedEvents,
+                    recorded: recorded,
+                    stored: stored,
+                    extraArguments: extraArguments,
+                    invalid: invalid
+                };
+            }""")
+            assert registry_contract["events"] == (
+                registry_contract["expectedEvents"]
+            )
+            assert registry_contract["invalid"] == [None, None, None, None]
+            assert registry_contract["extraArguments"] == {
+                "event": "editor_opened",
+                "taskType": "missing_genre",
+            }
+            assert registry_contract["recorded"] == registry_contract["stored"]
+            assert len(registry_contract["stored"]) == 7
+            assert all(
+                set(event) == {"event", "taskType"}
+                for event in registry_contract["stored"]
+            )
+            assert all(
+                event["taskType"] in {
+                    "missing_birthdate",
+                    "missing_genre",
+                    "missing_description",
+                    "missing_reference",
+                    "missing_official_website",
+                    "missing_place_of_birth",
+                }
+                for event in registry_contract["stored"]
+            )
+            assert analytics_requests == []
+            assert page_errors == []
+        finally:
+            await browser.close()
+
+
+def test_browser_smoke_inline_edit_funnel_analytics(live_server):
+    _run_browser_scenario(_inline_edit_funnel_analytics_flow, live_server)

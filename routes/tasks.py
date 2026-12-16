@@ -16,6 +16,7 @@ from services.campaigns import (
 )
 from services.campaign_analytics import record_campaign_task_open
 from services.country_service import get_countries, resolve_country
+from services.edit_analytics import EditAnalyticsError, record_edit_event
 from services.campaign_dates import campaign_schedule_status
 from services.property_catalog import topic_metadata, validate_selection
 from services.sparql_builder import QUERY_LIMIT
@@ -382,6 +383,23 @@ def get_tasks() -> ResponseReturnValue:
     except Exception as e:
         logger.exception("Task generation failed")
         return jsonify({"error": "Failed to fetch tasks"}), 500
+
+
+# ================= EDIT FUNNEL ANALYTICS =================
+@task_routes.route('/editor-events', methods=['POST'])
+def record_editor_event() -> ResponseReturnValue:
+    """Record one privacy-safe inline-editor funnel event."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Invalid edit analytics event."}), 400
+    try:
+        record_edit_event(payload)
+    except EditAnalyticsError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        logger.exception("Could not record edit analytics event")
+        return jsonify({"error": "Could not record edit analytics event"}), 500
+    return '', 204
 
 
 # ================= TRACK SCOUT TASK VISITS =================

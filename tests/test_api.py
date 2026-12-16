@@ -1075,6 +1075,16 @@ def test_task_detail_exposes_description_language_to_editor(client):
     assert "language: rawTask.language" in html
 
 
+def test_task_pages_load_privacy_safe_edit_analytics_module(client):
+    for path in ("/", "/tasks/Q42/missing_description"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert (
+            '<script src="/static/edit-analytics.js"></script>'
+            in response.get_data(as_text=True)
+        )
+
+
 def test_task_detail_reuses_shared_inline_editor(client):
     response = client.get(
         "/tasks/Q42/missing_reference"

@@ -1089,6 +1089,33 @@
         return String(message || "");
     }
 
+    function recordEditorEvent(eventName, task) {
+        const analytics = global.ScoutEditAnalytics;
+        if (!analytics || typeof analytics.recordEvent !== "function") {
+            return null;
+        }
+        const taskType = (
+            task && typeof task === "object" ? task.taskType : task
+        );
+        return analytics.recordEvent(eventName, taskType);
+    }
+
+    const EDIT_OUTCOME_EVENTS = {
+        succeeded: "editor_succeeded",
+        success: "editor_succeeded",
+        already_resolved: "editor_already_resolved",
+        conflict: "editor_conflicted",
+        conflicted: "editor_conflicted",
+        failed: "editor_failed",
+        failure: "editor_failed"
+    };
+
+    function recordEditorOutcome(task, outcome) {
+        const eventName = EDIT_OUTCOME_EVENTS[outcome];
+        if (!eventName) return null;
+        return recordEditorEvent(eventName, task);
+    }
+
     function commitEditorForm(editor, task) {
         if (!editor || !task) return false;
         if (editor.dataset.submitting === "true") return false;
@@ -1098,21 +1125,36 @@
         if (!validateEditorForm(editor, task)) return false;
         setEditorSubmitting(editor, true);
         const form = editorForm(editor);
-        if (!form) return false;
-        const values = readEditorValues(form);
-        const payload = (
-            registration.buildPayload(task, values) ||
-            createTaskPayloadBuilder(task.taskType)(task, values)
-        );
-        if (payload && typeof payload === "object") {
-            Object.assign(task, payload);
+        if (!form) {
+            setEditorSubmitting(editor, false);
+            return false;
         }
-        const message = resolveSuccessMessage(registration, task, payload);
-        if (message) {
-            editor.dataset.lastSuccessMessage = message;
-            showEditorStatus(message);
+        recordEditorEvent("editor_submitted", task);
+        try {
+            const values = readEditorValues(form);
+            const payload = (
+                registration.buildPayload(task, values) ||
+                createTaskPayloadBuilder(task.taskType)(task, values)
+            );
+            if (payload && typeof payload === "object") {
+                Object.assign(task, payload);
+            }
+            const message = resolveSuccessMessage(
+                registration,
+                task,
+                payload
+            );
+            if (message) {
+                editor.dataset.lastSuccessMessage = message;
+                showEditorStatus(message);
+            }
+            recordEditorEvent("editor_succeeded", task);
+            return true;
+        } catch (error) {
+            setEditorSubmitting(editor, false);
+            recordEditorEvent("editor_failed", task);
+            return false;
         }
-        return true;
     }
 
     function syncAccessibleLabels(editor, trigger, task) {
@@ -1197,10 +1239,14 @@
         const editor = document.getElementById(editorIdValue);
         let isOpen = false;
 
-        function finishClose() {
+        function finishClose(closeOptions = {}) {
+            const wasOpen = isOpen;
             closeEditor(trigger, editor);
             trigger.setAttribute("aria-expanded", "false");
             isOpen = false;
+            if (wasOpen && closeOptions.source !== "saved") {
+                recordEditorEvent("editor_cancelled", task);
+            }
             if (options.onClose) options.onClose();
         }
 
@@ -1210,7 +1256,11 @@
                 editor,
                 task,
                 intent,
-                function () { finishClose(); }
+                function (_trigger, _editor, _task, closeIntent) {
+                    finishClose({
+                        source: closeIntent && closeIntent.source
+                    });
+                }
             );
         }
 
@@ -1220,6 +1270,7 @@
             editor.hidden = false;
             trigger.setAttribute("aria-expanded", "true");
             isOpen = true;
+            recordEditorEvent("editor_opened", task);
             loadEditorPrerequisite(editor, task);
             if (options.onOpen) options.onOpen(editor, task);
         }
@@ -1262,7 +1313,7 @@
             if (!commitEditorForm(editor, task)) return;
             syncAccessibleLabels(editor, trigger, task);
             if (options.onSave) options.onSave(task, editor);
-            finishClose();
+            finishClose({ source: "saved" });
         });
 
         document.addEventListener("keydown", function (event) {
@@ -1283,7 +1334,7 @@
             task,
             open: openEditor,
             close: function () {
-                if (isOpen) finishClose();
+                if (isOpen) finishClose({ source: "external" });
             }
         };
     }
@@ -1316,6 +1367,8 @@
         populateStatementSelect,
         loadEditorPrerequisite,
         readEditorValues,
+        recordEditorEvent,
+        recordEditorOutcome,
         commitEditorForm,
         syncAccessibleLabels,
         requestClose,

@@ -139,6 +139,7 @@
     </div>
 </footer>
 
+<script src="/static/edit-analytics.js"></script>
 <script src="/static/task-editor.js"></script>
 <script>
 let currentTasks = [];
@@ -694,7 +695,15 @@ function taskEditorTrigger(editor) {
 }
 
 function closeTaskEditor(trigger, editor, options = {}) {
-    return ScoutTaskEditor.closeEditor(trigger, editor, options);
+    const wasOpen = Boolean(editor && !editor.hidden);
+    const result = ScoutTaskEditor.closeEditor(trigger, editor, options);
+    if (wasOpen && options.source !== "saved") {
+        ScoutTaskEditor.recordEditorEvent(
+            "editor_cancelled",
+            trigger ? taskFromTrigger(trigger) : null
+        );
+    }
+    return result;
 }
 
 function isEditorDirty(editor) {
@@ -723,7 +732,7 @@ function loadEditorPrerequisite(editor) {
 
 function closeEditorFromGuard(trigger, editor, task, intent = {}) {
     if (intent && intent.nextTrigger) {
-        closeTaskEditor(trigger, editor);
+        closeTaskEditor(trigger, editor, intent);
         openTaskEditor(intent.nextTrigger);
         return;
     }
@@ -744,7 +753,7 @@ function closeEditorHistory() {
 }
 
 function performCloseEditor(trigger, editor, options = {}) {
-    closeTaskEditor(trigger, editor);
+    closeTaskEditor(trigger, editor, options);
     if (options.updateHistory !== false) closeEditorHistory();
 }
 
@@ -801,9 +810,15 @@ function openTaskEditor(trigger, options = {}) {
 
     document.querySelectorAll("#taskList [data-task-editor]").forEach(other => {
         if (other === editor) return;
+        const otherTrigger = taskEditorTrigger(other);
+        if (otherTrigger && !other.hidden) {
+            ScoutTaskEditor.recordEditorEvent(
+                "editor_cancelled",
+                taskFromTrigger(otherTrigger)
+            );
+        }
         other.hidden = true;
         delete other.dataset.returnScroll;
-        const otherTrigger = taskEditorTrigger(other);
         if (otherTrigger) otherTrigger.setAttribute("aria-expanded", "false");
     });
 
@@ -840,6 +855,7 @@ function openTaskEditor(trigger, options = {}) {
     }
 
     const task = taskFromTrigger(trigger);
+    ScoutTaskEditor.recordEditorEvent("editor_opened", task);
     ScoutTaskEditor.loadEditorPrerequisite(editor, task);
 }
 
@@ -876,7 +892,7 @@ function saveTaskEditor(form) {
 
     ScoutTaskEditor.syncAccessibleLabels(editor, trigger, task);
     saveFinderSnapshot();
-    performCloseEditor(trigger, editor);
+    performCloseEditor(trigger, editor, { source: "saved" });
 }
 
 document.getElementById("taskList").addEventListener("input", function (event) {

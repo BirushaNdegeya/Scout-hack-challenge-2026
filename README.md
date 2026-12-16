@@ -87,6 +87,11 @@ language code. For `missing_genre`, the MVP form accepts one genre value per
 save as a scalar `genre` string; see
 [Missing-genre inline editor](docs/missing-genre-editor.md) for the decision,
 rationale, and payload contract.
+Inline editing records privacy-safe funnel analytics through
+`POST /api/tasks/editor-events` using only an allowlisted event name and task
+type; no form values, usernames, or per-user records are collected. See
+[Inline edit funnel analytics](docs/edit-funnel-analytics.md) for the event
+schema, privacy guarantees, recorder API, and storage layout.
 Discovery worker cycles record structured metrics in the `discovery_metrics`
 SQLite table and as `discovery_cycle_metrics {...}` JSON log lines. Each cycle
 records `mode`, `started_at`, `finished_at`, `duration_ms`, `query_count`,
