@@ -333,3 +333,170 @@ def test_browser_smoke_finder_submission_loading_and_success(live_server):
 
 def test_browser_smoke_wdqs_failure_fallback(live_server):
     _run_browser_scenario(_wdqs_failure_fallback_flow, live_server)
+
+
+def _editor_task_payload(index, qid, task_type):
+    if task_type == "missing_place_of_birth":
+        message = "Missing place of birth"
+        action = f"Find place of birth {index}"
+        property_label = "Place of birth (P19)"
+    else:
+        message = "Missing description"
+        action = f"Write description {index}"
+        property_label = "Description"
+    return _task_payload(
+        qid=qid,
+        label=f"Editor Task {index}",
+        task_type=task_type,
+        message=message,
+        action=action,
+        property_label=property_label,
+        difficulty="intermediate",
+        hint=f"Use source {index}.",
+    )
+
+
+async def _inline_editor_context_flow(base_url):
+    page_one_tasks = [
+        _editor_task_payload(
+            index,
+            f"Q{100 + index}",
+            "missing_place_of_birth" if index % 2 == 0 else "missing_description",
+        )
+        for index in range(1, 21)
+    ]
+    page_two_tasks = [
+        _editor_task_payload(
+            index,
+            f"Q{200 + index}",
+            "missing_place_of_birth" if index % 2 == 0 else "missing_description",
+        )
+        for index in range(1, 21)
+    ]
+    page_one = _response_payload(page_one_tasks, total=40)
+    page_one["nextCursor"] = 20
+    page_two = _response_payload(page_two_tasks, total=40)
+    requests = []
+
+    async def mock_finder(route):
+        parsed = urllib.parse.urlparse(route.request.url)
+        params = urllib.parse.parse_qs(parsed.query)
+        requests.append(params)
+        payload = page_two if params.get("cursor") == ["20"] else page_one
+        await route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(payload),
+        )
+
+    async with playwright_api.async_playwright() as playwright:
+        browser = await _launch_browser(playwright)
+        try:
+            page = await browser.new_page(viewport={"width": 1280, "height": 720})
+            page_errors = []
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
+            await page.route(re.compile(r".*/api/tasks/\?.*"), mock_finder)
+            await page.goto(base_url, wait_until="domcontentloaded")
+            await page.wait_for_function(
+                "document.querySelector('#country').options.length > 0"
+            )
+
+            await page.select_option("#topic", "writers")
+            await page.select_option("#type", "any")
+            await page.select_option("#difficulty", "intermediate")
+            await page.select_option("#sort", "title")
+            await page.click("#findBtn")
+            await page.wait_for_selector("#taskList > li")
+            assert await page.locator("#taskList > li").count() == 20
+
+            await page.click("#nextPageBtn")
+            await page.wait_for_function(
+                "document.getElementById('pageStatus').textContent === 'Batch 2'"
+            )
+            await page.wait_for_selector("#taskList > li")
+            assert requests[-1]["cursor"] == ["20"]
+
+            filters_before = {
+                selector: await page.input_value(selector)
+                for selector in ("#country", "#topic", "#type", "#difficulty", "#sort")
+            }
+            count_before = await page.inner_text("#taskCount")
+            page_status_before = await page.inner_text("#pageStatus")
+            assert filters_before == {
+                "#country": "Q1033",
+                "#topic": "writers",
+                "#type": "any",
+                "#difficulty": "intermediate",
+                "#sort": "title",
+            }
+            assert count_before == "20 of 40 tasks"
+            assert page_status_before == "Batch 2"
+
+            card = page.locator("#taskList > li").nth(5)
+            title_href = await card.locator(".task-title").get_attribute("href")
+            wikidata_href = await card.locator(".task-open a").get_attribute("href")
+            assert title_href.startswith("/tasks/Q206/missing_place_of_birth?")
+            assert wikidata_href == "https://www.wikidata.org/wiki/Q206"
+
+            await card.scroll_into_view_if_needed()
+            scroll_before = await page.evaluate("() => window.scrollY")
+            trigger = card.locator("[data-task-edit]")
+            await trigger.click()
+            editor = card.locator("[data-task-editor]")
+            await editor.wait_for(state="visible")
+
+            assert await trigger.get_attribute("aria-expanded") == "true"
+            assert await editor.get_attribute("aria-label") == (
+                "Edit task: missing_place_of_birth for Editor Task 6"
+            )
+            assert await editor.locator(".task-editor-heading").inner_text() == (
+                "Edit task: missing_place_of_birth"
+            )
+            assert await editor.locator('input[name="label"]').input_value() == (
+                "Editor Task 6"
+            )
+            assert await editor.locator('textarea[name="action"]').input_value() == (
+                "Find place of birth 6"
+            )
+            assert await editor.locator('textarea[name="hint"]').input_value() == (
+                "Use source 6."
+            )
+
+            assert urllib.parse.urlparse(page.url).path == "/"
+            assert {
+                selector: await page.input_value(selector)
+                for selector in ("#country", "#topic", "#type", "#difficulty", "#sort")
+            } == filters_before
+            assert await page.inner_text("#taskCount") == count_before
+            assert await page.inner_text("#pageStatus") == page_status_before
+            assert await page.is_visible("#resultsBar")
+            assert not await page.is_disabled("#previousPageBtn")
+            scroll_after = await page.evaluate("() => window.scrollY")
+            assert abs(scroll_after - scroll_before) <= 5
+
+            await editor.locator("[data-task-editor-cancel]").click()
+            await editor.wait_for(state="hidden")
+            assert await trigger.get_attribute("aria-expanded") == "false"
+            assert abs(await page.evaluate("() => window.scrollY") - scroll_before) <= 5
+            assert await page.inner_text("#taskCount") == count_before
+            assert await page.is_visible("#resultsBar")
+
+            other_card = page.locator("#taskList > li").nth(6)
+            other_trigger = other_card.locator("[data-task-edit]")
+            await other_trigger.click()
+            other_editor = other_card.locator("[data-task-editor]")
+            await other_editor.wait_for(state="visible")
+            assert await other_editor.locator(".task-editor-heading").inner_text() == (
+                "Edit task: missing_description"
+            )
+            assert await page.locator("#taskList [data-task-editor]:not([hidden])").count() == 1
+            assert await card.locator("[data-task-editor]").is_hidden()
+            assert urllib.parse.urlparse(page.url).path == "/"
+            assert await page.inner_text("#pageStatus") == page_status_before
+            assert page_errors == []
+        finally:
+            await browser.close()
+
+
+def test_browser_smoke_inline_editor_preserves_filtered_results(live_server):
+    _run_browser_scenario(_inline_editor_context_flow, live_server)
