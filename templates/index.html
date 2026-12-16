@@ -650,6 +650,7 @@ function renderTasks() {
                 <a class="task-title" href="${esc(taskDetailUrl(task))}" data-scout-qid="${esc(task.qid)}"${ScoutLabels.titleAttributes(task)}>${esc(task.label)}${ScoutLabels.fallbackBadge(task)}</a>
                 <div class="task-head-actions">
                     <span class="badge badge-${esc(task.difficulty)}">${esc(taskDifficultyLabel(task.difficulty))}</span>
+                    <button type="button" class="copy-task-link" data-copy-task-link data-task-type="${esc(task.taskType)}" data-task-qid="${esc(task.qid)}" aria-label="Copy link to task ${esc(task.label || task.qid)}">Copy task link</button>
                     <button type="button" class="task-edit" data-task-edit data-task-type="${esc(task.taskType)}" data-task-qid="${esc(task.qid)}" aria-label="Edit task: ${esc(task.taskType)} for ${esc(task.label || task.qid)}">Edit task</button>
                 </div>
             </div>
@@ -660,6 +661,7 @@ function renderTasks() {
             <p class="task-detail"><span class="label">${esc(message("action"))} </span><strong>${esc(task.action)}</strong></p>
             ${task.hint ? `<p class="task-hint"><span class="label">${esc(message("hint"))} </span>${esc(task.hint)}</p>` : ""}
             <p class="task-open"><a href="${esc(ScoutLabels.wikidataUrl(task))}" data-scout-qid="${esc(task.qid)}" target="_blank" rel="noopener">${esc(message("openInWikidata"))}</a></p>
+            <p class="copy-status" data-copy-status role="status" aria-live="polite"></p>
         `;
 
         list.appendChild(li);
@@ -743,7 +745,48 @@ function setupTypeDropdown() {
     syncNativeTypeSelect();
 }
 
-document.getElementById("taskList").addEventListener("click", function (event) {
+async function copyTextToClipboard(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return;
+    }
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.select();
+    const copied = document.execCommand("copy");
+    textarea.remove();
+    if (!copied) throw new Error("Copy command was rejected");
+}
+
+document.getElementById("taskList").addEventListener("click", async function (event) {
+    const copyButton = event.target.closest("[data-copy-task-link]");
+    if (copyButton) {
+        const task = currentTasks.find(item =>
+            item.qid === copyButton.dataset.taskQid &&
+            item.taskType === copyButton.dataset.taskType
+        );
+        if (!task) return;
+        const status = copyButton.closest("li")?.querySelector("[data-copy-status]");
+        const link = new URL(taskDetailUrl(task), window.location.origin).href;
+        try {
+            await copyTextToClipboard(link);
+            copyButton.textContent = "Link copied";
+            if (status) status.textContent = "Task link copied to clipboard.";
+        } catch (error) {
+            copyButton.textContent = "Copy failed";
+            if (status) status.textContent = "Could not copy the task link.";
+        }
+        window.setTimeout(() => {
+            copyButton.textContent = "Copy task link";
+            if (status) status.textContent = "";
+        }, 2000);
+        return;
+    }
+
     const trigger = event.target.closest("[data-task-edit]");
     if (!trigger) return;
     const task = currentTasks.find(item =>

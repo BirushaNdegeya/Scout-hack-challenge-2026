@@ -1684,6 +1684,27 @@ button.campaign-action:disabled { cursor: wait; }
     text-align: right;
     font-size: 14px;
 }
+.copy-task-link {
+    margin-right: 10px;
+    padding: 5px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--accent-dark);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.copy-task-link:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.copy-status {
+    margin-right: 10px;
+    color: var(--good-text);
+    font-size: 12px;
+}
 
 .badge {
     display: inline-block;
