@@ -113,6 +113,7 @@ def ensure_schema():
         country TEXT NOT NULL,
         geographic_scope TEXT NOT NULL,
         topic TEXT NOT NULL,
+        event TEXT,
         status TEXT NOT NULL DEFAULT 'published',
         position INTEGER NOT NULL
     )
@@ -125,6 +126,10 @@ def ensure_schema():
         cursor.execute(
             "ALTER TABLE campaigns ADD COLUMN status TEXT NOT NULL DEFAULT 'published'"
         )
+        if "event" not in campaign_columns:
+    logger.info("Migrating campaigns table: adding event column")
+    cursor.execute("ALTER TABLE campaigns ADD COLUMN event TEXT")
+    
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS campaign_task_types (
         campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
