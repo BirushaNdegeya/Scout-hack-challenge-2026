@@ -284,6 +284,19 @@ pass/fail threshold, because results vary with hardware and system load.
 Compare results on the same machine and Python environment when checking
 whether a code change has affected performance.
 
+## Release smoke check
+
+Before a release, run the smoke check against a clean temporary database:
+
+```bash
+python tests/release_smoke.py
+```
+
+The command creates a throwaway SQLite database, initializes the schema,
+renders the home page, lists countries, and requests one task with mocked
+Wikidata responses. It never touches `data/tasks.db` or makes live network
+requests, and it exits with a non-zero status if any check fails.
+
 ## Development checks
 
 Install the development dependencies:
@@ -792,6 +805,7 @@ secret. Browsing Scout does not require Wikimedia login.
 - `services/property_catalog.py` - topics and missing-property definitions.
 - `services/sparql_builder.py` - Wikidata queries.
 - `tests/mock_wikidata.py` - deterministic offline WDQS/wbgetentities mock service.
+- `tests/release_smoke.py` - release smoke check against a temporary database.
 - `data/tasks.db` - local SQLite database.
 
 ## Wikidata Glossary
