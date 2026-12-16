@@ -11,12 +11,16 @@ from services.cache_service import (
     USER_REQUEST_PRIORITY,
     count_pool_tasks,
     count_refresh_requests,
+    count_orphaned_tasks,
     ensure_combo_state,
     get_combo_state,
     get_pool_page,
+    get_task_ids,
+    link_combo_tasks,
     pop_refresh_request_items,
     pop_refresh_requests,
     queue_refresh,
+    save_tasks,
 )
 from services.sparql_builder import QUERY_LIMIT
 from utils.fetcher import FetchError
