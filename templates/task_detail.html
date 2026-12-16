@@ -4,12 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="{{ task.explanation }}">
+    <meta name="csrf-token" content="{{ inline_edit_csrf_token }}">
     <title>{{ task.label }} — Scout task details</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="/static/style.css?v=19">
 </head>
-<body>
+<body data-inline-editing-enabled="{{ 'true' if inline_editing_available else 'false' }}">
 <header class="site-header">
     <div class="inner">
         <a class="brand" href="/">Scout</a>
@@ -46,7 +47,9 @@
             <h2 id="task-item-heading">Wikidata item</h2>
             <p>This task is about <strong data-task-detail-label>{{ task.label }}</strong> ({{ task.qid }}).</p>
             <div class="task-detail-actions">
+                {% if inline_editing_available %}
                 <button type="button" class="btn-primary task-detail-edit-trigger" data-task-detail-edit data-task-edit data-task-type="{{ task.task_type }}" data-task-qid="{{ task.qid }}" aria-controls="taskDetailEditor" aria-expanded="false" aria-label="Edit task: {{ task.task_type }} for {{ task.label }}">Edit task</button>
+                {% endif %}
                 <a class="task-detail-edit-link"
                    href="{{ task.wikidata_url }}"
                    target="_blank"
@@ -127,22 +130,29 @@
         }
     }
 
-    ScoutTaskEditor.mountSingle({
-        task: detailTask,
-        trigger: document.querySelector("[data-task-detail-edit]"),
-        editorContainer: document.getElementById("taskDetailEditorMount"),
-        editorId: "taskDetailEditor",
-        onSave: function (task) {
-            document.querySelectorAll("[data-task-detail-label]").forEach(
-                function (node) {
-                    node.textContent = task.label || task.qid;
-                }
-            );
-            const action = document.querySelector("[data-task-detail-action]");
-            if (action) action.textContent = task.action;
-            updateHint(task);
-        }
-    });
+    {% if inline_editing_available %}
+    const detailEditTrigger = document.querySelector(
+        "[data-task-detail-edit]"
+    );
+    if (detailEditTrigger) {
+        ScoutTaskEditor.mountSingle({
+            task: detailTask,
+            trigger: detailEditTrigger,
+            editorContainer: document.getElementById("taskDetailEditorMount"),
+            editorId: "taskDetailEditor",
+            onSave: function (task) {
+                document.querySelectorAll("[data-task-detail-label]").forEach(
+                    function (node) {
+                        node.textContent = task.label || task.qid;
+                    }
+                );
+                const action = document.querySelector("[data-task-detail-action]");
+                if (action) action.textContent = task.action;
+                updateHint(task);
+            }
+        });
+    }
+    {% endif %}
 })();
 </script>
 </body>

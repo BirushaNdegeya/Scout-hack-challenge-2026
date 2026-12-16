@@ -27,6 +27,12 @@ from services.campaigns import (
     validate_campaign_filters,
 )
 from services.campaign_analytics import record_campaign_view
+from services.feature_flags import (
+    inline_editing_available,
+    inline_editing_enabled,
+    read_only_mode,
+)
+from services.task_edit_service import inline_edit_csrf_token
 from services.property_catalog import (
     property_applicability_map,
     property_options,
@@ -85,6 +91,15 @@ def inject_property_catalog():
 
 
 @app.context_processor
+def inject_inline_edit_flags():
+    return {
+        "inline_editing_enabled": inline_editing_enabled(),
+        "inline_editing_available": inline_editing_available(),
+        "read_only_mode": read_only_mode(),
+    }
+
+
+@app.context_processor
 def inject_current_user():
     user = session.get("user")
     if user and user.get("editcount_site") != "wikidata":
@@ -109,7 +124,10 @@ def inject_current_user():
 
 @app.route("/")
 def home():
-    return render_template("index.html")
+    return render_template(
+        "index.html",
+        inline_edit_csrf_token=inline_edit_csrf_token(),
+    )
 
 
 @app.route("/campaigns", methods=["GET"])

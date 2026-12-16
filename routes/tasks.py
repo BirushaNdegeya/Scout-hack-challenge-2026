@@ -17,6 +17,11 @@ from services.campaigns import (
 from services.campaign_analytics import record_campaign_task_open
 from services.country_service import get_countries, resolve_country
 from services.edit_analytics import EditAnalyticsError, record_edit_event
+from services.task_edit_service import (
+    inline_edit_write_error,
+    validate_inline_edit_csrf_token,
+    validate_inline_edit_request,
+)
 from services.campaign_dates import campaign_schedule_status
 from services.property_catalog import topic_metadata, validate_selection
 from services.sparql_builder import QUERY_LIMIT
@@ -383,6 +388,41 @@ def get_tasks() -> ResponseReturnValue:
     except Exception as e:
         logger.exception("Task generation failed")
         return jsonify({"error": "Failed to fetch tasks"}), 500
+
+
+# ================= INLINE TASK EDIT SUBMISSION =================
+@task_routes.route('/edits', methods=['POST'])
+def submit_task_edit() -> ResponseReturnValue:
+    """Validate and accept an inline task edit write request."""
+    write_error = inline_edit_write_error()
+    if write_error is not None:
+        status, message = write_error
+        return jsonify({"error": message}), status
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Invalid edit request."}), 400
+
+    submitted_token = (
+        request.headers.get("X-CSRF-Token")
+        or request.headers.get("X-CSRFToken")
+        or payload.get("csrfToken")
+        or payload.get("csrf_token")
+        or ""
+    )
+    if not validate_inline_edit_csrf_token(submitted_token):
+        return jsonify({"error": "Invalid or missing CSRF token."}), 400
+
+    try:
+        edit = validate_inline_edit_request(payload)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    return jsonify({
+        "status": "saved",
+        "qid": edit["qid"],
+        "taskType": edit["taskType"],
+    }), 200
 
 
 # ================= EDIT FUNNEL ANALYTICS =================

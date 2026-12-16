@@ -4,13 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Explore Wikidata items missing information, find tasks by topic or country, and get practical guidance to help improve the data.">
+    <meta name="csrf-token" content="{{ inline_edit_csrf_token }}">
     <title>Scout — Wikidata task finder</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/style.css?v=19">
 </head>
-<body>
+<body data-inline-editing-enabled="{{ 'true' if inline_editing_available else 'false' }}">
 
 <header class="site-header">
     <div class="inner">
@@ -142,6 +143,7 @@
 <script src="/static/edit-analytics.js"></script>
 <script src="/static/task-editor.js"></script>
 <script>
+const INLINE_EDITING_AVAILABLE = {{ inline_editing_available | tojson }};
 let currentTasks = [];
 let currentPage = 0;
 const PAGE_SIZE = 20;
@@ -637,13 +639,19 @@ function renderTasks() {
         if (task.country) metaBits.push(esc(task.country));
         if (task.topic) metaBits.push(esc(task.topic).replace(/_/g, " "));
         if (checked) metaBits.push(`checked ${esc(checked)}`);
+        const editAction = INLINE_EDITING_AVAILABLE
+            ? `<button type="button" class="task-edit" data-task-edit data-task-type="${esc(task.taskType)}" data-task-qid="${esc(task.qid)}" aria-controls="${esc(editorId)}" aria-expanded="false" aria-label="Edit task: ${esc(task.taskType)} for ${esc(task.label || task.qid)}">Edit task</button>`
+            : "";
+        const editorMarkup = INLINE_EDITING_AVAILABLE
+            ? ScoutTaskEditor.editorMarkup(task)
+            : "";
 
         li.innerHTML = `
             <div class="task-head">
                 <a class="task-title" href="${esc(taskDetailUrl(task))}">${esc(task.label || task.qid)}</a>
                 <div class="task-head-actions">
                     <span class="badge badge-${esc(task.difficulty)}">${esc(taskDifficultyLabel(task.difficulty))}</span>
-                    <button type="button" class="task-edit" data-task-edit data-task-type="${esc(task.taskType)}" data-task-qid="${esc(task.qid)}" aria-controls="${esc(editorId)}" aria-expanded="false" aria-label="Edit task: ${esc(task.taskType)} for ${esc(task.label || task.qid)}">Edit task</button>
+                    ${editAction}
                 </div>
             </div>
             <p class="task-meta">${metaBits.join(" · ")}</p>
@@ -653,7 +661,7 @@ function renderTasks() {
             <p class="task-detail"><span class="label">What to do: </span><strong>${esc(task.action)}</strong></p>
             ${task.hint ? `<p class="task-hint"><span class="label">Where to look: </span>${esc(task.hint)}</p>` : ""}
             <p class="task-open"><a href="${esc(task.wikidataUrl)}" data-scout-qid="${esc(task.qid)}" target="_blank" rel="noopener">Open in Wikidata ↗</a></p>
-            ${ScoutTaskEditor.editorMarkup(task)}
+            ${editorMarkup}
         `;
 
         list.appendChild(li);
@@ -769,6 +777,7 @@ function requestCloseEditor(trigger, editor, intent = {}) {
 }
 
 function requestOpenTaskEditor(trigger) {
+    if (!INLINE_EDITING_AVAILABLE) return;
     if (trigger.getAttribute("aria-expanded") === "true") {
         requestCloseEditor(trigger, document.getElementById(
             trigger.getAttribute("aria-controls")
@@ -797,6 +806,7 @@ function requestOpenTaskEditor(trigger) {
 }
 
 function openTaskEditor(trigger, options = {}) {
+    if (!INLINE_EDITING_AVAILABLE) return;
     const updateHistory = options.updateHistory !== false;
     const editorId = trigger.getAttribute("aria-controls");
     const editor = editorId ? document.getElementById(editorId) : null;
