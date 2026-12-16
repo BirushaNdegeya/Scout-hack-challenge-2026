@@ -1,4 +1,5 @@
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Any, Mapping, Optional
 
@@ -44,6 +45,7 @@ from services.cache_service import (
 from services.validation_service import filter_open_tasks, localize_labels
 from services.visit_service import record_visit
 from utils.fetcher import FetchError, run_query  # noqa: F401 (kept for callers/mocks)
+from utils.wikidata_api import WikidataApiError, get_entities
 
 logger = logging.getLogger(__name__)
 
@@ -269,6 +271,28 @@ def preview_query():
 def list_topics() -> ResponseReturnValue:
     """Expose topic selector metadata directly from the property catalog."""
     return jsonify(topic_metadata())
+
+
+@task_routes.route('/entities/<qid>', methods=['GET'])
+def get_task_entity(qid: str) -> ResponseReturnValue:
+    """Fetch current Wikidata entity data needed by inline task editors."""
+    if not re.fullmatch(r"Q\d{1,19}", qid):
+        return jsonify({"error": "Invalid Wikidata item ID."}), 400
+    try:
+        entities = get_entities([qid])
+    except WikidataApiError as exc:
+        logger.warning("Could not load entity %s for task editor: %s", qid, exc)
+        return jsonify({
+            "error": "Could not load current Wikidata data. Please try again."
+        }), 502
+    entity = entities.get(qid)
+    if entity is None:
+        return jsonify({
+            "error": "Wikidata data is unavailable for this item."
+        }), 404
+    response = jsonify({"qid": qid, "entity": entity})
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 # ================= NORMAL TASK GENERATOR =================
