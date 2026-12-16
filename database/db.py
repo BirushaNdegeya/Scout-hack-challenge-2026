@@ -124,7 +124,15 @@ def ensure_schema():
         logger.info("Migrating campaigns table: adding status column")
         cursor.execute(
             "ALTER TABLE campaigns ADD COLUMN status TEXT NOT NULL DEFAULT 'published'"
+            published_by TEXT,
+            published_at TEXT,
         )
+
+    for column in ("published_by", "published_at"):
+    if column not in campaign_columns:
+        logger.info("Migrating campaigns table: adding %s column", column)
+        cursor.execute(f"ALTER TABLE campaigns ADD COLUMN {column} TEXT")
+        
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS campaign_task_types (
         campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
