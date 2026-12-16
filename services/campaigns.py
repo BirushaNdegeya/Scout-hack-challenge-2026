@@ -129,6 +129,59 @@ def get_campaigns(status=None, search=None, include_unpublished=False):
         ]
     return campaigns
 
+def get_campaign_by_id(campaign_id):
+    """Return one campaign by its stable ID, or None if it does not exist."""
+    ensure_schema()
+
+    with closing(get_connection()) as conn:
+        has_campaigns = conn.execute(
+            "SELECT EXISTS(SELECT 1 FROM campaigns)"
+        ).fetchone()[0]
+
+    if not has_campaigns:
+        seed_campaigns()
+
+    with closing(get_connection()) as conn:
+        rows = conn.execute(
+            """
+            SELECT c.id, c.name, c.description, c.country,
+                   c.geographic_scope, c.topic, c.status,
+                   c.is_published, c.updated_at, c.updated_by,
+                   c.revision, c.start_at, c.end_at, t.task_type
+            FROM campaigns AS c
+            LEFT JOIN campaign_task_types AS t ON t.campaign_id = c.id
+            WHERE c.id = ?
+            ORDER BY t.position
+            """,
+            (campaign_id,),
+        ).fetchall()
+
+    if not rows:
+        return None
+
+    row = rows[0]
+    campaign = {
+        "id": row["id"],
+        "name": row["name"],
+        "description": row["description"],
+        "country": row["country"],
+        "geographic_scope": row["geographic_scope"],
+        "topic": row["topic"],
+        "status": row["status"],
+        "is_published": bool(row["is_published"]),
+        "updated_at": row["updated_at"],
+        "updated_by": row["updated_by"],
+        "revision": row["revision"],
+        "start_at": row["start_at"],
+        "end_at": row["end_at"],
+        "task_types": [],
+    }
+
+    for item in rows:
+        if item["task_type"] is not None:
+            campaign["task_types"].append(item["task_type"])
+
+    return campaign
 
 def get_campaign_task_estimate(campaign):
     """Return the number of currently cached open tasks for a campaign."""

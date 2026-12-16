@@ -24,6 +24,7 @@ from routes.language import language_routes
 from routes.tasks import task_routes
 from services.campaigns import (
     create_campaign,
+    get_campaign_by_id,
     get_campaign_publication_history,
     get_campaigns,
     get_campaign_task_estimate,
@@ -291,8 +292,7 @@ def edit_campaign(campaign_id):
     if response is not None:
         return response
 
-    campaigns = get_campaigns(include_unpublished=True)
-    campaign = next((item for item in campaigns if item["id"] == campaign_id), None)
+    campaign = get_campaign_by_id(campaign_id)
     if campaign is None:
         abort(404)
 
@@ -306,7 +306,8 @@ def edit_campaign(campaign_id):
             csrf_token=csrf_token, error=None,
         )
 
-    _validate_campaign_csrf()
+        _validate_campaign_csrf()
+
     try:
         expected_revision = int(request.form.get("revision", ""))
     except (TypeError, ValueError):
@@ -322,6 +323,7 @@ def edit_campaign(campaign_id):
         "start_at": request.form.get("start_at", ""),
         "end_at": request.form.get("end_at", ""),
     }
+
     try:
         changes = validate_campaign_update(values)
     except ValueError as exc:
@@ -333,14 +335,16 @@ def edit_campaign(campaign_id):
     result = update_campaign(campaign_id, expected_revision, changes, username)
     if result is None:
         abort(404)
+
     if result["status"] == "stale":
-        current = next(
-            item for item in get_campaigns(include_unpublished=True)
-            if item["id"] == campaign_id
-        )
+        current = get_campaign_by_id(campaign_id)
+        if current is None:
+            abort(404)
+
         current_form_values = dict(current)
         current_form_values["start_at"] = _campaign_datetime_input(current.get("start_at"))
         current_form_values["end_at"] = _campaign_datetime_input(current.get("end_at"))
+
         return render_template(
             "campaign_edit.html",
             campaign=current,
@@ -351,7 +355,16 @@ def edit_campaign(campaign_id):
                 "Your changes were not saved. Review the current version and try again."
             ),
         ), 409
-
+        return render_template(
+            "campaign_edit.html",
+            campaign=current,
+            values=current_form_values,
+            csrf_token=csrf_token,
+            error=(
+                "This campaign changed since you opened the editor. "
+                "Your changes were not saved. Review the current version and try again."
+            ),
+        ), 409
     flash("Campaign changes saved.", "success")
     return redirect(url_for("manage_campaigns"))
 
@@ -398,6 +411,7 @@ def preview_campaign(campaign_id):
         return _render_campaign_preview(campaign)
 
     _validate_campaign_csrf()
+
     try:
         expected_revision = int(request.form.get("revision", ""))
     except (TypeError, ValueError):

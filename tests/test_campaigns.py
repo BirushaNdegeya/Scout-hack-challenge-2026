@@ -194,3 +194,25 @@ def test_campaign_create_and_update_persist_optional_dates(temp_db):
     ).fetchone()
     conn.close()
     assert row == (None, "2027-02-05T17:00:00+00:00")
+def test_get_campaign_by_id_returns_complete_campaign(temp_db):
+    from services.campaigns import get_campaign_by_id
+
+    campaign = get_campaign_by_id("nigerian_musicians")
+
+    assert campaign is not None
+    assert campaign["id"] == "nigerian_musicians"
+    assert campaign["name"] == "Nigerian Musicians"
+    assert "description" in campaign
+    assert "country" in campaign
+    assert "geographic_scope" in campaign
+    assert "topic" in campaign
+    assert "task_types" in campaign
+    assert "start_at" in campaign
+    assert "end_at" in campaign
+    assert "revision" in campaign
+
+
+def test_get_campaign_by_id_returns_none_for_missing_campaign(temp_db):
+    from services.campaigns import get_campaign_by_id
+
+    assert get_campaign_by_id("campaign_that_does_not_exist") is None
