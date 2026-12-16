@@ -183,6 +183,12 @@ def campaigns():
     )
 
 
+@app.route("/events")
+def event_landing():
+    campaigns = get_campaigns(status="published")
+    return render_template("event_landing.html", campaigns=campaigns)
+
+
 def _require_campaign_maintainer():
     user = session.get("user")
     if not user:
