@@ -61,13 +61,23 @@
     </section>
 
     <section class="campaign-task-section" aria-labelledby="campaign-tasks-heading">
+
         <div class="section-heading-row">
             <div>
                 <h2 id="campaign-tasks-heading">Campaign tasks</h2>
                 <p class="section-desc">Filter the available tasks and open an item in Wikidata to contribute.</p>
             </div>
-            <button type="button" class="campaign-refresh" id="refreshTasks">Refresh tasks</button>
+
+            <div class="campaign-actions">
+                <button type="button" class="campaign-export" id="exportTasks">
+                    Export visible tasks (CSV)
+                </button>
+                <button type="button" class="campaign-refresh" id="refreshTasks">
+                    Refresh tasks
+                </button>
+            </div>
         </div>
+
 
         <form class="campaign-filters" id="campaignFilters">
             <div>
@@ -191,6 +201,45 @@ function renderTasks() {
     document.getElementById("pageStatus").textContent = `Page ${currentPage + 1}`;
 }
 
+function exportVisibleTasks() {
+    const tasks = visibleTasks();
+
+    if (tasks.length === 0) {
+        document.getElementById("campaignTaskStatus").textContent =
+            "There are no visible tasks to export.";
+        return;
+    }
+
+    const rows = [
+        ["Task ID", "Label", "Property", "Wikidata URL"],
+        ...tasks.map(task => [
+            task.qid || "",
+            task.label || "",
+            task.property || "",
+            ScoutLabels.wikidataUrl(task) || ""
+        ])
+    ];
+
+    const csv = rows.map(row =>
+        row.map(value =>
+            `"${String(value ?? "").replace(/"/g, '""')}"`
+        ).join(",")
+    ).join("\r\n");
+
+    const blob = new Blob(["\uFEFF", csv], {
+        type: "text/csv;charset=utf-8;"
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `campaign-${CAMPAIGN_ID}-tasks.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 async function loadTasks(cursor = null, page = 0) {
     const status = document.getElementById("campaignTaskStatus");
     const refresh = document.getElementById("refreshTasks");
@@ -227,6 +276,7 @@ document.getElementById("campaignFilters").addEventListener("change", () => {
     renderTasks();
 });
 document.getElementById("refreshTasks").addEventListener("click", loadTasks);
+document.getElementById("exportTasks").addEventListener("click", exportVisibleTasks);
 document.getElementById("previousPage").addEventListener("click", () => {
     if (currentPage > 0) {
         loadTasks(pageCursors[currentPage - 1], currentPage - 1);
