@@ -13,6 +13,7 @@ from database.db import (
 )
 from discover_tasks import (
     _drain_queue,
+    main,
     combo_aliases,
     concrete_pairs,
     expand_request_key,
@@ -27,15 +28,19 @@ from services.cache_service import (
     check_task_pool_integrity,
     count_pool_tasks,
     count_refresh_requests,
+    count_orphaned_tasks,
     ensure_combo_state,
     get_combo_state,
     get_discovery_metrics,
     get_pool_page,
+    get_task_ids,
+    link_combo_tasks,
     make_search_key,
     pop_refresh_request_items,
     pop_refresh_requests,
     queue_refresh,
     record_discovery_metrics,
+    save_tasks,
     set_combo_cursor,
 )
 from services.sparql_builder import QUERY_LIMIT
@@ -277,6 +282,68 @@ def test_drain_queue_keeps_direct_selection_at_the_front(temp_db, monkeypatch):
         {"combo_key": key, "priority": USER_REQUEST_PRIORITY}
     ]
 
+def create_cleanup_test_tasks():
+    tasks = [
+        {
+            "qid": "Q900001",
+            "label": "Orphaned test person",
+            "country": "Nigeria",
+            "topic": "musicians",
+            "taskType": "missing_birthdate",
+            "message": "Missing date of birth",
+            "action": "Add date of birth",
+            "property": "P569",
+            "difficulty": "beginner",
+            "wikidataUrl": "https://www.wikidata.org/wiki/Q900001",
+        },
+        {
+            "qid": "Q900002",
+            "label": "Linked test person",
+            "country": "Nigeria",
+            "topic": "musicians",
+            "taskType": "missing_birthdate",
+            "message": "Missing date of birth",
+            "action": "Add date of birth",
+            "property": "P569",
+            "difficulty": "beginner",
+            "wikidataUrl": "https://www.wikidata.org/wiki/Q900002",
+        },
+    ]
+
+    save_tasks(tasks)
+    task_ids = get_task_ids(tasks)
+    link_combo_tasks(
+        "Nigeria|musicians|missing_birthdate|",
+        [task_ids[1]],
+        "2026-12-15T00:00:00+00:00",
+    )
+
+
+def test_cleanup_dry_run_does_not_delete_tasks(temp_db, monkeypatch):
+    create_cleanup_test_tasks()
+
+    monkeypatch.setattr(
+        "sys.argv",
+        ["discover_tasks.py", "--cleanup-orphaned"],
+    )
+
+    main()
+
+    assert count_orphaned_tasks() == 1
+
+
+def test_cleanup_apply_deletes_only_orphaned_tasks(temp_db, monkeypatch):
+    create_cleanup_test_tasks()
+
+    monkeypatch.setattr(
+        "sys.argv",
+        ["discover_tasks.py", "--cleanup-orphaned", "--apply"],
+    )
+
+    main()
+
+    assert count_orphaned_tasks() == 0
+    assert count_pool_tasks("Nigeria|musicians|missing_birthdate|") == 1
 
 def test_sampling_controls_are_configurable_and_validated(monkeypatch):
     monkeypatch.delenv(discover_tasks.WORLDWIDE_SAMPLE_SIZE_ENV, raising=False)

@@ -20,6 +20,8 @@ from database.db import ensure_schema
 from services.cache_service import (
     FOLLOWUP_REQUEST_PRIORITY,
     check_task_pool_integrity,
+    count_orphaned_tasks,
+    delete_orphaned_tasks,
     count_refresh_requests,
     ensure_combo_state,
     filter_unseen,
@@ -549,6 +551,16 @@ def main():
                         default=WORKER_SWEEP_QUERIES,
                         help="Routine sweeps per worker hour")
     parser.add_argument(
+        "--cleanup-orphaned",
+        action="store_true",
+        help="Clean up orphaned task rows and exit",
+    )
+    parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="Apply orphaned task cleanup (requires --cleanup-orphaned)",
+    )
+    parser.add_argument(
         "--worldwide-sample-size",
         type=int,
         default=None,
@@ -589,6 +601,26 @@ def main():
         print(json.dumps(report, indent=2, sort_keys=True))
         if not report["ok"]:
             raise SystemExit(1)
+        return
+
+    if args.apply and not args.cleanup_orphaned:
+        parser.error("--apply requires --cleanup-orphaned")
+
+    if args.cleanup_orphaned:
+        ensure_schema()
+        if args.apply:
+            deleted = delete_orphaned_tasks()
+            print(f"Cleanup applied. Deleted {deleted} orphaned task rows.")
+        else:
+            count = count_orphaned_tasks()
+            print(
+                f"Dry run: {count} orphaned task rows would be deleted. "
+                "No records were changed."
+            )
+        print(
+            "Backup note: Back up the SQLite database before applying. "
+            "Restore that backup if you need to roll back."
+        )
         return
 
     if args.show_metrics:
