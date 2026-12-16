@@ -451,6 +451,30 @@ PROPERTIES: dict[str, PropertyDef] = {
             value_variable="placeOfBirth",
         ),
     ),
+    "missing_place_of_death": PropertyDef(
+        key="missing_place_of_death",
+        label="Place of death",
+        description="The person's place of death (P20).",
+        category=CATEGORY_CLAIM,
+        property_id="P20",
+        display_label="Place of death (P20)",
+        message="Missing place of death",
+        action="Find and add the person's place of death from a reliable source",
+        difficulty="beginner",
+        hint=(
+            "Check the person's Wikipedia article, obituaries, death "
+            "certificates, or official biographies. Use the specific city or "
+            "town and cite the source."
+        ),
+        entity_types=("person",),
+        topics=None,
+        sort_order=70,
+        generation=GenerationRule(
+            kind=RULE_MISSING_CLAIM,
+            property_id="P20",
+            value_variable="placeOfDeath",
+        ),
+    ),
 }
 
 

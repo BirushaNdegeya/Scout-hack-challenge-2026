@@ -63,6 +63,7 @@ def test_catalog_has_a_version_and_stable_task_ids():
         "missing_reference",
         "missing_official_website",
         "missing_place_of_birth",
+        "missing_place_of_death",
     ]
 
 
