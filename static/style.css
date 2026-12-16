@@ -1448,6 +1448,31 @@ button.campaign-action:disabled { cursor: wait; }
 
 .task-missing .label { font-weight: 400; }
 
+/* ================= TASK TYPE ICONS ================= */
+
+.task-icon {
+    width: 1.15em;
+    height: 1.15em;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vertical-align: -0.2em;
+}
+
+.task-missing .task-icon {
+    margin-inline-end: 0.4em;
+    color: var(--accent-dark);
+}
+
+.field-icon {
+    display: inline-block;
+    margin-inline-end: 6px;
+    color: var(--accent-dark);
+    line-height: 1;
+}
 .gap-language {
     color: var(--muted);
     font-size: 0.9em;
