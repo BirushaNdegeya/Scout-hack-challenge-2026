@@ -240,7 +240,22 @@ def track_visit():
 @task_routes.route('/campaigns', methods=['GET'])
 def list_campaigns():
     return jsonify(get_campaigns(status=request.args.get("status")))
+@task_routes.route('/campaign/<campaign_id>/publish', methods=['POST'])
+def publish_campaign_route(campaign_id):
+    user = session.get("user")
+    if not user or not user.get("username"):
+        return jsonify({"error": "Authentication required"}), 401
 
+    try:
+        result = publish_campaign(campaign_id, user["username"])
+        if result is None:
+            return jsonify({"error": "Campaign not found"}), 404
+        return jsonify(result)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        logger.exception("Campaign publishing failed")
+        return jsonify({"error": "Campaign publishing failed"}), 500
 
 # ================= RUN CAMPAIGN =================
 @task_routes.route('/campaign/<campaign_id>', methods=['GET'])
