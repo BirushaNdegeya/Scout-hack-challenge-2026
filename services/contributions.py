@@ -178,3 +178,109 @@ def fetch_contributions(
         display_limit=display_limit,
     )
     return items[:display_limit]
+
+
+def fetch_all_contributions(
+    username,
+    visits=None,
+    start_date=None,
+    end_date=None,
+    page_limit=CONTRIBUTION_PAGE_LIMIT,
+    max_pages=MAX_PAGES,
+):
+    """Fetch all contributions for a user, optionally filtered by date and visits.
+
+    Returns all matching contributions without display limit, for export purposes.
+    """
+    params = {
+        "action": "query",
+        "list": "usercontribs",
+        "ucuser": username,
+        "uclimit": str(page_limit),
+        "ucprop": "ids|title|timestamp|comment|size|sizediff",
+        "format": "json",
+        "formatversion": "2",
+    }
+    if start_date:
+        params["ucstart"] = start_date
+    if end_date:
+        params["ucend"] = end_date
+
+    result = []
+    seen_revisions = set()
+    current_continuation = None
+
+    for _ in range(max_pages):
+        current_params = dict(params)
+        if current_continuation:
+            current_params.update(current_continuation)
+
+        response = requests.get(
+            WIKIDATA_API_URL,
+            params=current_params,
+            headers={"User-Agent": USER_AGENT},
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+        data = response.json() or {}
+
+        api_error = data.get("error")
+        if api_error:
+            code = api_error.get("code") if isinstance(api_error, dict) else None
+            if current_continuation and code in {"badcontinue", "invalidparam"}:
+                raise ContinuationExpiredError(
+                    "Wikidata no longer accepts this continuation."
+                )
+            raise ValueError(
+                "Wikidata returned an error while loading contributions."
+            )
+
+        items = (data.get("query") or {}).get("usercontribs") or []
+        for item in items:
+            title = item.get("title") or ""
+
+            if visits is not None:
+                if title not in visits:
+                    continue
+                first_seen = _as_datetime(visits[title])
+                changed_at = _as_datetime(item.get("timestamp"))
+                if first_seen and changed_at and changed_at < first_seen:
+                    continue
+
+            revid = item.get("revid")
+            revision_key = str(revid) if revid is not None else None
+            if revision_key is not None and revision_key in seen_revisions:
+                continue
+            if revision_key is not None:
+                seen_revisions.add(revision_key)
+
+            page_url = _page_url(title)
+            result.append(
+                {
+                    "title": title,
+                    "page_url": page_url,
+                    "diff_url": (
+                        f"https://www.wikidata.org/wiki/Special:Diff/{revid}"
+                        if revid
+                        else page_url
+                    ),
+                    "timestamp": _format_timestamp(item.get("timestamp")),
+                    "comment": item.get("comment") or "",
+                    "size": item.get("size"),
+                    "sizediff": item.get("sizediff"),
+                }
+            )
+
+        next_continuation = data.get("continue")
+        if not next_continuation:
+            break
+        if not _valid_continuation(next_continuation):
+            raise ValueError("Wikidata returned an invalid continuation.")
+        if next_continuation == current_continuation:
+            raise ValueError("Wikidata repeated a contribution continuation.")
+
+        current_continuation = next_continuation
+        if not items:
+            break
+
+    return result

@@ -98,6 +98,7 @@
             <span class="task-count">{{ contributions|length }} shown</span>
             <div class="toolbar-actions">
                 <a class="browse-link" href="{{ full_url }}" target="_blank" rel="noopener">Full history on Wikidata ↗</a>
+                <a class="btn-primary" href="{{ url_for('contributions.export_contributions', start_date=start_date, end_date=end_date) }}">Export CSV</a>
             </div>
         </div>
 
