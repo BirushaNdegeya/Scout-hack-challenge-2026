@@ -101,8 +101,9 @@ async function showCampaigns() {
                     <p class="campaign-description">${escapeHtml(campaign.description || "Explore this curated set of Wikidata tasks.")}</p>
                     <dl class="campaign-facts">
                         <div><dt>Geographic scope</dt><dd>${escapeHtml(campaign.geographic_scope || campaign.country)}</dd></div>
-                        <div><dt>Topic</dt><dd>${escapeHtml(campaign.topic.replace(/_/g, " "))}</dd></div>
-                    </dl>
+                       <div><dt>Topic</dt><dd>${escapeHtml(campaign.topic.replace(/_/g, " "))}</dd></div>
+${campaign.event ? `<div><dt>Event</dt><dd>${escapeHtml(campaign.event)}</dd></div>` : ""}                    
+ </dl>
                     <div class="campaign-task-types">
                         <h3>Task types</h3>
                         <ul>${taskTypes}</ul>
