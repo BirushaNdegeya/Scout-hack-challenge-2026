@@ -17,6 +17,7 @@ from flask import (
     url_for,
 )
 from flask_cors import CORS
+from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from database.db import ensure_schema
@@ -64,6 +65,28 @@ logging.basicConfig(
 )
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
+MAX_QUERY_VALUE_LENGTH = 256
+
+
+@app.before_request
+def validate_request_limits():
+    for key, value in request.args.items(multi=True):
+        if len(key) > MAX_QUERY_VALUE_LENGTH or len(value) > MAX_QUERY_VALUE_LENGTH:
+            return jsonify(error="Query parameter is too long."), 400
+
+    if (
+        request.content_length
+        and request.content_length > app.config["MAX_CONTENT_LENGTH"]
+    ):
+        return jsonify(error="Request body is too large."), 400
+
+
+@app.errorhandler(RequestEntityTooLarge)
+def handle_request_too_large(error):
+    return jsonify(error="Request body is too large."), 400
+
+
 CORS(app)
 
 secret_key = os.environ.get("SECRET_KEY")

@@ -9,6 +9,8 @@ from services.cache_service import (
     SEARCH_TTL_SECONDS,
     count_refresh_requests,
     get_cached_search,
+    get_cached_tasks,
+    get_pool_page,
     get_task_ids,
     link_combo_tasks,
     make_direct_search_key,
@@ -710,6 +712,35 @@ def test_task_finder_exposes_sort_options(client):
 
 
 # ================= TASKS ENDPOINT — ERRORS =================
+
+def test_cached_tasks_limit_is_capped_at_60(client, temp_db):
+    seed_pool([make_task(qid=f"Q{i}") for i in range(1, 71)])
+
+    assert len(get_cached_tasks(
+        "Nigeria", "musicians", "missing_birthdate", limit=1000
+    )) == 60
+    assert len(get_pool_page(
+        make_search_key("Nigeria", "musicians", "missing_birthdate"), limit=1000
+    )) == 60
+
+
+def test_oversized_query_parameter_is_rejected(client):
+    response = client.get("/api/tasks/?topic=" + ("a" * 257))
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Query parameter is too long."
+
+
+def test_oversized_request_body_is_rejected(client):
+    response = client.post(
+        "/api/tasks/visits",
+        data=b"x" * (16 * 1024 + 1),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Request body is too large."
+
 
 def test_tasks_unknown_country_is_400(client):
 

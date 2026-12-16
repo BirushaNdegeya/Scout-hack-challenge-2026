@@ -17,6 +17,7 @@ from services.task_types import get_hint
 logger = logging.getLogger(__name__)
 
 VALID_DIFFICULTIES = {"beginner", "intermediate", "general"}
+MAX_CACHE_PAGE_SIZE = 60
 VALID_TASK_SORTS = {"title", "difficulty", "freshness"}
 SEARCH_TTL_SECONDS = int(os.environ.get("SCOUT_SEARCH_TTL", str(15 * 60)))
 
@@ -129,6 +130,8 @@ def save_tasks(tasks, fetched_at=None):
 
 # ================= GET CACHED TASKS =================
 def get_cached_tasks(country, topic, task_type, difficulty=None, limit=20, offset=0):
+    limit = max(1, min(int(limit), MAX_CACHE_PAGE_SIZE))
+    offset = max(0, int(offset))
 
     ensure_schema()
 
@@ -360,6 +363,7 @@ def link_combo_tasks(combo_key, task_ids, discovered_at=None):
 
 def get_pool_page(combo_key, cursor=None, limit=20, difficulty=None):
     """Keyset page from the pool, newest discoveries first (no SQL OFFSET)."""
+    limit = max(1, min(int(limit), MAX_CACHE_PAGE_SIZE))
     ensure_schema()
 
     params = [combo_key]
@@ -411,6 +415,8 @@ def get_sorted_pool_page(
     consistent across pages. Missing metadata sorts last and the QID/task id
     tie-breaks keep results deterministic.
     """
+    limit = max(1, min(int(limit), MAX_CACHE_PAGE_SIZE))
+    offset = max(0, int(offset))
     ensure_schema()
 
     order = SORT_ORDERS.get(sort)
