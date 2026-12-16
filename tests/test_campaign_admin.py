@@ -672,3 +672,71 @@ def test_campaign_preview_shows_configured_banner(client):
     assert b'campaign-image-frame' in response.data
     assert b'https://upload.wikimedia.org/wikipedia/commons/a/a9/Example.jpg' in response.data
     assert b'Campaign banner for Preview name' in response.data
+
+
+def test_campaign_edit_form_loads_current_saved_values(client, temp_db):
+    sign_in(client, "Trusted Editor")
+    assert client.get("/campaigns/manage/nigerian_musicians/edit").status_code == 200
+    conn = sqlite3.connect(temp_db)
+    conn.execute(
+        """
+        UPDATE campaigns
+        SET name = ?, description = ?, geographic_scope = ?,
+            start_date = ?, end_date = ?, image_url = ?,
+            is_published = 0, status = 'unpublished'
+        WHERE id = 'nigerian_musicians'
+        """,
+        (
+            "Saved Campaign Title",
+            "Saved campaign description.",
+            "West Africa focus",
+            "2026-03-01",
+            "2026-04-15",
+            "https://upload.wikimedia.org/wikipedia/commons/a/a9/Example.jpg",
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+    response = client.get("/campaigns/manage/nigerian_musicians/edit")
+
+    assert response.status_code == 200
+    assert b'value="Saved Campaign Title"' in response.data
+    assert b"Saved campaign description." in response.data
+    assert b'value="West Africa focus"' in response.data
+    assert b'value="2026-03-01"' in response.data
+    assert b'value="2026-04-15"' in response.data
+    assert (
+        b'value="https://upload.wikimedia.org/wikipedia/commons/a/a9/Example.jpg"'
+        in response.data
+    )
+    assert b'value="missing_birthdate"' in response.data
+    assert b'name="revision" value="1"' in response.data
+
+
+def test_campaign_edit_form_has_clear_not_found_handling(client):
+    sign_in(client, "Trusted Editor")
+
+    missing = client.get("/campaigns/manage/campaign_that_does_not_exist/edit")
+
+    assert missing.status_code == 404
+
+
+def test_campaign_edit_rejects_post_without_csrf_token(client):
+    sign_in(client, "Trusted Editor")
+    client.get("/campaigns/manage/nigerian_musicians/edit")
+
+    response = client.post(
+        "/campaigns/manage/nigerian_musicians/edit",
+        data={
+            "revision": "1",
+            "name": "Should not save",
+            "description": "Missing CSRF token.",
+            "country": "Nigeria",
+            "geographic_scope": "Nigeria",
+            "topic": "musicians",
+            "task_types": ["missing_birthdate"],
+        },
+    )
+
+    assert response.status_code == 400

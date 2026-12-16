@@ -254,6 +254,77 @@ def filter_campaigns(campaigns, topic=None, scope=None, available_campaigns=None
     ]
 
 
+def get_campaign_by_id(campaign_id, include_unpublished=False):
+    """Return one campaign by its stable ID, or None when unavailable."""
+    ensure_schema()
+    if not isinstance(campaign_id, str) or not campaign_id.strip():
+        return None
+
+    with closing(get_connection()) as conn:
+        has_campaigns = conn.execute(
+            "SELECT EXISTS(SELECT 1 FROM campaigns)"
+        ).fetchone()[0]
+    if not has_campaigns:
+        seed_campaigns()
+
+    with closing(get_connection()) as conn:
+        rows = conn.execute(
+            f"""
+            SELECT c.id, c.name, c.description, c.country, c.geographic_scope,
+                   c.topic, c.event, c.start_date, c.end_date, c.image_url,
+                   c.status, c.is_published, c.updated_at, c.updated_by,
+                   c.revision, t.task_type,
+                   EXISTS(
+                       SELECT 1 FROM campaign_publication_history AS h
+                       WHERE h.campaign_id = c.id
+                   ) AS has_publication_history
+            FROM campaigns AS c
+            LEFT JOIN campaign_task_types AS t ON t.campaign_id = c.id
+            WHERE c.id = ?
+            {"AND c.is_published = 1" if not include_unpublished else ""}
+            ORDER BY t.position
+            """,
+            (campaign_id,),
+        ).fetchall()
+
+    if not rows:
+        return None
+
+    row = rows[0]
+    campaign_status = row["status"]
+    if campaign_status not in VALID_CAMPAIGN_STATUSES:
+        campaign_status = campaign_lifecycle.derive_campaign_state(
+            is_published=bool(row["is_published"]),
+            has_publication_history=bool(row["has_publication_history"]),
+        )
+    campaign = {
+        "id": row["id"],
+        "name": row["name"],
+        "description": row["description"],
+        "country": row["country"],
+        "geographic_scope": row["geographic_scope"],
+        "topic": row["topic"],
+        "event": row["event"],
+        "start_date": row["start_date"],
+        "end_date": row["end_date"],
+        "image_url": row["image_url"],
+        "status": campaign_status,
+        "task_types": [
+            item["task_type"]
+            for item in rows
+            if item["task_type"] is not None
+        ],
+    }
+    if include_unpublished:
+        campaign["is_published"] = bool(row["is_published"])
+        campaign["updated_at"] = row["updated_at"]
+        campaign["updated_by"] = row["updated_by"]
+        campaign["revision"] = row["revision"]
+
+    validate_campaign_records([campaign])
+    return campaign
+
+
 def get_campaign_task_estimate(campaign):
     """Return the number of currently cached open tasks for a campaign."""
     resolved = resolve_country(campaign["country"])

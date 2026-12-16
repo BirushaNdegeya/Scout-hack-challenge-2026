@@ -32,6 +32,7 @@ from services.campaign_analytics import (
 from services.campaigns import (
     campaign_filter_options,
     create_campaign,
+    get_campaign_by_id,
     get_campaign_country_label,
     get_campaign_country_options,
     get_campaign_publication_history,
@@ -399,8 +400,7 @@ def edit_campaign(campaign_id):
     if response is not None:
         return response
 
-    campaigns = get_campaigns(include_unpublished=True)
-    campaign = next((item for item in campaigns if item["id"] == campaign_id), None)
+    campaign = get_campaign_by_id(campaign_id, include_unpublished=True)
     if campaign is None:
         abort(404)
 
@@ -442,10 +442,9 @@ def edit_campaign(campaign_id):
     if result is None:
         abort(404)
     if result["status"] == "stale":
-        current = next(
-            item for item in get_campaigns(include_unpublished=True)
-            if item["id"] == campaign_id
-        )
+        current = get_campaign_by_id(campaign_id, include_unpublished=True)
+        if current is None:
+            abort(404)
         return render_template(
             "campaign_edit.html",
             campaign=current,
