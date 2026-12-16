@@ -550,6 +550,17 @@ select:hover { border-color: var(--muted); }
     margin: 6px 0 0;
 }
 
+.finder-help {
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.5;
+    margin: 0 0 16px;
+}
+
+.finder-help a {
+    color: var(--accent-dark);
+}
+
 option:disabled { color: var(--muted); }
 
 /* ================= BUTTONS ================= */
