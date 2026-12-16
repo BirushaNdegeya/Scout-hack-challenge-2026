@@ -1064,6 +1064,26 @@ def test_task_detail_shows_catalog_guidance_and_wikidata_link(client):
     assert b"Musicians" in response.data
 
 
+def test_task_detail_reuses_shared_inline_editor(client):
+    response = client.get(
+        "/tasks/Q42/missing_reference"
+        "?label=Example%20Editor&country=Nigeria&topic=politicians"
+    )
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert '<script src="/static/task-editor.js"></script>' in html
+    assert "data-task-detail-edit" in html
+    assert (
+        'aria-label="Edit task: missing_reference for Example Editor"'
+        in html
+    )
+    assert "Open and edit this item on Wikidata" in html
+    assert "https://www.wikidata.org/wiki/Q42" in html
+    # The editor form itself is rendered by the shared editor module.
+    assert "data-task-editor-form" not in html
+
+
 @pytest.mark.parametrize(
     "path",
     [

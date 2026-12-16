@@ -7,7 +7,7 @@
     <title>{{ task.label }} — Scout task details</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="/static/style.css?v=13">
+    <link rel="stylesheet" href="/static/style.css?v=17">
 </head>
 <body>
 <header class="site-header">
@@ -31,7 +31,7 @@
     <article class="task-detail-card">
         <header class="task-detail-heading">
             <p class="eyebrow">Wikidata task</p>
-            <h1>{{ task.label }}</h1>
+            <h1 data-task-detail-label>{{ task.label }}</h1>
             <p class="task-detail-meta">
                 <code>{{ task.qid }}</code>
                 {% if task.country %}<span>{{ task.country }}</span>{% endif %}
@@ -44,12 +44,17 @@
 
         <section class="task-detail-section" aria-labelledby="task-item-heading">
             <h2 id="task-item-heading">Wikidata item</h2>
-            <p>This task is about <strong>{{ task.label }}</strong> ({{ task.qid }}).</p>
-            <a class="btn-primary task-detail-edit-link"
-               href="{{ task.wikidata_url }}"
-               target="_blank"
-               rel="noopener">Open and edit this item on Wikidata</a>
+            <p>This task is about <strong data-task-detail-label>{{ task.label }}</strong> ({{ task.qid }}).</p>
+            <div class="task-detail-actions">
+                <button type="button" class="btn-primary task-detail-edit-trigger" data-task-detail-edit data-task-edit data-task-type="{{ task.task_type }}" data-task-qid="{{ task.qid }}" aria-controls="taskDetailEditor" aria-expanded="false" aria-label="Edit task: {{ task.task_type }} for {{ task.label }}">Edit task</button>
+                <a class="task-detail-edit-link"
+                   href="{{ task.wikidata_url }}"
+                   target="_blank"
+                   rel="noopener">Open and edit this item on Wikidata</a>
+            </div>
         </section>
+
+        <div class="task-detail-editor-mount" id="taskDetailEditorMount"></div>
 
         <section class="task-detail-section" aria-labelledby="task-missing-heading">
             <h2 id="task-missing-heading">Missing information</h2>
@@ -59,9 +64,9 @@
 
         <section class="task-detail-section" aria-labelledby="task-guidance-heading">
             <h2 id="task-guidance-heading">How to improve this item</h2>
-            <p>{{ task.action }}</p>
+            <p data-task-detail-action>{{ task.action }}</p>
             {% if task.hint %}
-            <p class="task-detail-hint"><strong>Where to look:</strong> {{ task.hint }}</p>
+            <p class="task-detail-hint" data-task-detail-hint><strong>Where to look:</strong> {{ task.hint }}</p>
             {% endif %}
         </section>
     </article>
@@ -75,5 +80,68 @@
         <span><a href="/campaigns">Browse campaigns</a></span>
     </div>
 </footer>
+
+<script src="/static/task-editor.js"></script>
+<script>
+(function () {
+    "use strict";
+    const rawTask = {{ task | tojson }};
+    const detailTask = {
+        qid: rawTask.qid,
+        label: rawTask.label,
+        country: rawTask.country || "",
+        topic: rawTask.topic || "",
+        taskType: rawTask.task_type,
+        message: rawTask.message,
+        action: rawTask.action,
+        property: rawTask.property,
+        wikidataUrl: rawTask.wikidata_url,
+        difficulty: rawTask.difficulty,
+        hint: rawTask.hint || "",
+        fetchedAt: null
+    };
+
+    function updateHint(task) {
+        const section = document.querySelector(
+            '[aria-labelledby="task-guidance-heading"]'
+        );
+        let hint = document.querySelector("[data-task-detail-hint]");
+        if (task.hint) {
+            if (!hint && section) {
+                hint = document.createElement("p");
+                hint.className = "task-detail-hint";
+                hint.setAttribute("data-task-detail-hint", "");
+                section.appendChild(hint);
+            }
+            if (hint) {
+                hint.replaceChildren();
+                const label = document.createElement("strong");
+                label.textContent = "Where to look: ";
+                hint.appendChild(label);
+                hint.appendChild(document.createTextNode(task.hint));
+            }
+        } else if (hint) {
+            hint.remove();
+        }
+    }
+
+    ScoutTaskEditor.mountSingle({
+        task: detailTask,
+        trigger: document.querySelector("[data-task-detail-edit]"),
+        editorContainer: document.getElementById("taskDetailEditorMount"),
+        editorId: "taskDetailEditor",
+        onSave: function (task) {
+            document.querySelectorAll("[data-task-detail-label]").forEach(
+                function (node) {
+                    node.textContent = task.label || task.qid;
+                }
+            );
+            const action = document.querySelector("[data-task-detail-action]");
+            if (action) action.textContent = task.action;
+            updateHint(task);
+        }
+    });
+})();
+</script>
 </body>
 </html>

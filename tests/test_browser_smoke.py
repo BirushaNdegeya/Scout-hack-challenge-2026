@@ -54,14 +54,16 @@ def _free_port():
         return sock.getsockname()[1]
 
 
-def _wait_for_server(base_url, process, timeout_seconds=20):
+def _wait_for_server(base_url, process, log_file, timeout_seconds=20):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     deadline = time.monotonic() + timeout_seconds
     last_error = None
 
     while time.monotonic() < deadline:
         if process.poll() is not None:
-            output = process.stdout.read() if process.stdout else ""
+            log_file.flush()
+            log_file.seek(0)
+            output = log_file.read()
             pytest.fail(
                 "Scout server exited during startup "
                 f"(exit {process.returncode}).\n{output}"
@@ -92,18 +94,20 @@ def live_server(tmp_path_factory):
         f"app.run(host='127.0.0.1', port={port}, debug=False, "
         "use_reloader=False)\n"
     )
+    log_path = tmp_path_factory.mktemp("browser-smoke-server") / "server.log"
+    log_file = log_path.open("w+", encoding="utf-8")
     process = subprocess.Popen(
         [sys.executable, "-c", startup],
         cwd=str(ROOT),
         env=env,
-        stdout=subprocess.PIPE,
+        stdout=log_file,
         stderr=subprocess.STDOUT,
         text=True,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     base_url = f"http://127.0.0.1:{port}"
     try:
-        _wait_for_server(base_url, process)
+        _wait_for_server(base_url, process, log_file)
         yield base_url
     finally:
         if process.poll() is None:
@@ -113,6 +117,7 @@ def live_server(tmp_path_factory):
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(timeout=5)
+        log_file.close()
 
 
 async def _launch_browser(playwright):
@@ -966,3 +971,128 @@ async def _reference_prerequisite_flow(base_url):
 
 def test_browser_smoke_prerequisite_loading_failure_and_retry(live_server):
     _run_browser_scenario(_reference_prerequisite_flow, live_server)
+
+
+async def _task_detail_shared_editor_flow(base_url):
+    entity_started = asyncio.Event()
+    release_entity = asyncio.Event()
+    entity_requests = []
+    success_entity = {
+        "qid": "Q42",
+        "entity": {
+            "id": "Q42",
+            "claims": {
+                "P27": [
+                    {
+                        "id": "Q42$statement-1",
+                        "mainsnak": {
+                            "datavalue": {"value": {"id": "Q1033"}}
+                        },
+                        "references": [],
+                    }
+                ]
+            },
+        },
+    }
+
+    async def mock_entity(route):
+        entity_requests.append(route.request.url)
+        entity_started.set()
+        await release_entity.wait()
+        await route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(success_entity),
+        )
+
+    async with playwright_api.async_playwright() as playwright:
+        browser = await _launch_browser(playwright)
+        try:
+            page = await browser.new_page(viewport={"width": 1280, "height": 720})
+            page_errors = []
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
+            await page.route(
+                re.compile(r".*/api/tasks/entities/Q42"),
+                mock_entity,
+            )
+
+            await page.goto(
+                base_url + "/tasks/Q42/missing_birthdate"
+                "?label=Example%20Person&country=Nigeria&topic=musicians",
+                wait_until="domcontentloaded",
+            )
+            trigger = page.locator("[data-task-detail-edit]")
+            await trigger.wait_for(state="visible")
+            assert await trigger.get_attribute("aria-label") == (
+                "Edit task: missing_birthdate for Example Person"
+            )
+            wikidata_link = page.locator(".task-detail-edit-link")
+            assert await wikidata_link.get_attribute("href") == (
+                "https://www.wikidata.org/wiki/Q42"
+            )
+            assert await wikidata_link.inner_text() == (
+                "Open and edit this item on Wikidata"
+            )
+            editor = page.locator("#taskDetailEditor")
+            assert await editor.is_hidden()
+
+            await trigger.click()
+            await editor.wait_for(state="visible")
+            assert await editor.locator(".task-editor-heading").inner_text() == (
+                "Edit task: missing_birthdate"
+            )
+            assert await editor.locator("[data-task-editor-form]").is_visible()
+            label_input = editor.locator('input[name="label"]')
+            await label_input.fill("Updated Person")
+            await editor.locator('textarea[name="action"]').fill(
+                "Updated action guidance"
+            )
+            await editor.locator(".task-editor-save").click()
+            await editor.wait_for(state="hidden")
+            assert await page.locator("[data-task-detail-label]").first.inner_text() == (
+                "Updated Person"
+            )
+            assert await page.locator("[data-task-detail-action]").inner_text() == (
+                "Updated action guidance"
+            )
+            assert await wikidata_link.get_attribute("href") == (
+                "https://www.wikidata.org/wiki/Q42"
+            )
+
+            await page.goto(
+                base_url + "/tasks/Q42/missing_reference"
+                "?label=Reference%20Person&country=Nigeria&topic=politicians",
+                wait_until="domcontentloaded",
+            )
+            trigger_ref = page.locator("[data-task-detail-edit]")
+            await trigger_ref.wait_for(state="visible")
+            assert await trigger_ref.get_attribute("aria-label") == (
+                "Edit task: missing_reference for Reference Person"
+            )
+            editor_ref = page.locator("#taskDetailEditor")
+            await trigger_ref.click()
+            await editor_ref.wait_for(state="visible")
+            loading = editor_ref.locator("[data-task-editor-loading]")
+            await loading.wait_for(state="visible")
+            await asyncio.wait_for(entity_started.wait(), timeout=5)
+            release_entity.set()
+            form = editor_ref.locator("[data-task-editor-form]")
+            await form.wait_for(state="visible")
+            assert len(entity_requests) == 1
+            assert await editor_ref.locator(
+                ".task-editor-heading"
+            ).inner_text() == "Edit task: missing_reference"
+            statement_select = editor_ref.locator(
+                "[data-task-editor-statement]"
+            )
+            assert await statement_select.locator("option").count() == 1
+            assert await statement_select.input_value() == "Q42$statement-1"
+            await page.keyboard.press("Escape")
+            await editor_ref.wait_for(state="hidden")
+            assert page_errors == []
+        finally:
+            await browser.close()
+
+
+def test_browser_smoke_task_detail_reuses_shared_editor(live_server):
+    _run_browser_scenario(_task_detail_shared_editor_flow, live_server)
