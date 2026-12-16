@@ -325,10 +325,9 @@ def main():
     parser.add_argument("--apply", action="store_true",
                     help="Apply orphaned task cleanup")
     args = parser.parse_args()
-        if args.apply and not args.cleanup_orphaned:
-        parser.error("--apply requires --cleanup-orphaned")
 
-    if args.cleanup_orphaned:
+if args.apply and not args.cleanup_orphaned:
+    parser.error("--apply requires --cleanup-orphaned")    if args.cleanup_orphaned:
         ensure_schema()
 
         if args.apply:
