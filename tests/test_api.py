@@ -1186,6 +1186,21 @@ def test_unknown_campaign_detail_is_404(client):
     assert client.get("/campaigns/not-a-published-campaign").status_code == 404
 
 
+def test_finder_task_cards_expose_accessible_edit_task_action(client):
+    response = client.get("/")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert 'class="task-edit"' in html
+    assert "data-task-edit" in html
+    assert 'data-task-type="${esc(task.taskType)}"' in html
+    assert 'aria-label="Edit task: ${esc(task.taskType)}' in html
+    assert ">Edit task</button>" in html
+    assert 'class="task-title"' in html
+    assert 'class="task-open"' in html
+    assert "scout:edit-task" in html
+
+
 def test_home_page_links_to_campaigns_and_features_subset(client):
     res = client.get("/")
 

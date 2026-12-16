@@ -538,7 +538,10 @@ function renderTasks() {
         li.innerHTML = `
             <div class="task-head">
                 <a class="task-title" href="${esc(taskDetailUrl(task))}" data-scout-qid="${esc(task.qid)}"${ScoutLabels.titleAttributes(task)}>${esc(task.label)}${ScoutLabels.fallbackBadge(task)}</a>
-                <span class="badge badge-${esc(task.difficulty)}">${esc(taskDifficultyLabel(task.difficulty))}</span>
+                <div class="task-head-actions">
+                    <span class="badge badge-${esc(task.difficulty)}">${esc(taskDifficultyLabel(task.difficulty))}</span>
+                    <button type="button" class="task-edit" data-task-edit data-task-type="${esc(task.taskType)}" data-task-qid="${esc(task.qid)}" aria-label="Edit task: ${esc(task.taskType)} for ${esc(task.label || task.qid)}">Edit task</button>
+                </div>
             </div>
             <p class="task-meta">${metaBits.join(" · ")}</p>
             <p class="task-missing">${taskIconSvg(task.taskType)}<span class="label">${esc(message("missing"))} </span>${esc(task.property)}${ScoutLabels.gapLanguage(task)}</p>
@@ -570,6 +573,20 @@ function renderTasks() {
     }
 }
 document.getElementById("type").addEventListener("change", updateTypeIcon);
+
+document.getElementById("taskList").addEventListener("click", function (event) {
+    const trigger = event.target.closest("[data-task-edit]");
+    if (!trigger) return;
+    const task = currentTasks.find(item =>
+        item.qid === trigger.dataset.taskQid &&
+        item.taskType === trigger.dataset.taskType
+    );
+    if (!task) return;
+    trigger.dispatchEvent(new CustomEvent("scout:edit-task", {
+        bubbles: true,
+        detail: { task, trigger }
+    }));
+});
 // ================= PAGINATION =================
 async function fetchPageAtCursor(cursor, pushHistory) {
     if (!lastRequest || lastRequest.mode !== "form") return;
