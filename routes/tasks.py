@@ -10,6 +10,7 @@ from services.campaigns import (
     filter_campaigns,
     get_campaign_activity_window,
     get_campaign_country_label,
+    get_campaign_task_counts,
     get_campaigns,
     get_editor_campaign_activity,
 )
@@ -522,6 +523,7 @@ def list_campaigns() -> ResponseReturnValue:
             campaign.get("start_date"),
             campaign.get("end_date"),
         )
+        campaign["task_counts"] = get_campaign_task_counts(campaign)
 
     user = session.get("user") or {}
     username = user.get("username")

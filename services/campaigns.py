@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from database.db import ensure_schema, get_connection
 from database.seed_campaigns import seed_campaigns
 from services import campaign_lifecycle, task_search
-from services.cache_service import count_pool_tasks, make_search_key
+from services.cache_service import count_combo_tasks_detailed, count_pool_tasks, make_search_key
 from services.campaign_dates import normalize_campaign_dates
 from services.contributions import (
     MAX_PAGES,
@@ -338,6 +338,38 @@ def get_campaign_task_estimate(campaign):
         for task_type in campaign["task_types"]
     )
     return estimate if estimate else None
+
+
+def get_campaign_task_counts(campaign):
+    """Return available, completed, and unresolved task counts for a campaign.
+
+    Available = total tasks in the campaign cache (completed + unresolved)
+    Completed = tasks with resolved_at not null
+    Unresolved = tasks with resolved_at null (open tasks)
+
+    Returns a dict with keys: available, completed, unresolved.
+    If the campaign country cannot be resolved, returns zeros.
+    """
+    resolved = resolve_country(campaign["country"])
+    if not resolved:
+        return {"available": 0, "completed": 0, "unresolved": 0}
+
+    total_available = 0
+    total_completed = 0
+    total_unresolved = 0
+
+    for task_type in campaign["task_types"]:
+        combo_key = make_search_key(resolved["name"], campaign["topic"], task_type)
+        counts = count_combo_tasks_detailed(combo_key)
+        total_available += counts["available"]
+        total_completed += counts["completed"]
+        total_unresolved += counts["unresolved"]
+
+    return {
+        "available": total_available,
+        "completed": total_completed,
+        "unresolved": total_unresolved,
+    }
 
 
 def preview_campaign_tasks(configuration, limit=MAX_CAMPAIGN_TASK_PREVIEW):

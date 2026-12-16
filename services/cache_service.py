@@ -463,6 +463,40 @@ def count_pool_tasks(combo_key, difficulty=None):
     return count
 
 
+def count_combo_tasks_detailed(combo_key, difficulty=None):
+    """Return available, completed, and unresolved counts for a combo.
+
+    Available = total tasks in the combo (completed + unresolved)
+    Completed = tasks with resolved_at not null
+    Unresolved = tasks with resolved_at null (open tasks)
+    """
+    ensure_schema()
+    difficulty_clause = ""
+    params = [combo_key]
+    if difficulty:
+        difficulty_clause = "AND t.difficulty = ?"
+        params.append(difficulty)
+    conn = get_connection()
+    row = conn.execute(f"""
+    SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN t.resolved_at IS NOT NULL THEN 1 ELSE 0 END) AS completed,
+        SUM(CASE WHEN t.resolved_at IS NULL THEN 1 ELSE 0 END) AS unresolved
+    FROM combo_tasks ct
+    JOIN tasks t ON t.id = ct.task_id
+    WHERE ct.combo_key = ?
+      {difficulty_clause}
+    """, params).fetchone()
+    conn.close()
+    if row:
+        return {
+            "available": row["total"],
+            "completed": row["completed"] or 0,
+            "unresolved": row["unresolved"] or 0,
+        }
+    return {"available": 0, "completed": 0, "unresolved": 0}
+
+
 def mark_resolved(keys):
     """Mark (qid, task_type) pairs as fixed so they leave every combo pool."""
     if not keys:
