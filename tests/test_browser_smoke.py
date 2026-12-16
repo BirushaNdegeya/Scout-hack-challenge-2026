@@ -120,6 +120,50 @@ def live_server(tmp_path_factory):
         log_file.close()
 
 
+@pytest.fixture(scope="module")
+def live_server_editing_disabled(tmp_path_factory):
+    db_path = tmp_path_factory.mktemp("browser-disabled") / "tasks.db"
+    port = _free_port()
+    env = os.environ.copy()
+    env.update({
+        "SCOUT_DB_PATH": str(db_path),
+        "SECRET_KEY": "browser-smoke-test-secret",
+        "CAMPAIGN_MAINTAINERS": "",
+        "SCOUT_INLINE_EDITING_ENABLED": "0",
+    })
+    startup = (
+        "from app import app\n"
+        f"app.run(host='127.0.0.1', port={port}, debug=False, "
+        "use_reloader=False)\n"
+    )
+    log_path = (
+        tmp_path_factory.mktemp("browser-disabled-server") / "server.log"
+    )
+    log_file = log_path.open("w+", encoding="utf-8")
+    process = subprocess.Popen(
+        [sys.executable, "-c", startup],
+        cwd=str(ROOT),
+        env=env,
+        stdout=log_file,
+        stderr=subprocess.STDOUT,
+        text=True,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    base_url = f"http://127.0.0.1:{port}"
+    try:
+        _wait_for_server(base_url, process, log_file)
+        yield base_url
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+        log_file.close()
+
+
 async def _launch_browser(playwright):
     attempts = (
         ("bundled Chromium", {}),
@@ -2282,3 +2326,172 @@ async def _inline_edit_funnel_analytics_flow(base_url):
 
 def test_browser_smoke_inline_edit_funnel_analytics(live_server):
     _run_browser_scenario(_inline_edit_funnel_analytics_flow, live_server)
+
+
+async def _duplicate_submit_request_flow(base_url):
+    task = _task_payload(
+        qid="Q42",
+        label="Example Musician",
+        task_type="missing_birthdate",
+        difficulty="beginner",
+    )
+    payload = _response_payload([task], total=1)
+    edit_requests = []
+
+    async def mock_finder(route):
+        await route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(payload),
+        )
+
+    async def mock_edit(route):
+        request = route.request
+        try:
+            body = request.post_data_json
+        except Exception:
+            body = None
+        edit_requests.append({
+            "method": request.method,
+            "headers": request.headers,
+            "json": body,
+        })
+        await route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps({"status": "saved"}),
+        )
+
+    async with playwright_api.async_playwright() as playwright:
+        browser = await _launch_browser(playwright)
+        try:
+            page = await browser.new_page(viewport={"width": 1280, "height": 900})
+            page_errors = []
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
+            await page.route(re.compile(r".*/api/tasks/\?.*"), mock_finder)
+            await page.route(re.compile(r".*/api/tasks/edits$"), mock_edit)
+            await page.goto(base_url, wait_until="domcontentloaded")
+            await page.wait_for_function(
+                "document.querySelector('#country').options.length > 0"
+            )
+            csrf_token = await page.evaluate(
+                "() => document.querySelector("
+                "'meta[name=\"csrf-token\"]').content"
+            )
+            assert csrf_token
+            await page.select_option("#type", "any")
+            await page.click("#findBtn")
+            await page.wait_for_selector("#taskList > li")
+
+            card = page.locator("#taskList > li").first
+            editor = card.locator("[data-task-editor]")
+            await card.locator("[data-task-edit]").click()
+            await editor.wait_for(state="visible")
+            await editor.locator('input[name="label"]').fill(
+                "Rapid Save Label"
+            )
+            await page.evaluate("""() => {
+                const form = document.querySelector(
+                    "#taskList [data-task-editor-form]"
+                );
+                form.dispatchEvent(new Event("submit", {
+                    bubbles: true,
+                    cancelable: true
+                }));
+                form.dispatchEvent(new Event("submit", {
+                    bubbles: true,
+                    cancelable: true
+                }));
+            }""")
+            await editor.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            for _ in range(20):
+                if edit_requests:
+                    break
+                await page.wait_for_timeout(50)
+            await page.wait_for_timeout(150)
+
+            assert len(edit_requests) == 1
+            sent = edit_requests[0]
+            assert sent["method"] == "POST"
+            assert sent["headers"].get("x-csrf-token") == csrf_token
+            assert sent["json"]["qid"] == "Q42"
+            assert sent["json"]["taskType"] == "missing_birthdate"
+            assert sent["json"]["changes"]["label"] == "Rapid Save Label"
+            assert await page.locator(
+                "[data-task-editor-status]"
+            ).inner_text() == "Date of birth task guidance saved for Q42."
+            assert page_errors == []
+        finally:
+            await browser.close()
+
+
+def test_browser_smoke_inline_edit_duplicate_submit_guard(live_server):
+    _run_browser_scenario(_duplicate_submit_request_flow, live_server)
+
+
+async def _feature_flag_disabled_flow(base_url):
+    task = _task_payload()
+    payload = _response_payload([task], total=1)
+
+    async def mock_finder(route):
+        await route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(payload),
+        )
+
+    async with playwright_api.async_playwright() as playwright:
+        browser = await _launch_browser(playwright)
+        try:
+            page = await browser.new_page(viewport={"width": 1280, "height": 900})
+            page_errors = []
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
+            await page.route(re.compile(r".*/api/tasks/\?.*"), mock_finder)
+            await page.goto(base_url, wait_until="domcontentloaded")
+            await page.wait_for_function(
+                "document.querySelector('#country').options.length > 0"
+            )
+            assert await page.get_attribute(
+                "body", "data-inline-editing-enabled"
+            ) == "false"
+            await page.select_option("#type", "any")
+            await page.click("#findBtn")
+            await page.wait_for_selector("#taskList > li")
+
+            assert await page.locator(
+                "#taskList [data-task-edit]"
+            ).count() == 0
+            assert await page.locator("#taskList .task-edit").count() == 0
+            assert await page.locator("#taskList .task-title").is_visible()
+
+            await page.goto(
+                f"{base_url}/tasks/Q42/missing_birthdate"
+                "?label=Example%20Musician",
+                wait_until="domcontentloaded",
+            )
+            assert await page.get_attribute(
+                "body", "data-inline-editing-enabled"
+            ) == "false"
+            assert await page.locator("[data-task-detail-edit]").count() == 0
+            assert await page.locator("[data-task-edit]").count() == 0
+            assert await page.locator(
+                "#taskDetailEditorMount [data-task-editor]"
+            ).count() == 0
+            assert await page.locator(
+                ".task-detail-edit-link"
+            ).is_visible()
+            assert page_errors == []
+        finally:
+            await browser.close()
+
+
+def test_browser_smoke_inline_editing_feature_flag_disabled(
+    live_server_editing_disabled,
+):
+    _run_browser_scenario(
+        _feature_flag_disabled_flow,
+        live_server_editing_disabled,
+    )

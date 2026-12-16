@@ -1100,6 +1100,48 @@
         return analytics.recordEvent(eventName, taskType);
     }
 
+    function csrfToken() {
+        if (global.document) {
+            const meta = global.document.querySelector(
+                'meta[name="csrf-token"]'
+            );
+            if (meta && typeof meta.content === "string" && meta.content) {
+                return meta.content;
+            }
+            const body = global.document.body;
+            if (body && body.dataset && body.dataset.inlineEditCsrf) {
+                return body.dataset.inlineEditCsrf;
+            }
+        }
+        return "";
+    }
+
+    function sendEditRequest(task, values) {
+        if (!task || typeof global.fetch !== "function") return null;
+        try {
+            const token = csrfToken();
+            const headers = { "Content-Type": "application/json" };
+            if (token) headers["X-CSRF-Token"] = token;
+            const request = global.fetch("/api/tasks/edits", {
+                method: "POST",
+                headers: headers,
+                body: JSON.stringify({
+                    qid: task.qid,
+                    taskType: task.taskType,
+                    changes: values && typeof values === "object" ? values : {}
+                }),
+                credentials: "same-origin",
+                keepalive: true
+            });
+            if (request && typeof request.catch === "function") {
+                request.catch(function () {});
+            }
+            return request;
+        } catch (error) {
+            return null;
+        }
+    }
+
     const EDIT_OUTCOME_EVENTS = {
         succeeded: "editor_succeeded",
         success: "editor_succeeded",
@@ -1148,6 +1190,7 @@
                 editor.dataset.lastSuccessMessage = message;
                 showEditorStatus(message);
             }
+            sendEditRequest(task, values);
             recordEditorEvent("editor_succeeded", task);
             return true;
         } catch (error) {
@@ -1367,6 +1410,8 @@
         populateStatementSelect,
         loadEditorPrerequisite,
         readEditorValues,
+        csrfToken,
+        sendEditRequest,
         recordEditorEvent,
         recordEditorOutcome,
         commitEditorForm,

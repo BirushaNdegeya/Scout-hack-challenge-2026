@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Explore Wikidata items missing information, find tasks by topic or country, and get practical guidance to help improve the data.">
+    <meta name="csrf-token" content="{{ inline_edit_csrf_token }}">
     <title>{{ t('scout-page-title') }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -11,7 +12,7 @@
     <link rel="stylesheet" href="/static/style.css?v=22">
     <script src="/static/task-labels.js?v=2" data-fallback-title="{{ t('scout-label-fallback') }}" data-gap-title="{{ t('scout-gap-language') }}"></script>
 </head>
-<body>
+<body data-inline-editing-enabled="{{ 'true' if inline_editing_available else 'false' }}">
 {% include "_task_icons.html" %}
 <header class="site-header">
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -194,6 +195,7 @@
 <script src="/static/edit-analytics.js"></script>
 <script src="/static/task-editor.js"></script>
 <script>
+const INLINE_EDITING_AVAILABLE = {{ inline_editing_available | tojson }};
 let currentTasks = [];
 let currentPage = 0;
 const PAGE_SIZE = 20;
@@ -835,6 +837,12 @@ function renderTasks() {
         if (task.country) metaBits.push(esc(task.country));
         if (task.topic) metaBits.push(esc(task.topic).replace(/_/g, " "));
         if (checked) metaBits.push(esc(message("checked", checked)));
+        const editAction = INLINE_EDITING_AVAILABLE
+            ? `<button type="button" class="task-edit" data-task-edit data-task-type="${esc(task.taskType)}" data-task-qid="${esc(task.qid)}" aria-controls="${esc(editorId)}" aria-expanded="false" aria-label="Edit task: ${esc(task.taskType)} for ${esc(task.label || task.qid)}">Edit task</button>`
+            : "";
+        const editorMarkup = INLINE_EDITING_AVAILABLE
+            ? ScoutTaskEditor.editorMarkup(task)
+            : "";
 
         li.innerHTML = `
             <div class="task-head">
@@ -842,7 +850,7 @@ function renderTasks() {
                 <div class="task-head-actions">
                     <span class="badge badge-${esc(task.difficulty)}">${esc(taskDifficultyLabel(task.difficulty))}</span>
                     <button type="button" class="copy-task-link" data-copy-task-link data-task-type="${esc(task.taskType)}" data-task-qid="${esc(task.qid)}" aria-label="Copy link to task ${esc(task.label || task.qid)}">Copy task link</button>
-                    ${ScoutTaskEditor.triggerMarkup(task)}
+                    ${editAction}
                 </div>
             </div>
             <p class="task-meta">${metaBits.join(" · ")}</p>
@@ -852,7 +860,7 @@ function renderTasks() {
             <p class="task-detail"><span class="label">${esc(message("action"))} </span><strong>${esc(task.action)}</strong></p>
             ${task.hint ? `<p class="task-hint"><span class="label">${esc(message("hint"))} </span>${esc(task.hint)}</p>` : ""}
             <p class="task-open"><a href="${esc(ScoutLabels.wikidataUrl(task))}" data-scout-qid="${esc(task.qid)}" target="_blank" rel="noopener">${esc(message("openInWikidata"))}</a></p>
-            ${ScoutTaskEditor.editorMarkup(task)}
+            ${editorMarkup}
             <p class="copy-status" data-copy-status role="status" aria-live="polite"></p>
         `;
 
@@ -1070,6 +1078,7 @@ function requestCloseEditor(trigger, editor, intent = {}) {
 }
 
 function requestOpenTaskEditor(trigger) {
+    if (!INLINE_EDITING_AVAILABLE) return;
     if (trigger.getAttribute("aria-expanded") === "true") {
         requestCloseEditor(trigger, document.getElementById(
             trigger.getAttribute("aria-controls")
@@ -1098,6 +1107,7 @@ function requestOpenTaskEditor(trigger) {
 }
 
 function openTaskEditor(trigger, options = {}) {
+    if (!INLINE_EDITING_AVAILABLE) return;
     const updateHistory = options.updateHistory !== false;
     const editorId = trigger.getAttribute("aria-controls");
     const editor = editorId ? document.getElementById(editorId) : null;
