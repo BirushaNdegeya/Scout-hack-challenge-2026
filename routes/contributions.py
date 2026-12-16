@@ -21,6 +21,7 @@ from flask import (
 )
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
+from routes.auth import require_login
 from services.contributions import (
     WIKIDATA_API_URL,
     ContinuationExpiredError,
@@ -124,12 +125,9 @@ def _previous_cursor(username, visits, history):
 
 
 @contributions_routes.route("/contributions")
+@require_login
 def contributions():
     user = session.get("user")
-    if not user:
-        return redirect(
-            url_for("auth.login", next=url_for("contributions.contributions"))
-        )
 
     username = user.get("username", "")
     visits = get_visit_map(username)
@@ -218,12 +216,9 @@ def contributions():
 
 
 @contributions_routes.route("/contributions/preferences", methods=["POST"])
+@require_login
 def save_user_preferences():
     user = session.get("user")
-    if not user:
-        return redirect(
-            url_for("auth.login", next=url_for("contributions.contributions"))
-        )
 
     username = user.get("username", "")
     try:
