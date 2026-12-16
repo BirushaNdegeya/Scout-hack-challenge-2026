@@ -21,8 +21,8 @@ def get_campaigns(status=None):
         rows = conn.execute(
             """
             SELECT c.id, c.name, c.description, c.country, c.geographic_scope,
-                   c.topic, c.status, t.task_type
-            FROM campaigns AS c
+                  c.topic, c.event, c.status, t.task_type  
+                  FROM campaigns AS c
             LEFT JOIN campaign_task_types AS t ON t.campaign_id = c.id
             ORDER BY c.position, t.position
             """
@@ -39,6 +39,7 @@ def get_campaigns(status=None):
                 "country": row["country"],
                 "geographic_scope": row["geographic_scope"],
                 "topic": row["topic"],
+                "event": row["event"],
                 "status": row["status"],
                 "task_types": [],
             }
