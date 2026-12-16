@@ -184,17 +184,6 @@
 
 </main>
 
-<div class="task-discard-overlay" data-task-discard-overlay hidden>
-    <div class="task-discard-dialog" role="alertdialog" aria-modal="true" aria-labelledby="taskDiscardTitle" aria-describedby="taskDiscardDescription">
-        <h2 id="taskDiscardTitle">Discard unsaved changes?</h2>
-        <p id="taskDiscardDescription">You have unsaved changes to this task. Closing the editor will discard them.</p>
-        <div class="task-discard-actions">
-            <button type="button" class="btn-primary" data-task-discard-continue>Continue editing</button>
-            <button type="button" class="task-discard-danger" data-task-discard-confirm>Discard changes</button>
-        </div>
-    </div>
-</div>
-
 <footer class="site-footer">
     <div class="inner">
         {% set wdqs_link %}<a href="https://query.wikidata.org">{{ t('scout-footer-wdqs') }}</a>{% endset %}
@@ -202,6 +191,7 @@
     </div>
 </footer>
 
+<script src="/static/task-editor.js"></script>
 <script>
 let currentTasks = [];
 let currentPage = 0;
@@ -391,21 +381,7 @@ function taskDetailUrl(task) {
     return query ? `${path}?${query}` : path;
 }
 
-function taskEditorId(task) {
-    const safeQid = String(task.qid || "").replace(/[^A-Za-z0-9_-]/g, "-");
-    const safeType = String(task.taskType || "").replace(/[^A-Za-z0-9_-]/g, "-");
-    return `task-editor-${safeQid}-${safeType}`;
-}
-
 const FINDER_STATE_KEY = "scoutFinderState.v1";
-const ENTITY_DATA_TASK_TYPES = new Set(["missing_reference"]);
-const ENTITY_PROPERTY_BY_TASK_TYPE = {
-    missing_reference: "P27"
-};
-
-function taskRequiresEntityData(task) {
-    return Boolean(task && ENTITY_DATA_TASK_TYPES.has(task.taskType));
-}
 
 function finderFilters() {
     return {
@@ -849,8 +825,7 @@ function renderTasks() {
 
     visible.forEach(task => {
         const li = document.createElement("li");
-        const editorId = taskEditorId(task);
-        const requiresPrerequisite = taskRequiresEntityData(task);
+        const editorId = ScoutTaskEditor.editorId(task);
         li.dataset.taskQid = task.qid || "";
         li.dataset.taskType = task.taskType || "";
 
@@ -866,7 +841,7 @@ function renderTasks() {
                 <div class="task-head-actions">
                     <span class="badge badge-${esc(task.difficulty)}">${esc(taskDifficultyLabel(task.difficulty))}</span>
                     <button type="button" class="copy-task-link" data-copy-task-link data-task-type="${esc(task.taskType)}" data-task-qid="${esc(task.qid)}" aria-label="Copy link to task ${esc(task.label || task.qid)}">Copy task link</button>
-                    <button type="button" class="task-edit" data-task-edit data-task-type="${esc(task.taskType)}" data-task-qid="${esc(task.qid)}" aria-controls="${esc(editorId)}" aria-expanded="false" aria-label="Edit task: ${esc(task.taskType)} for ${esc(task.label || task.qid)}">Edit task</button>
+                    ${ScoutTaskEditor.triggerMarkup(task)}
                 </div>
             </div>
             <p class="task-meta">${metaBits.join(" · ")}</p>
@@ -876,44 +851,7 @@ function renderTasks() {
             <p class="task-detail"><span class="label">${esc(message("action"))} </span><strong>${esc(task.action)}</strong></p>
             ${task.hint ? `<p class="task-hint"><span class="label">${esc(message("hint"))} </span>${esc(task.hint)}</p>` : ""}
             <p class="task-open"><a href="${esc(ScoutLabels.wikidataUrl(task))}" data-scout-qid="${esc(task.qid)}" target="_blank" rel="noopener">${esc(message("openInWikidata"))}</a></p>
-            <section class="task-editor" id="${esc(editorId)}" data-task-editor data-task-type="${esc(task.taskType)}" data-task-qid="${esc(task.qid)}" role="region" aria-label="Edit task: ${esc(task.taskType)} for ${esc(task.label || task.qid)}" hidden>
-                <h3 class="task-editor-heading">Edit task: ${esc(task.taskType)}</h3>
-                <p class="task-editor-meta"><code>${esc(task.qid)}</code> · ${esc(task.property || "")}</p>
-                <div class="task-editor-loading" data-task-editor-loading role="status" aria-live="polite" hidden>
-                    <span class="task-editor-spinner" aria-hidden="true"></span>
-                    <div>
-                        <p class="task-editor-loading-title">Loading task data…</p>
-                        <p class="task-editor-loading-detail" data-task-editor-loading-detail>Fetching current Wikidata information.</p>
-                    </div>
-                </div>
-                <div class="task-editor-error" data-task-editor-error role="alert" hidden>
-                    <p data-task-editor-error-message>Could not load current Wikidata data for this task.</p>
-                    <button type="button" class="task-editor-retry" data-task-editor-retry>Retry</button>
-                </div>
-                <div class="task-editor-prerequisite" data-task-editor-prerequisite hidden>
-                    <label for="${esc(editorId)}-statement">Statement to reference</label>
-                    <select id="${esc(editorId)}-statement" name="statement" data-task-editor-statement></select>
-                    <p class="task-editor-field-help">Select the statement that should receive the reference.</p>
-                </div>
-                <form class="task-editor-form" data-task-editor-form${requiresPrerequisite ? " hidden" : ""}>
-                    <div class="task-editor-field">
-                        <label for="${esc(editorId)}-label">Task label</label>
-                        <input id="${esc(editorId)}-label" name="label" type="text" value="${esc(task.label || "")}">
-                    </div>
-                    <div class="task-editor-field">
-                        <label for="${esc(editorId)}-action">What to do</label>
-                        <textarea id="${esc(editorId)}-action" name="action" rows="2">${esc(task.action || "")}</textarea>
-                    </div>
-                    <div class="task-editor-field">
-                        <label for="${esc(editorId)}-hint">Where to look</label>
-                        <textarea id="${esc(editorId)}-hint" name="hint" rows="2">${esc(task.hint || "")}</textarea>
-                    </div>
-                    <div class="task-editor-actions">
-                        <button type="submit" class="btn-primary task-editor-save">Save changes</button>
-                        <button type="button" class="task-editor-cancel" data-task-editor-cancel>Cancel</button>
-                    </div>
-                </form>
-            </section>
+            ${ScoutTaskEditor.editorMarkup(task)}
             <p class="copy-status" data-copy-status role="status" aria-live="polite"></p>
         `;
 
@@ -1041,7 +979,6 @@ document.getElementById("taskList").addEventListener("click", async function (ev
 });
 
 let closingEditorWithHistory = false;
-let pendingEditorClose = null;
 
 function taskFromTrigger(trigger) {
     return currentTasks.find(item =>
@@ -1058,274 +995,40 @@ function taskEditorTrigger(editor) {
 }
 
 function closeTaskEditor(trigger, editor, options = {}) {
-    const restoreScroll = options.restoreScroll !== false;
-    let scrollTarget = null;
-    if (editor) {
-        editor.hidden = true;
-        if (restoreScroll && editor.dataset.returnScroll !== undefined) {
-            const target = Number(editor.dataset.returnScroll);
-            if (Number.isFinite(target)) scrollTarget = target;
-            delete editor.dataset.returnScroll;
-        }
-    }
-    if (trigger) {
-        trigger.setAttribute("aria-expanded", "false");
-        trigger.focus({ preventScroll: true });
-    }
-    if (scrollTarget !== null) {
-        window.scrollTo({ top: scrollTarget, left: 0, behavior: "instant" });
-    }
-}
-
-function editorForm(editor) {
-    return editor ? editor.querySelector("[data-task-editor-form]") : null;
+    return ScoutTaskEditor.closeEditor(trigger, editor, options);
 }
 
 function isEditorDirty(editor) {
-    const form = editorForm(editor);
     const trigger = taskEditorTrigger(editor);
-    const task = trigger ? taskFromTrigger(trigger) : null;
-    if (!form || !task) return false;
-    return (
-        form.elements.label.value !== (task.label || "") ||
-        form.elements.action.value !== (task.action || "") ||
-        form.elements.hint.value !== (task.hint || "")
+    return ScoutTaskEditor.isEditorDirty(
+        editor,
+        trigger ? taskFromTrigger(trigger) : null
     );
 }
 
 function syncEditorFields(editor) {
-    const form = editorForm(editor);
     const trigger = taskEditorTrigger(editor);
-    const task = trigger ? taskFromTrigger(trigger) : null;
-    if (!form || !task) return;
-    form.elements.label.value = task.label || "";
-    form.elements.action.value = task.action || "";
-    form.elements.hint.value = task.hint || "";
-}
-
-function setEditorPrerequisiteState(editor, state) {
-    editor.dataset.prerequisiteState = state;
-    const loading = editor.querySelector("[data-task-editor-loading]");
-    const error = editor.querySelector("[data-task-editor-error]");
-    const prerequisite = editor.querySelector(
-        "[data-task-editor-prerequisite]"
+    ScoutTaskEditor.syncEditorFields(
+        editor,
+        trigger ? taskFromTrigger(trigger) : null
     );
-    const form = editorForm(editor);
-    if (loading) loading.hidden = state !== "loading";
-    if (error) error.hidden = state !== "error";
-    if (form) {
-        form.hidden = state !== "ready";
-        Array.from(form.querySelectorAll(
-            "input, textarea, select, button"
-        )).forEach(control => {
-            control.disabled = state !== "ready";
-        });
-    }
-    if (prerequisite) {
-        prerequisite.hidden = !(
-            state === "ready" &&
-            editor.dataset.prerequisiteRequired === "true"
-        );
-    }
-    editor.setAttribute(
-        "aria-busy",
-        state === "loading" ? "true" : "false"
-    );
-}
-
-function statementOptionLabel(statement, index) {
-    const statementId = (
-        statement && statement.id
-            ? statement.id
-            : `statement-${index + 1}`
-    );
-    const snak = statement && statement.mainsnak;
-    const dataValue = snak && snak.datavalue ? snak.datavalue.value : null;
-    let valueLabel = "";
-    if (dataValue && typeof dataValue === "object" && dataValue.id) {
-        valueLabel = dataValue.id;
-    } else if (typeof dataValue === "string") {
-        valueLabel = dataValue;
-    }
-    return valueLabel ? `${statementId} — ${valueLabel}` : statementId;
-}
-
-function populateStatementSelect(editor, task, entity) {
-    const select = editor.querySelector("[data-task-editor-statement]");
-    const prerequisite = editor.querySelector(
-        "[data-task-editor-prerequisite]"
-    );
-    if (!select || !prerequisite) return;
-    const propertyId = ENTITY_PROPERTY_BY_TASK_TYPE[task.taskType];
-    const claims = (
-        entity && entity.claims && typeof entity.claims === "object"
-            ? entity.claims
-            : {}
-    );
-    const statements = (
-        propertyId && Array.isArray(claims[propertyId])
-            ? claims[propertyId]
-            : []
-    );
-    select.replaceChildren();
-    if (!statements.length) {
-        const option = document.createElement("option");
-        option.value = "";
-        option.textContent = "No statements available";
-        select.appendChild(option);
-        select.disabled = true;
-    } else {
-        statements.forEach((statement, index) => {
-            const option = document.createElement("option");
-            option.value = (
-                statement && statement.id
-                    ? statement.id
-                    : `statement-${index + 1}`
-            );
-            option.textContent = statementOptionLabel(statement, index);
-            select.appendChild(option);
-        });
-        select.disabled = false;
-    }
-    prerequisite.hidden = false;
 }
 
 function loadEditorPrerequisite(editor) {
     const trigger = taskEditorTrigger(editor);
-    const task = trigger ? taskFromTrigger(trigger) : null;
-    if (!editor || !task) return;
+    return ScoutTaskEditor.loadEditorPrerequisite(
+        editor,
+        trigger ? taskFromTrigger(trigger) : null
+    );
+}
 
-    const required = taskRequiresEntityData(task);
-    editor.dataset.prerequisiteRequired = required ? "true" : "false";
-    if (!required) {
-        setEditorPrerequisiteState(editor, "ready");
+function closeEditorFromGuard(trigger, editor, task, intent = {}) {
+    if (intent && intent.nextTrigger) {
+        closeTaskEditor(trigger, editor);
+        openTaskEditor(intent.nextTrigger);
         return;
     }
-
-    const requestId = String(
-        (Number(editor.dataset.entityRequestId) || 0) + 1
-    );
-    editor.dataset.entityRequestId = requestId;
-    const loadingDetail = editor.querySelector(
-        "[data-task-editor-loading-detail]"
-    );
-    if (loadingDetail) {
-        loadingDetail.textContent = (
-            `Loading current Wikidata statement data for ${task.taskType} ` +
-            `(${task.qid})…`
-        );
-    }
-    const errorMessage = editor.querySelector(
-        "[data-task-editor-error-message]"
-    );
-    if (errorMessage) errorMessage.textContent = "";
-    setEditorPrerequisiteState(editor, "loading");
-
-    fetch(`/api/tasks/entities/${encodeURIComponent(task.qid)}`, {
-        headers: { Accept: "application/json" }
-    })
-        .then(async response => {
-            let payload = null;
-            try {
-                payload = await response.json();
-            } catch (error) {
-                payload = null;
-            }
-            if (!response.ok) {
-                const detail = (
-                    payload && payload.error
-                        ? payload.error
-                        : `Request failed (${response.status}).`
-                );
-                throw new Error(detail);
-            }
-            if (!payload || typeof payload !== "object") {
-                throw new Error("Empty Wikidata response.");
-            }
-            return payload;
-        })
-        .then(payload => {
-            if (
-                editor.hidden ||
-                editor.dataset.entityRequestId !== requestId
-            ) {
-                return;
-            }
-            const entity = (
-                payload.entity && typeof payload.entity === "object"
-                    ? payload.entity
-                    : payload
-            );
-            setEditorPrerequisiteState(editor, "ready");
-            populateStatementSelect(editor, task, entity);
-            const firstField = editor.querySelector("input, textarea, button");
-            if (firstField && !firstField.disabled) {
-                firstField.focus({ preventScroll: true });
-            }
-        })
-        .catch(error => {
-            if (
-                editor.hidden ||
-                editor.dataset.entityRequestId !== requestId
-            ) {
-                return;
-            }
-            const detail = (
-                error && error.message
-                    ? error.message
-                    : "Please try again."
-            );
-            if (errorMessage) {
-                errorMessage.textContent = (
-                    `Could not load current Wikidata data for ` +
-                    `${task.taskType} (${task.qid}). ${detail}`
-                );
-            }
-            setEditorPrerequisiteState(editor, "error");
-            const retry = editor.querySelector("[data-task-editor-retry]");
-            if (retry) retry.focus({ preventScroll: true });
-        });
-}
-
-function showDiscardConfirmation(trigger, editor, intent = {}) {
-    pendingEditorClose = { trigger, editor, intent };
-    const overlay = document.querySelector("[data-task-discard-overlay]");
-    if (!overlay) return;
-    overlay.hidden = false;
-    const continueButton = overlay.querySelector(
-        "[data-task-discard-continue]"
-    );
-    if (continueButton) continueButton.focus({ preventScroll: true });
-}
-
-function hideDiscardConfirmation() {
-    const overlay = document.querySelector("[data-task-discard-overlay]");
-    if (overlay) overlay.hidden = true;
-}
-
-function continueEditing() {
-    const pending = pendingEditorClose;
-    pendingEditorClose = null;
-    hideDiscardConfirmation();
-    if (pending && pending.editor && !pending.editor.hidden) {
-        const firstField = pending.editor.querySelector(
-            "input, textarea, button"
-        );
-        if (firstField) firstField.focus({ preventScroll: true });
-    }
-}
-
-function discardChanges() {
-    const pending = pendingEditorClose;
-    pendingEditorClose = null;
-    hideDiscardConfirmation();
-    if (!pending) return;
-    if (pending.intent && pending.intent.nextTrigger) {
-        closeTaskEditor(pending.trigger, pending.editor);
-        openTaskEditor(pending.intent.nextTrigger);
-        return;
-    }
-    performCloseEditor(pending.trigger, pending.editor, pending.intent);
+    performCloseEditor(trigger, editor, intent);
 }
 
 function closeEditorHistory() {
@@ -1347,12 +1050,14 @@ function performCloseEditor(trigger, editor, options = {}) {
 }
 
 function requestCloseEditor(trigger, editor, intent = {}) {
-    if (editor && isEditorDirty(editor)) {
-        showDiscardConfirmation(trigger, editor, intent);
-        return false;
-    }
-    performCloseEditor(trigger, editor, intent);
-    return true;
+    const task = trigger ? taskFromTrigger(trigger) : null;
+    return ScoutTaskEditor.requestClose(
+        trigger,
+        editor,
+        task,
+        intent,
+        closeEditorFromGuard
+    );
 }
 
 function requestOpenTaskEditor(trigger) {
@@ -1370,10 +1075,13 @@ function requestOpenTaskEditor(trigger) {
             openTrigger.getAttribute("aria-controls")
         );
         if (openEditor && isEditorDirty(openEditor)) {
-            showDiscardConfirmation(openTrigger, openEditor, {
-                source: "switch",
-                nextTrigger: trigger
-            });
+            ScoutTaskEditor.requestClose(
+                openTrigger,
+                openEditor,
+                taskFromTrigger(openTrigger),
+                { source: "switch", nextTrigger: trigger },
+                closeEditorFromGuard
+            );
             return;
         }
     }
@@ -1433,29 +1141,16 @@ function openTaskEditor(trigger, options = {}) {
     }
 
     const task = taskFromTrigger(trigger);
-    editor.dataset.prerequisiteRequired = (
-        taskRequiresEntityData(task) ? "true" : "false"
-    );
-    loadEditorPrerequisite(editor);
-    if (editor.dataset.prerequisiteState === "ready") {
-        const firstField = editor.querySelector("input, textarea, button");
-        if (firstField && !firstField.disabled) {
-            firstField.focus({ preventScroll: true });
-        }
-    }
+    ScoutTaskEditor.loadEditorPrerequisite(editor, task);
 }
 
 function saveTaskEditor(form) {
     const editor = form.closest("[data-task-editor]");
     const trigger = taskEditorTrigger(editor);
     if (!editor || !trigger) return;
-    if (editor.dataset.prerequisiteState !== "ready") return;
     const task = taskFromTrigger(trigger);
     if (!task) return;
-
-    task.label = form.elements.label.value.trim() || task.qid;
-    task.action = form.elements.action.value.trim() || task.action || "";
-    task.hint = form.elements.hint.value.trim() || null;
+    if (!ScoutTaskEditor.commitEditorForm(editor, task)) return;
 
     const card = editor.closest("li");
     if (card) {
@@ -1480,14 +1175,7 @@ function saveTaskEditor(form) {
         }
     }
 
-    trigger.setAttribute(
-        "aria-label",
-        `Edit task: ${task.taskType} for ${task.label || task.qid}`
-    );
-    editor.setAttribute(
-        "aria-label",
-        `Edit task: ${task.taskType} for ${task.label || task.qid}`
-    );
+    ScoutTaskEditor.syncAccessibleLabels(editor, trigger, task);
     saveFinderSnapshot();
     performCloseEditor(trigger, editor);
 }
@@ -1572,9 +1260,13 @@ window.addEventListener("popstate", function (event) {
                 "",
                 urlWithEditor(descriptor)
             );
-            showDiscardConfirmation(openTrigger, editor, {
-                source: "history-back"
-            });
+            ScoutTaskEditor.requestClose(
+                openTrigger,
+                editor,
+                taskFromTrigger(openTrigger),
+                { source: "history-back" },
+                closeEditorFromGuard
+            );
         } else if (editor) {
             closeTaskEditor(openTrigger, editor);
         }
@@ -1583,9 +1275,9 @@ window.addEventListener("popstate", function (event) {
 
 document.addEventListener("keydown", function (event) {
     if (event.key !== "Escape") return;
-    if (pendingEditorClose) {
+    if (ScoutTaskEditor.hasPendingDiscard()) {
         event.preventDefault();
-        continueEditing();
+        ScoutTaskEditor.continueEditing();
         return;
     }
     const openTrigger = document.querySelector(
@@ -1598,25 +1290,6 @@ document.addEventListener("keydown", function (event) {
     );
     requestCloseEditor(openTrigger, editor, { source: "escape" });
 });
-
-const discardOverlay = document.querySelector("[data-task-discard-overlay]");
-if (discardOverlay) {
-    discardOverlay.addEventListener("click", function (event) {
-        if (event.target === discardOverlay) continueEditing();
-    });
-    const continueButton = discardOverlay.querySelector(
-        "[data-task-discard-continue]"
-    );
-    if (continueButton) {
-        continueButton.addEventListener("click", continueEditing);
-    }
-    const discardButton = discardOverlay.querySelector(
-        "[data-task-discard-confirm]"
-    );
-    if (discardButton) {
-        discardButton.addEventListener("click", discardChanges);
-    }
-}
 
 // ================= PAGINATION =================
 async function fetchPageAtCursor(cursor, pushHistory) {

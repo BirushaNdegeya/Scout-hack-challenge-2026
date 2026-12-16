@@ -2501,3 +2501,19 @@ button.campaign-action:disabled { cursor: wait; }
         padding: 28px 18px;
     }
 }
+
+.task-detail-actions {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 6px;
+}
+
+.task-detail-edit-trigger {
+    text-decoration: none;
+}
+
+.task-detail-editor-mount .task-editor {
+    margin-top: 18px;
+}
