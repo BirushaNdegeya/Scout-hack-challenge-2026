@@ -5,14 +5,18 @@ editor opens. This page then filters the editor's public Wikidata contributions
 down to those items, keeping the history focused on Scout work.
 """
 
+import csv
 import hashlib
+import io
 import json
+from datetime import datetime
 
 import requests  # Kept module-level so existing tests can patch requests.get.
 from flask import (
     Blueprint,
     current_app,
     flash,
+    make_response,
     redirect,
     render_template,
     request,
@@ -21,14 +25,13 @@ from flask import (
 )
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from datetime import datetime
-
 from routes.auth import require_login
 from services.contributions import (
     WIKIDATA_API_URL,
     ContinuationExpiredError,
     _encode_title,
     fetch_contribution_page,
+    fetch_all_contributions,
 )
 from services.i18n import available_languages
 from services.preferences_service import (
@@ -321,4 +324,89 @@ def save_user_preferences():
         samesite="Lax",
     )
     flash("Preferences saved.", "success")
+    return response
+
+
+@contributions_routes.route("/contributions/export")
+@require_login
+def export_contributions():
+    """Export currently displayed contributions as CSV.
+
+    Uses the same filters as the contributions page (date range, task filter).
+    Returns CSV with escaped fields. Returns 404 if no rows to export.
+    """
+    user = session.get("user")
+    username = user.get("username", "")
+    visits = get_visit_map(username)
+
+    if not visits:
+        return "No contributions to export", 404
+
+    # Parse and validate date filters (same logic as contributions page)
+    start_date = _parse_iso_date(request.args.get("start_date"))
+    if start_date is None and request.args.get("start_date"):
+        return "Invalid start date. Use ISO 8601 format (e.g., 2024-01-15).", 400
+
+    end_date = _parse_iso_date(request.args.get("end_date"))
+    if end_date is None and request.args.get("end_date"):
+        return "Invalid end date. Use ISO 8601 format (e.g., 2024-01-15).", 400
+
+    start_iso = start_date.isoformat() if start_date else None
+    end_iso = end_date.isoformat() if end_date else None
+
+    try:
+        items = fetch_all_contributions(
+            username,
+            visits=visits,
+            start_date=start_iso,
+            end_date=end_iso,
+        )
+    except Exception as exc:
+        current_app.logger.warning(
+            "Could not load Wikidata contributions for export for %s: %s",
+            username,
+            exc,
+        )
+        return "Could not load contributions for export.", 500
+
+    if not items:
+        return "No contributions to export", 404
+
+    # Generate CSV
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    # Header
+    writer.writerow([
+        "Title",
+        "Page URL",
+        "Diff URL",
+        "Timestamp",
+        "Comment",
+        "Size",
+        "Size Diff",
+    ])
+
+    for item in items:
+        writer.writerow([
+            item["title"],
+            item["page_url"],
+            item["diff_url"],
+            item["timestamp"],
+            item["comment"],
+            item.get("size", ""),
+            item.get("sizediff", ""),
+        ])
+
+    csv_data = output.getvalue()
+    output.close()
+
+    # Stable filename: scout-contributions-<username>-<date>.csv
+    date_str = datetime.now().strftime("%Y%m%d")
+    safe_username = "".join(c for c in username if c.isalnum() or c in "-_")
+    filename = f"scout-contributions-{safe_username}-{date_str}.csv"
+
+    response = make_response(csv_data)
+    response.headers["Content-Type"] = "text/csv; charset=utf-8"
+    response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
     return response

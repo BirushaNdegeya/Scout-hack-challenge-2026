@@ -576,3 +576,168 @@ def test_clear_dates_link_removes_date_parameters(client, monkeypatch):
 
     assert 'href="/contributions"' in html
     assert "Clear dates" in html
+
+
+def test_export_contributions_requires_login(client):
+    response = client.get("/contributions/export")
+
+    assert response.status_code == 302
+    assert "/auth/login" in response.headers["Location"]
+    # The redirect goes to the main contributions page as the next target
+    assert "next=/contributions" in response.headers["Location"]
+
+
+def test_export_contributions_unavailable_without_scout_visits(client):
+    signed_in(client)
+
+    response = client.get("/contributions/export")
+
+    assert response.status_code == 404
+    assert b"No contributions to export" in response.data
+
+
+def test_export_contributions_returns_csv(client, monkeypatch):
+    record_visit("Example", "Q42", first_seen="2026-11-01T00:00:00+00:00")
+    signed_in(client)
+
+    def fake_fetch(username, visits=None, start_date=None, end_date=None):
+        return [
+            {
+                "title": "Q42",
+                "page_url": "https://www.wikidata.org/wiki/Q42",
+                "diff_url": "https://www.wikidata.org/wiki/Special:Diff/12345",
+                "timestamp": "23 Nov 2026, 15:51 UTC",
+                "comment": "Added statement",
+                "size": 1234,
+                "sizediff": 42,
+            }
+        ]
+
+    monkeypatch.setattr(
+        contributions_routes,
+        "fetch_all_contributions",
+        fake_fetch,
+    )
+
+    response = client.get("/contributions/export")
+
+    assert response.status_code == 200
+    assert response.headers["Content-Type"] == "text/csv; charset=utf-8"
+    assert "attachment; filename=" in response.headers["Content-Disposition"]
+    assert "scout-contributions-Example-" in response.headers["Content-Disposition"]
+    assert response.headers["Content-Disposition"].endswith(".csv\"")
+
+    # Check CSV content
+    csv_text = response.get_data(as_text=True)
+    lines = csv_text.strip().splitlines()
+    assert lines[0] == "Title,Page URL,Diff URL,Timestamp,Comment,Size,Size Diff"
+    assert "Q42" in lines[1]
+    assert "https://www.wikidata.org/wiki/Q42" in lines[1]
+    assert "https://www.wikidata.org/wiki/Special:Diff/12345" in lines[1]
+    assert "23 Nov 2026, 15:51 UTC" in lines[1]
+    assert "Added statement" in lines[1]
+    assert "1234" in lines[1]
+    assert "42" in lines[1]
+
+
+def test_export_contributions_with_date_filters(client, monkeypatch):
+    record_visit("Example", "Q42", first_seen="2026-11-01T00:00:00+00:00")
+    signed_in(client)
+
+    calls = []
+
+    def fake_fetch(username, visits=None, start_date=None, end_date=None):
+        calls.append((start_date, end_date))
+        return [
+            {
+                "title": "Q42",
+                "page_url": "https://www.wikidata.org/wiki/Q42",
+                "diff_url": "https://www.wikidata.org/wiki/Special:Diff/12345",
+                "timestamp": "23 Nov 2026, 15:51 UTC",
+                "comment": "Added statement",
+                "size": 1234,
+                "sizediff": 42,
+            }
+        ]
+
+    monkeypatch.setattr(
+        contributions_routes,
+        "fetch_all_contributions",
+        fake_fetch,
+    )
+
+    response = client.get("/contributions/export?start_date=2024-01-01&end_date=2024-12-31")
+
+    assert response.status_code == 200
+    assert len(calls) == 1
+    assert calls[0] == ("2024-01-01", "2024-12-31")
+
+
+def test_export_contributions_invalid_start_date(client):
+    record_visit("Example", "Q42", first_seen="2026-11-01T00:00:00+00:00")
+    signed_in(client)
+
+    response = client.get("/contributions/export?start_date=not-a-date")
+
+    assert response.status_code == 400
+    assert b"Invalid start date" in response.data
+
+
+def test_export_contributions_invalid_end_date(client):
+    record_visit("Example", "Q42", first_seen="2026-11-01T00:00:00+00:00")
+    signed_in(client)
+
+    response = client.get("/contributions/export?end_date=not-a-date")
+
+    assert response.status_code == 400
+    assert b"Invalid end date" in response.data
+
+
+def test_export_contributions_empty_result(client, monkeypatch):
+    record_visit("Example", "Q42", first_seen="2026-11-01T00:00:00+00:00")
+    signed_in(client)
+
+    def fake_fetch(username, visits=None, start_date=None, end_date=None):
+        return []
+
+    monkeypatch.setattr(
+        contributions_routes,
+        "fetch_all_contributions",
+        fake_fetch,
+    )
+
+    response = client.get("/contributions/export")
+
+    assert response.status_code == 404
+    assert b"No contributions to export" in response.data
+
+
+def test_export_contributions_escapes_fields(client, monkeypatch):
+    record_visit("Example", "Q42", first_seen="2026-11-01T00:00:00+00:00")
+    signed_in(client)
+
+    def fake_fetch(username, visits=None, start_date=None, end_date=None):
+        return [
+            {
+                "title": "Q42",
+                "page_url": "https://www.wikidata.org/wiki/Q42",
+                "diff_url": "https://www.wikidata.org/wiki/Special:Diff/12345",
+                "timestamp": "23 Nov 2026, 15:51 UTC",
+                "comment": 'Comment with "quotes" and\nnewline',
+                "size": 1234,
+                "sizediff": 42,
+            }
+        ]
+
+    monkeypatch.setattr(
+        contributions_routes,
+        "fetch_all_contributions",
+        fake_fetch,
+    )
+
+    response = client.get("/contributions/export")
+
+    assert response.status_code == 200
+    csv_text = response.get_data(as_text=True)
+    # CSV should properly escape quotes and newlines
+    assert '""quotes""' in csv_text or '"Comment with ""quotes"" and\nnewline"' in csv_text
