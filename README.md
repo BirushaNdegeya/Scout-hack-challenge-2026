@@ -73,12 +73,18 @@ implemented.
 Task dictionaries are validated by `services/task_schema.py` before cache
 writes, after cache reads, and before finder or preview results reach templates.
 Required fields are `qid`, `label`, `country`, `topic`, `taskType`, `message`,
-`action`, `property`, `wikidataUrl`, and `difficulty`; `hint`, `fetchedAt`, and
-the single-value `genre` edit field are optional. Malformed tasks raise
-`TaskSchemaError` naming the task and every missing or invalid field.
+`action`, `property`, `wikidataUrl`, and `difficulty`; `hint`, `fetchedAt`,
+`language`, and the single-value `genre` edit field are optional. Malformed
+tasks raise `TaskSchemaError` naming the task and every missing or invalid
+field. Description tasks carry the exact target `language` code from the
+property catalog (for example `en`); cached tasks persist that metadata in the
+`tasks.language` column.
 Inline task editing on the task finder and task detail page uses the shared
-task-type editor registry in `static/task-editor.js`. For `missing_genre`, the
-MVP form accepts one genre value per save as a scalar `genre` string; see
+task-type editor registry in `static/task-editor.js`. The `missing_description`
+form displays the target language from task metadata, explains when it differs
+from the English Scout interface, and submits the description with that exact
+language code. For `missing_genre`, the MVP form accepts one genre value per
+save as a scalar `genre` string; see
 [Missing-genre inline editor](docs/missing-genre-editor.md) for the decision,
 rationale, and payload contract.
 Discovery worker cycles record structured metrics in the `discovery_metrics`

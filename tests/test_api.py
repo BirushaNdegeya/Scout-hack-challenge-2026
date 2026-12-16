@@ -1064,6 +1064,17 @@ def test_task_detail_shows_catalog_guidance_and_wikidata_link(client):
     assert b"Musicians" in response.data
 
 
+def test_task_detail_exposes_description_language_to_editor(client):
+    response = client.get(
+        "/tasks/Q42/missing_description?label=Nigerian%20Writer"
+    )
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert '"language": "en"' in html
+    assert "language: rawTask.language" in html
+
+
 def test_task_detail_reuses_shared_inline_editor(client):
     response = client.get(
         "/tasks/Q42/missing_reference"

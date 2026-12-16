@@ -6,6 +6,7 @@ from services.property_catalog import (
     get_topic,
     property_applies_to_topic,
 )
+from services.task_types import get_language
 
 
 class TaskDetail(TypedDict):
@@ -19,6 +20,7 @@ class TaskDetail(TypedDict):
     explanation: str
     action: str
     hint: Optional[str]
+    language: Optional[str]
     difficulty: str
     wikidata_url: str
 
@@ -77,6 +79,7 @@ def build_task_detail(
         "explanation": task_definition.description,
         "action": task_definition.action,
         "hint": task_definition.hint,
+        "language": get_language(task_definition.key),
         "difficulty": task_definition.difficulty,
         "wikidata_url": f"https://www.wikidata.org/wiki/{qid}",
     }

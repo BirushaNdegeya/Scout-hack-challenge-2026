@@ -7,7 +7,7 @@
     <title>{{ task.label }} — Scout task details</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="/static/style.css?v=18">
+    <link rel="stylesheet" href="/static/style.css?v=19">
 </head>
 <body>
 <header class="site-header">
@@ -98,6 +98,7 @@
         wikidataUrl: rawTask.wikidata_url,
         difficulty: rawTask.difficulty,
         hint: rawTask.hint || "",
+        language: rawTask.language || "",
         fetchedAt: null
     };
 

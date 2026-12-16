@@ -117,6 +117,37 @@ def test_missing_genre_payload_accepts_single_genre_only():
         )
 
 
+@pytest.mark.parametrize(
+    "invalid_language",
+    [["en"], "", "   ", 42],
+)
+def test_task_language_metadata_accepts_non_empty_string_or_null(
+    invalid_language,
+):
+    french = make_task(
+        taskType="missing_description",
+        language="fr",
+    )
+    assert validate_task(french) is french
+
+    cleared = make_task(
+        taskType="missing_description",
+        language=None,
+    )
+    assert validate_task(cleared) is cleared
+
+    with pytest.raises(
+        TaskSchemaError,
+        match="language must be a non-empty string or null",
+    ):
+        validate_task(
+            make_task(
+                taskType="missing_description",
+                language=invalid_language,
+            )
+        )
+
+
 def test_build_tasks_validates_generated_tasks_and_sparql_bindings():
     data = [{
         "item": {"value": "http://www.wikidata.org/entity/Q1"},

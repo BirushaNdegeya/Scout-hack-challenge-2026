@@ -15,6 +15,62 @@
         }[ch]));
     }
 
+    function normalizeLanguageCode(value) {
+        if (typeof value !== "string") return "";
+        return value.trim();
+    }
+
+    function taskLanguageCode(task) {
+        if (!task || typeof task !== "object") return "";
+        return normalizeLanguageCode(
+            task.language ?? task.languageCode ?? task.descriptionLanguage
+        );
+    }
+
+    function languageName(code) {
+        const normalized = normalizeLanguageCode(code);
+        if (!normalized) return "";
+        try {
+            if (typeof Intl !== "undefined" && Intl.DisplayNames) {
+                const displayNames = new Intl.DisplayNames(["en"], {
+                    type: "language"
+                });
+                const name = displayNames.of(normalized);
+                if (
+                    typeof name === "string" &&
+                    name &&
+                    name.toLowerCase() !== normalized.toLowerCase()
+                ) {
+                    return name;
+                }
+            }
+        } catch (error) {
+            // Fall back to the exact language code when no name is available.
+        }
+        return normalized;
+    }
+
+    function languageDisplayLabel(code) {
+        const normalized = normalizeLanguageCode(code);
+        if (!normalized) return "";
+        const name = languageName(normalized);
+        return (
+            name && name.toLowerCase() !== normalized.toLowerCase()
+                ? `${name} (${normalized})`
+                : normalized
+        );
+    }
+
+    function interfaceLanguageCode() {
+        const documentElement = (
+            global.document && global.document.documentElement
+        );
+        const lang = documentElement
+            ? documentElement.getAttribute("lang")
+            : "";
+        return normalizeLanguageCode(lang || "en") || "en";
+    }
+
     function taskRequiresEntityData(task) {
         const registration = getTaskTypeEditor(task && task.taskType);
         return Boolean(registration && registration.requiresEntityData);
@@ -202,12 +258,36 @@
             missing_description: {
                 label: "Description",
                 form: {
-                    fields: createCommonTaskFields(
-                        "Tell editors what the description should say and " +
-                        "which facts it should reflect."
-                    )
+                    fields: [
+                        {
+                            name: "language",
+                            label: "Description language",
+                            type: "language",
+                            required: false,
+                            help: (
+                                "Wikidata descriptions are stored per " +
+                                "language. The target language shown here " +
+                                "comes from the task metadata."
+                            )
+                        },
+                        ...createCommonTaskFields(
+                            "Tell editors what the description should say " +
+                            "and which facts it should reflect."
+                        )
+                    ]
                 },
-                buildPayload: createTaskPayloadBuilder("missing_description"),
+                buildPayload: function buildDescriptionPayload(task, values) {
+                    const basePayload = createTaskPayloadBuilder(
+                        "missing_description"
+                    )(task, values);
+                    const language = taskLanguageCode(task);
+                    // Submit using the exact target language from task
+                    // metadata rather than assuming the interface language.
+                    return {
+                        ...basePayload,
+                        language: language || null
+                    };
+                },
                 successMessage: task => (
                     `Description task guidance saved for ${task.qid}.`
                 )
@@ -298,7 +378,9 @@
         return registration.form.fields.map(field => {
             let value = "";
             if (task) {
-                if (
+                if (field.type === "language") {
+                    value = taskLanguageCode(task);
+                } else if (
                     field.name === "statement" &&
                     task.statementId !== undefined
                 ) {
@@ -314,6 +396,49 @@
                     : (field.value || "")
             };
         });
+    }
+
+    function renderLanguageField(field, fieldId, classes, prerequisiteAttrs) {
+        const labelId = `${fieldId}-label`;
+        const helpId = field.help ? `${fieldId}-help` : "";
+        const help = field.help
+            ? `<p class="task-editor-field-help" id="${helpId}">` +
+              `${escapeHtml(field.help)}</p>`
+            : "";
+        const code = normalizeLanguageCode(field.value);
+        if (!code) {
+            return `
+            <div class="${classes.join(" ")} task-editor-language-field" data-task-editor-field="${escapeHtml(field.name)}"${prerequisiteAttrs}>
+                <p class="task-editor-language-label" id="${labelId}">${escapeHtml(field.label)}</p>
+                <div class="task-editor-language task-editor-language-missing" role="group" aria-labelledby="${labelId}" data-task-editor-language data-language-code="">
+                    <p data-task-editor-language-missing>Language not specified in task metadata.</p>
+                </div>
+                ${help}
+            </div>`;
+        }
+        const name = languageName(code);
+        const displayLabel = languageDisplayLabel(code);
+        const interfaceCode = interfaceLanguageCode();
+        const interfaceLabel = languageDisplayLabel(interfaceCode);
+        const differs = (
+            code.toLowerCase() !== interfaceCode.toLowerCase()
+        );
+        const mismatch = differs
+            ? `<p class="task-editor-language-mismatch" data-task-editor-language-mismatch>The Scout interface is in ${escapeHtml(interfaceLabel)}, which differs from the description language ${escapeHtml(displayLabel)}.</p>`
+            : "";
+        return `
+            <div class="${classes.join(" ")} task-editor-language-field" data-task-editor-field="${escapeHtml(field.name)}"${prerequisiteAttrs}>
+                <p class="task-editor-language-label" id="${labelId}">${escapeHtml(field.label)}</p>
+                <div class="task-editor-language" role="group" aria-labelledby="${labelId}" data-task-editor-language data-language-code="${escapeHtml(code)}">
+                    <p class="task-editor-language-value">
+                        <strong data-task-editor-language-name>${escapeHtml(name)}</strong>
+                        <code class="task-editor-language-code" data-task-editor-language-code>${escapeHtml(code)}</code>
+                    </p>
+                    <p class="task-editor-language-guidance" data-task-editor-language-guidance>This description will be saved in ${escapeHtml(displayLabel)} using language code <code>${escapeHtml(code)}</code>.</p>
+                    ${mismatch}
+                </div>
+                ${help}
+            </div>`;
     }
 
     function renderFormField(field, editorAttrId) {
@@ -337,6 +462,14 @@
         const prerequisiteAttrs = field.prerequisite
             ? " data-task-editor-prerequisite hidden"
             : "";
+        if (field.type === "language") {
+            return renderLanguageField(
+                field,
+                fieldId,
+                classes,
+                prerequisiteAttrs
+            );
+        }
         let control;
         if (field.type === "textarea") {
             control = (

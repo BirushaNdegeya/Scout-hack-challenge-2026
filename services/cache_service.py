@@ -16,7 +16,7 @@ from services.task_schema import (
     validate_task,
     validate_tasks,
 )
-from services.task_types import get_hint
+from services.task_types import get_hint, get_language
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +33,14 @@ BACKGROUND_REQUEST_PRIORITY = 0
 
 def _now_iso():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _task_language(task):
+    """Return explicit task language metadata, else the catalog language."""
+    language = task.get("language")
+    if isinstance(language, str) and language.strip():
+        return language.strip()
+    return get_language(task.get("taskType") or "")
 
 
 # ================= SAVE TASKS =================
@@ -62,11 +70,12 @@ def save_tasks(tasks, fetched_at=None):
             property,
             difficulty,
             wikidata_url,
+            language,
             fetched_at,
             discovered_at,
             resolved_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
         ON CONFLICT(qid, task_type) DO UPDATE SET
             label = excluded.label,
             country = excluded.country,
@@ -76,6 +85,7 @@ def save_tasks(tasks, fetched_at=None):
             property = excluded.property,
             difficulty = excluded.difficulty,
             wikidata_url = excluded.wikidata_url,
+            language = excluded.language,
             fetched_at = excluded.fetched_at,
             resolved_at = NULL
         """, (
@@ -89,6 +99,7 @@ def save_tasks(tasks, fetched_at=None):
             task["property"],
             task["difficulty"],
             task["wikidataUrl"],
+            _task_language(task),
             fetched_at,
             fetched_at
         ))
@@ -118,6 +129,7 @@ def get_cached_tasks(country, topic, task_type, difficulty=None, limit=20, offse
         property,
         difficulty,
         wikidata_url,
+        language,
         fetched_at
     FROM tasks
     WHERE country = ?
@@ -186,9 +198,9 @@ def replace_combo_tasks(tasks, country, topic, task_type, fetched_at=None):
         cursor.execute("""
         INSERT OR IGNORE INTO tasks (
             qid, label, country, topic, task_type, message, action,
-            property, difficulty, wikidata_url, fetched_at
+            property, difficulty, wikidata_url, language, fetched_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             task["qid"],
             task["label"],
@@ -200,6 +212,7 @@ def replace_combo_tasks(tasks, country, topic, task_type, fetched_at=None):
             task["property"],
             task["difficulty"],
             task["wikidataUrl"],
+            _task_language(task),
             fetched_at
         ))
 
@@ -355,8 +368,8 @@ def get_pool_page(combo_key, cursor=None, limit=20, difficulty=None):
     conn = get_connection()
     rows = conn.execute(f"""
     SELECT t.qid, t.label, t.country, t.topic, t.task_type, t.message,
-           t.action, t.property, t.difficulty, t.wikidata_url, t.fetched_at,
-           ct.task_id, ct.discovered_at
+           t.action, t.property, t.difficulty, t.wikidata_url, t.language,
+           t.fetched_at, ct.task_id, ct.discovered_at
     FROM combo_tasks ct
     JOIN tasks t ON t.id = ct.task_id
     WHERE ct.combo_key = ?
@@ -743,6 +756,9 @@ def assert_task_pool_integrity(db_path=None):
 
 
 def _row_to_task(row):
+    language = row["language"]
+    if not (isinstance(language, str) and language.strip()):
+        language = get_language(row["task_type"])
     task = {
         "qid": row["qid"],
         "label": row["label"],
@@ -757,6 +773,10 @@ def _row_to_task(row):
         "hint": get_hint(row["task_type"]),
         "fetchedAt": row["fetched_at"],
     }
+    if language:
+        task["language"] = (
+            language.strip() if isinstance(language, str) else language
+        )
     return validate_task(
         task,
         context=f"Cached task {row['qid']} / {row['task_type']}",

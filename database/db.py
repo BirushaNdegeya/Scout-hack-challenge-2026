@@ -201,6 +201,7 @@ def ensure_schema():
         property TEXT,
         difficulty TEXT,
         wikidata_url TEXT,
+        language TEXT,
         fetched_at TEXT,
         discovered_at TEXT,
         resolved_at TEXT,
@@ -215,7 +216,7 @@ def ensure_schema():
         logger.info("Migrating tasks table: adding fetched_at column")
         cursor.execute("ALTER TABLE tasks ADD COLUMN fetched_at TEXT")
 
-    for column in ("discovered_at", "resolved_at"):
+    for column in ("discovered_at", "resolved_at", "language"):
         if column not in columns:
             logger.info("Migrating tasks table: adding %s column", column)
             cursor.execute(f"ALTER TABLE tasks ADD COLUMN {column} TEXT")

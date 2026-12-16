@@ -27,6 +27,9 @@ OPTIONAL_TASK_FIELDS = (
     # Single-value missing_genre edit payload field (MVP decision); arrays
     # such as ``genres`` are not part of the contract.
     "genre",
+    # Exact target language code for language-specific tasks such as
+    # missing_description, supplied from task metadata.
+    "language",
 )
 TASK_FIELDS = REQUIRED_TASK_FIELDS + OPTIONAL_TASK_FIELDS
 
@@ -83,7 +86,14 @@ def validate_task(task, *, context=None):
     for field in OPTIONAL_TASK_FIELDS:
         if field in task:
             value = task[field]
-            if value is not None and not isinstance(value, str):
+            if field == "language":
+                if value is not None and (
+                    not isinstance(value, str) or not value.strip()
+                ):
+                    invalid.append(
+                        "language must be a non-empty string or null"
+                    )
+            elif value is not None and not isinstance(value, str):
                 invalid.append(f"{field} must be a string or null")
 
     if invalid:
