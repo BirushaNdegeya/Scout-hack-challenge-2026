@@ -5,6 +5,61 @@
     const ENTITY_PROPERTY_BY_TASK_TYPE = {
         missing_reference: "P27"
     };
+    const COMMON_TASK_FIELDS = [
+        {
+            name: "label",
+            label: "Task label",
+            type: "text",
+            required: true,
+            help: "Shown as the task title in results."
+        },
+        {
+            name: "action",
+            label: "What to do",
+            type: "textarea",
+            rows: 2,
+            required: true,
+            help: "Guidance shown to editors working on this task."
+        },
+        {
+            name: "hint",
+            label: "Where to look",
+            type: "textarea",
+            rows: 2,
+            required: false,
+            help: "Optional suggestions for finding a reliable source."
+        }
+    ];
+    const TASK_FORM_PROFILES = {
+        missing_birthdate: {
+            fields: [
+                COMMON_TASK_FIELDS[0],
+                {
+                    ...COMMON_TASK_FIELDS[1],
+                    help: (
+                        "Tell editors which birth date to add and that it " +
+                        "needs a reliable source."
+                    )
+                },
+                COMMON_TASK_FIELDS[2]
+            ]
+        },
+        missing_reference: {
+            fields: [
+                {
+                    name: "statement",
+                    label: "Statement to reference",
+                    type: "select",
+                    required: true,
+                    prerequisite: true,
+                    help: "Select the statement that should receive the reference.",
+                    requiredMessage: "Select a statement to reference."
+                },
+                ...COMMON_TASK_FIELDS
+            ]
+        }
+    };
+    const DEFAULT_TASK_FORM_PROFILE = { fields: COMMON_TASK_FIELDS };
 
     let pendingClose = null;
 
@@ -20,6 +75,100 @@
 
     function taskRequiresEntityData(task) {
         return Boolean(task && ENTITY_DATA_TASK_TYPES.has(task.taskType));
+    }
+
+    function formProfileForTask(task) {
+        if (
+            task &&
+            Object.prototype.hasOwnProperty.call(
+                TASK_FORM_PROFILES,
+                task.taskType
+            )
+        ) {
+            return TASK_FORM_PROFILES[task.taskType];
+        }
+        return DEFAULT_TASK_FORM_PROFILE;
+    }
+
+    function formFieldsForTask(task) {
+        const values = {
+            label: task ? (task.label || "") : "",
+            action: task ? (task.action || "") : "",
+            hint: task ? (task.hint || "") : "",
+            statement: ""
+        };
+        return formProfileForTask(task).fields.map(field => ({
+            ...field,
+            value: values[field.name] || ""
+        }));
+    }
+
+    function renderFormField(field, editorAttrId) {
+        const fieldId = `${editorAttrId}-${field.name}`;
+        const helpId = field.help ? `${fieldId}-help` : "";
+        const errorId = `${fieldId}-error`;
+        const describedBy = [helpId, errorId].filter(Boolean).join(" ");
+        const required = Boolean(field.required);
+        const requiredMarkup = required
+            ? ' <span class="task-editor-required" aria-hidden="true">*</span>' +
+              '<span class="sr-only"> (required)</span>'
+            : "";
+        const requiredAttrs = required
+            ? ' required aria-required="true"'
+            : "";
+        const describedAttrs = describedBy
+            ? ` aria-describedby="${describedBy}"`
+            : "";
+        const classes = ["task-editor-field"];
+        if (field.prerequisite) classes.push("task-editor-prerequisite");
+        const prerequisiteAttrs = field.prerequisite
+            ? " data-task-editor-prerequisite hidden"
+            : "";
+        let control;
+        if (field.type === "textarea") {
+            control = (
+                `<textarea id="${fieldId}" name="${field.name}" ` +
+                `rows="${field.rows || 2}"${requiredAttrs}${describedAttrs}>` +
+                `${escapeHtml(field.value)}</textarea>`
+            );
+        } else if (field.type === "select") {
+            control = (
+                `<select id="${fieldId}" name="${field.name}" ` +
+                `data-task-editor-statement${requiredAttrs}${describedAttrs}>` +
+                "</select>"
+            );
+        } else {
+            control = (
+                `<input id="${fieldId}" name="${field.name}" type="text" ` +
+                `value="${escapeHtml(field.value)}"${requiredAttrs}` +
+                `${describedAttrs}>`
+            );
+        }
+        const help = field.help
+            ? `<p class="task-editor-field-help" id="${helpId}">` +
+              `${escapeHtml(field.help)}</p>`
+            : "";
+        return `
+            <div class="${classes.join(" ")}" data-task-editor-field="${escapeHtml(field.name)}"${prerequisiteAttrs}>
+                <label for="${fieldId}">${escapeHtml(field.label)}${requiredMarkup}</label>
+                ${control}
+                ${help}
+                <p class="task-editor-field-error" id="${errorId}" data-field-error="${escapeHtml(field.name)}" role="alert" hidden></p>
+            </div>`;
+    }
+
+    function renderFormScaffold(task, editorAttrId) {
+        const requiresPrerequisite = taskRequiresEntityData(task);
+        const fields = formFieldsForTask(task);
+        return `
+                <form class="task-editor-form" data-task-editor-form data-submitting="false" novalidate${requiresPrerequisite ? " hidden" : ""}>
+                    <div class="task-editor-validation" data-task-editor-validation role="alert" aria-live="assertive" tabindex="-1" hidden></div>
+                    ${fields.map(field => renderFormField(field, editorAttrId)).join("")}
+                    <div class="task-editor-actions">
+                        <button type="submit" class="btn-primary task-editor-save" data-task-editor-submit>Save changes</button>
+                        <button type="button" class="task-editor-cancel" data-task-editor-cancel>Cancel</button>
+                    </div>
+                </form>`;
     }
 
     function editorId(task) {
@@ -49,7 +198,6 @@
 
     function editorMarkup(task, options = {}) {
         const editorIdValue = options.editorId || editorId(task);
-        const requiresPrerequisite = taskRequiresEntityData(task);
         const label = escapeHtml(task.label || task.qid);
         const taskType = escapeHtml(task.taskType);
         const editorAttrId = escapeHtml(editorIdValue);
@@ -68,29 +216,7 @@
                     <p data-task-editor-error-message>Could not load current Wikidata data for this task.</p>
                     <button type="button" class="task-editor-retry" data-task-editor-retry>Retry</button>
                 </div>
-                <div class="task-editor-prerequisite" data-task-editor-prerequisite hidden>
-                    <label for="${editorAttrId}-statement">Statement to reference</label>
-                    <select id="${editorAttrId}-statement" name="statement" data-task-editor-statement></select>
-                    <p class="task-editor-field-help">Select the statement that should receive the reference.</p>
-                </div>
-                <form class="task-editor-form" data-task-editor-form${requiresPrerequisite ? " hidden" : ""}>
-                    <div class="task-editor-field">
-                        <label for="${editorAttrId}-label">Task label</label>
-                        <input id="${editorAttrId}-label" name="label" type="text" value="${escapeHtml(task.label || "")}">
-                    </div>
-                    <div class="task-editor-field">
-                        <label for="${editorAttrId}-action">What to do</label>
-                        <textarea id="${editorAttrId}-action" name="action" rows="2">${escapeHtml(task.action || "")}</textarea>
-                    </div>
-                    <div class="task-editor-field">
-                        <label for="${editorAttrId}-hint">Where to look</label>
-                        <textarea id="${editorAttrId}-hint" name="hint" rows="2">${escapeHtml(task.hint || "")}</textarea>
-                    </div>
-                    <div class="task-editor-actions">
-                        <button type="submit" class="btn-primary task-editor-save">Save changes</button>
-                        <button type="button" class="task-editor-cancel" data-task-editor-cancel>Cancel</button>
-                    </div>
-                </form>
+                ${renderFormScaffold(task, editorAttrId)}
             </section>`;
     }
 
@@ -143,24 +269,148 @@
     function isEditorDirty(editor, task) {
         const form = editorForm(editor);
         if (!form || !task) return false;
-        return (
-            form.elements.label.value !== (task.label || "") ||
-            form.elements.action.value !== (task.action || "") ||
-            form.elements.hint.value !== (task.hint || "")
-        );
+        return ["label", "action", "hint"].some(name => {
+            const control = form.elements[name];
+            return Boolean(control) && control.value !== (task[name] || "");
+        });
     }
 
     function syncEditorFields(editor, task) {
         const form = editorForm(editor);
         if (!form || !task) return;
-        form.elements.label.value = task.label || "";
-        form.elements.action.value = task.action || "";
-        form.elements.hint.value = task.hint || "";
+        ["label", "action", "hint"].forEach(name => {
+            const control = form.elements[name];
+            if (control) control.value = task[name] || "";
+        });
+    }
+
+    function clearEditorValidation(editor) {
+        const summary = editor ? editor.querySelector(
+            "[data-task-editor-validation]"
+        ) : null;
+        if (summary) {
+            summary.hidden = true;
+            summary.replaceChildren();
+        }
+        if (!editor) return;
+        Array.from(
+            editor.querySelectorAll("[data-task-editor-field]")
+        ).forEach(field => {
+            field.classList.remove("is-invalid");
+            const error = field.querySelector("[data-field-error]");
+            if (error) {
+                error.hidden = true;
+                error.textContent = "";
+            }
+            const control = field.querySelector("input, textarea, select");
+            if (control) control.removeAttribute("aria-invalid");
+        });
+    }
+
+    function setFieldValidationError(editor, field, message) {
+        const wrapper = editor.querySelector(
+            `[data-task-editor-field="${field.name}"]`
+        );
+        if (!wrapper) return;
+        wrapper.classList.add("is-invalid");
+        const control = wrapper.querySelector("input, textarea, select");
+        if (control) control.setAttribute("aria-invalid", "true");
+        const error = wrapper.querySelector("[data-field-error]");
+        if (error) {
+            error.textContent = message;
+            error.hidden = false;
+        }
+    }
+
+    function validateEditorForm(editor, task) {
+        clearEditorValidation(editor);
+        const form = editorForm(editor);
+        if (!form) return false;
+        const fields = formFieldsForTask(task || {
+            taskType: editor.dataset.taskType || ""
+        });
+        const messages = [];
+        fields.forEach(field => {
+            if (!field.required) return;
+            const control = form.elements[field.name];
+            if (!control) return;
+            if (!String(control.value || "").trim()) {
+                const message = (
+                    field.requiredMessage || `${field.label} is required.`
+                );
+                setFieldValidationError(editor, field, message);
+                messages.push(message);
+            }
+        });
+        if (!messages.length) return true;
+        const summary = editor.querySelector("[data-task-editor-validation]");
+        if (summary) {
+            summary.replaceChildren();
+            const intro = document.createElement("p");
+            intro.textContent = "Please fix the following before saving:";
+            summary.appendChild(intro);
+            const list = document.createElement("ul");
+            messages.forEach(message => {
+                const item = document.createElement("li");
+                item.textContent = message;
+                list.appendChild(item);
+            });
+            summary.appendChild(list);
+            summary.hidden = false;
+            summary.focus({ preventScroll: true });
+        }
+        return false;
+    }
+
+    function setEditorSubmitting(editor, submitting) {
+        const value = submitting ? "true" : "false";
+        editor.dataset.submitting = value;
+        const form = editorForm(editor);
+        if (!form) return;
+        form.dataset.submitting = value;
+        form.setAttribute("aria-busy", submitting ? "true" : "false");
+        const submitButton = form.querySelector(
+            "[data-task-editor-submit]"
+        );
+        if (submitButton) {
+            submitButton.disabled = (
+                submitting || editor.dataset.prerequisiteState !== "ready"
+            );
+            submitButton.textContent = submitting ? "Saving…" : "Save changes";
+            submitButton.setAttribute(
+                "aria-busy",
+                submitting ? "true" : "false"
+            );
+        }
+    }
+
+    function clearFieldError(control) {
+        if (!control || !control.closest) return;
+        const field = control.closest("[data-task-editor-field]");
+        if (!field) return;
+        field.classList.remove("is-invalid");
+        const error = field.querySelector("[data-field-error]");
+        if (error) {
+            error.hidden = true;
+            error.textContent = "";
+        }
+        control.removeAttribute("aria-invalid");
+        const form = control.form;
+        if (form && !form.querySelector("[data-task-editor-field].is-invalid")) {
+            const summary = form.querySelector(
+                "[data-task-editor-validation]"
+            );
+            if (summary) {
+                summary.hidden = true;
+                summary.replaceChildren();
+            }
+        }
     }
 
     function focusFirstEditorField(editor) {
         const field = editor.querySelector(
-            "[data-task-editor-statement]:not([disabled]), input, textarea, button"
+            "[data-task-editor-statement]:not([disabled]), " +
+            "input, textarea, [data-task-editor-submit]"
         );
         if (field && !field.disabled && !field.hidden) {
             field.focus({ preventScroll: true });
@@ -213,6 +463,7 @@
         if (prerequisite) {
             prerequisite.hidden = !(state === "ready" && required);
         }
+        setEditorSubmitting(editor, false);
         editor.setAttribute(
             "aria-busy",
             state === "loading" ? "true" : "false"
@@ -280,6 +531,7 @@
 
     function loadEditorPrerequisite(editor, task, options = {}) {
         if (!editor || !task) return Promise.resolve(false);
+        clearEditorValidation(editor);
         const required = taskRequiresEntityData(task);
         setPrerequisiteState(editor, required ? "loading" : "ready", required);
         if (!required) {
@@ -377,16 +629,22 @@
     }
 
     function readEditorValues(form) {
+        const value = name => (
+            form.elements[name] ? form.elements[name].value.trim() : ""
+        );
         return {
-            label: form.elements.label.value.trim(),
-            action: form.elements.action.value.trim(),
-            hint: form.elements.hint.value.trim() || null
+            label: value("label"),
+            action: value("action"),
+            hint: value("hint") || null
         };
     }
 
     function commitEditorForm(editor, task) {
         if (!editor || !task) return false;
+        if (editor.dataset.submitting === "true") return false;
         if (editor.dataset.prerequisiteState !== "ready") return false;
+        if (!validateEditorForm(editor, task)) return false;
+        setEditorSubmitting(editor, true);
         const form = editorForm(editor);
         if (!form) return false;
         const values = readEditorValues(form);
@@ -528,6 +786,14 @@
             }
         });
 
+        container.addEventListener("input", function (event) {
+            clearFieldError(event.target);
+        });
+
+        container.addEventListener("change", function (event) {
+            clearFieldError(event.target);
+        });
+
         container.addEventListener("submit", function (event) {
             const form = event.target.closest("[data-task-editor-form]");
             if (!form) return;
@@ -567,6 +833,13 @@
         editorId,
         triggerMarkup,
         editorMarkup,
+        formProfileForTask,
+        formFieldsForTask,
+        renderFormScaffold,
+        validateEditorForm,
+        clearEditorValidation,
+        clearFieldError,
+        setEditorSubmitting,
         ensureOverlay,
         isEditorDirty,
         syncEditorFields,

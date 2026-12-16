@@ -1707,6 +1707,42 @@ button.campaign-action:disabled { cursor: wait; }
 
 .task-editor-field textarea { resize: vertical; }
 
+.task-editor-required {
+    color: var(--accent-dark);
+    font-weight: 600;
+}
+
+.task-editor-field.is-invalid input,
+.task-editor-field.is-invalid textarea,
+.task-editor-field.is-invalid select {
+    border-color: var(--accent);
+}
+
+.task-editor-field-error {
+    color: var(--accent-dark);
+    font-size: 12.5px;
+    margin: 2px 0 0;
+}
+
+.task-editor-field-error[hidden] { display: none; }
+
+.task-editor-validation {
+    background: var(--accent-soft);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    color: var(--accent-dark);
+    padding: 10px 12px;
+}
+
+.task-editor-validation[hidden] { display: none; }
+
+.task-editor-validation p { margin: 0 0 6px; }
+
+.task-editor-validation ul {
+    margin: 0;
+    padding-left: 20px;
+}
+
 .task-editor-actions {
     align-items: center;
     display: flex;
