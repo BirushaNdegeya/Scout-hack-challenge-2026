@@ -27,6 +27,7 @@ CAMPAIGN_COLUMNS = {
     "country",
     "geographic_scope",
     "topic",
+    "event",
     "start_date",
     "end_date",
     "status",
@@ -340,7 +341,10 @@ def test_rollback_reverses_applied_migrations_and_can_reapply(tmp_path):
 
     rolled_back = rollback_to(db_path, "002_campaign_publication_history")
 
-    assert rolled_back == ["003_campaign_analytics_daily"]
+    assert rolled_back == [
+        "004_campaign_event",
+        "003_campaign_analytics_daily",
+    ]
     with _connect(db_path) as conn:
         assert "campaign_analytics_daily" not in _table_names(conn)
         assert "idx_campaign_analytics_retention" not in _index_names(conn)
@@ -366,6 +370,9 @@ def test_rollback_reverses_applied_migrations_and_can_reapply(tmp_path):
     with _connect(db_path) as conn:
         assert CAMPAIGN_TABLES <= _table_names(conn)
 
+    assert rollback_migration(db_path, "004_campaign_event") == [
+        "004_campaign_event"
+    ]
     assert rollback_migration(db_path, "003_campaign_analytics_daily") == [
         "003_campaign_analytics_daily"
     ]

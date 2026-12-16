@@ -206,6 +206,7 @@ async function showCampaigns() {
                         <div><dt>Country or region</dt><dd>${escapeHtml(campaign.country_label || campaign.country)}</dd></div>
                         <div><dt>Geographic scope</dt><dd>${escapeHtml(campaign.geographic_scope)}</dd></div>
                         <div><dt>Topic</dt><dd>${escapeHtml(campaign.topic.replace(/_/g, " "))}</dd></div>
+                        ${campaign.event ? `<div><dt>Event</dt><dd>${escapeHtml(campaign.event)}</dd></div>` : ""}
                     </dl>
                     ${activity}
                     <div class="campaign-task-types">

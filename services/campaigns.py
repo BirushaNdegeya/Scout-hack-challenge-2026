@@ -30,6 +30,7 @@ CAMPAIGN_TEXT_FIELD_LIMITS = {
     "topic": 80,
 }
 CAMPAIGN_ACTIVITY_WINDOW_DAYS = 90
+MAX_CAMPAIGN_EVENT_LENGTH = 120
 CAMPAIGN_ACTIVITY_VISIT_LIMIT = 500
 CAMPAIGN_ACTIVITY_CONTRIBUTION_LIMIT = PAGE_LIMIT * MAX_PAGES
 MAX_CAMPAIGN_TASK_PREVIEW = 5
@@ -82,7 +83,7 @@ def get_campaigns(status=None, search=None, include_unpublished=False):
         rows = conn.execute(
             f"""
             SELECT c.id, c.name, c.description, c.country, c.geographic_scope,
-                   c.topic, c.start_date, c.end_date, c.image_url, c.status,
+                   c.topic, c.event, c.start_date, c.end_date, c.image_url, c.status,
                    c.is_published, c.updated_at, c.updated_by,
                    c.revision, t.task_type,
                    EXISTS(
@@ -113,6 +114,7 @@ def get_campaigns(status=None, search=None, include_unpublished=False):
                 "country": row["country"],
                 "geographic_scope": row["geographic_scope"],
                 "topic": row["topic"],
+                "event": row["event"],
                 "start_date": row["start_date"],
                 "end_date": row["end_date"],
                 "image_url": row["image_url"],
@@ -165,6 +167,14 @@ def validate_campaign_records(campaigns):
                 or len(value) > max_length
             ):
                 raise ValueError("Campaign data contains invalid metadata.")
+        event = campaign.get("event")
+        if event is not None and (
+            not isinstance(event, str)
+            or not event.strip()
+            or event != event.strip()
+            or len(event) > MAX_CAMPAIGN_EVENT_LENGTH
+        ):
+            raise ValueError("Campaign data contains invalid event metadata.")
         task_types = campaign.get("task_types")
         if (
             not isinstance(task_types, list)
