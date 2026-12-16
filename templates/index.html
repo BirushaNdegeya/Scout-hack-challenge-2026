@@ -69,7 +69,7 @@
                 <p id="topicMetadata" class="topic-metadata" role="status" aria-live="polite"></p>
             </div>
             <div>
-                <label for="type">{{ t('scout-finder-property') }}</label>
+                <label for="type"><span class="field-icon" id="typeIcon" aria-hidden="true"></span>{{ t('scout-finder-property') }}</label>
                 <select id="type" name="type">
                     {% for value, label in property_options %}
                     <option value="{{ value }}"{% if loop.first %} selected{% endif %}>{{ label }}</option>
@@ -210,6 +210,30 @@ function esc(value) {
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     }[ch]));
 }
+const TASK_ICON_RULES = [
+    [/place|birthplace/, "pin"],
+    [/birth.?date|birthday|dob/, "calendar"],
+    [/genre/, "tag"],
+    [/desc/, "text"],
+    [/web|url|site/, "link"],
+    [/ref|citizen|country/, "flag"]
+];
+
+function taskIconName(type) {
+    const key = String(type || "").toLowerCase();
+    if (key === "any") return "any";
+    const rule = TASK_ICON_RULES.find(([pattern]) => pattern.test(key));
+    return rule ? rule[1] : "default";
+}
+
+function taskIconSvg(type) {
+    return `<svg class="task-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ti-${taskIconName(type)}"></use></svg>`;
+}
+
+function updateTypeIcon() {
+    document.getElementById("typeIcon").innerHTML =
+        taskIconSvg(document.getElementById("type").value);
+}    
 
 function formatDate(iso) {
     if (!iso) return null;
@@ -516,8 +540,7 @@ function renderTasks() {
                 <span class="badge badge-${esc(task.difficulty)}">${esc(taskDifficultyLabel(task.difficulty))}</span>
             </div>
             <p class="task-meta">${metaBits.join(" · ")}</p>
-            <p class="task-missing"><span class="label">${esc(message("missing"))} </span>${esc(task.property)}${ScoutLabels.gapLanguage(task)}</p>
-            ${task.taskType === "missing_reference"
+            <p class="task-missing">${taskIconSvg(task.taskType)}<span class="label">${esc(message("missing"))} </span>${esc(task.property)}${ScoutLabels.gapLanguage(task)}</p>            ${task.taskType === "missing_reference"
                 ? `<p class="task-message">${esc(task.message)}</p>` : ""}
             <p class="task-detail"><span class="label">${esc(message("action"))} </span><strong>${esc(task.action)}</strong></p>
             ${task.hint ? `<p class="task-hint"><span class="label">${esc(message("hint"))} </span>${esc(task.hint)}</p>` : ""}
@@ -544,7 +567,7 @@ function renderTasks() {
         note.hidden = true;
     }
 }
-
+document.getElementById("type").addEventListener("change", updateTypeIcon);
 // ================= PAGINATION =================
 async function fetchPageAtCursor(cursor, pushHistory) {
     if (!lastRequest || lastRequest.mode !== "form") return;
