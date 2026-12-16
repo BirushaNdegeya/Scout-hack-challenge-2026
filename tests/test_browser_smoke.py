@@ -578,3 +578,177 @@ async def _inline_editor_context_flow(base_url):
 
 def test_browser_smoke_inline_editor_preserves_filtered_results(live_server):
     _run_browser_scenario(_inline_editor_context_flow, live_server)
+
+
+async def _discard_guard_flow(base_url):
+    tasks = [
+        _task_payload(
+            qid="Q301",
+            label="First Task",
+            task_type="missing_birthdate",
+            difficulty="beginner",
+        ),
+        _task_payload(
+            qid="Q302",
+            label="Second Task",
+            task_type="missing_description",
+            message="Missing description",
+            action="Write a description",
+            property_label="Description",
+            difficulty="beginner",
+        ),
+    ]
+    payload = _response_payload(tasks, total=2)
+
+    async def mock_finder(route):
+        await route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(payload),
+        )
+
+    async with playwright_api.async_playwright() as playwright:
+        browser = await _launch_browser(playwright)
+        try:
+            page = await browser.new_page(viewport={"width": 1280, "height": 720})
+            page_errors = []
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
+            await page.route(re.compile(r".*/api/tasks/\?.*"), mock_finder)
+            await page.goto(base_url, wait_until="domcontentloaded")
+            await page.wait_for_function(
+                "document.querySelector('#country').options.length > 0"
+            )
+            await page.select_option("#type", "any")
+            await page.click("#findBtn")
+            await page.wait_for_selector("#taskList > li")
+
+            card_one = page.locator("#taskList > li").nth(0)
+            card_two = page.locator("#taskList > li").nth(1)
+            trigger_one = card_one.locator("[data-task-edit]")
+            trigger_two = card_two.locator("[data-task-edit]")
+            editor_one = card_one.locator("[data-task-editor]")
+            editor_two = card_two.locator("[data-task-editor]")
+            overlay = page.locator("[data-task-discard-overlay]")
+
+            # Untouched forms close immediately without confirmation.
+            await trigger_one.click()
+            await editor_one.wait_for(state="visible")
+            await editor_one.locator("[data-task-editor-cancel]").click()
+            await editor_one.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            assert await overlay.is_visible() is False
+
+            # Dirty Cancel shows confirmation and preserves entered values.
+            await trigger_one.click()
+            await editor_one.wait_for(state="visible")
+            label_input = editor_one.locator('input[name="label"]')
+            await label_input.fill("Edited label")
+            await editor_one.locator("[data-task-editor-cancel]").click()
+            await overlay.wait_for(state="visible")
+            assert await overlay.locator("#taskDiscardTitle").inner_text() == (
+                "Discard unsaved changes?"
+            )
+            assert await editor_one.is_visible()
+            assert await label_input.input_value() == "Edited label"
+            assert "editor=" in page.url
+
+            await overlay.locator("[data-task-discard-continue]").click()
+            await overlay.wait_for(state="hidden")
+            assert await editor_one.is_visible()
+            assert await label_input.input_value() == "Edited label"
+
+            # Escape on a dirty editor opens confirmation; Escape again continues.
+            await page.keyboard.press("Escape")
+            await overlay.wait_for(state="visible")
+            assert await editor_one.is_visible()
+            await page.keyboard.press("Escape")
+            await overlay.wait_for(state="hidden")
+            assert await editor_one.is_visible()
+            assert await label_input.input_value() == "Edited label"
+
+            # Confirmation backdrop clicks keep editing without discarding.
+            await editor_one.locator("[data-task-editor-cancel]").click()
+            await overlay.wait_for(state="visible")
+            await overlay.click(position={"x": 4, "y": 4})
+            await overlay.wait_for(state="hidden")
+            assert await editor_one.is_visible()
+            assert await label_input.input_value() == "Edited label"
+
+            # Browser Back on a dirty editor keeps it open and asks first.
+            await page.go_back()
+            await overlay.wait_for(state="visible")
+            assert await editor_one.is_visible()
+            await page.wait_for_function(
+                "new URLSearchParams(window.location.search).get('editor') "
+                "=== 'Q301:missing_birthdate'"
+            )
+            await overlay.locator("[data-task-discard-continue]").click()
+            await overlay.wait_for(state="hidden")
+            assert await editor_one.is_visible()
+            assert await label_input.input_value() == "Edited label"
+
+            # Explicit discard closes the editor and leaves results intact.
+            await page.go_back()
+            await overlay.wait_for(state="visible")
+            assert await editor_one.is_visible()
+            await overlay.locator("[data-task-discard-confirm]").click()
+            await overlay.wait_for(state="hidden")
+            await editor_one.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            assert await page.is_visible("#resultsBar")
+            assert await page.inner_text("#taskCount") == "2 tasks"
+
+            # Reopening shows the saved task values, not discarded edits.
+            await trigger_one.click()
+            await editor_one.wait_for(state="visible")
+            assert await label_input.input_value() == "First Task"
+
+            # Switching to another task with unsaved changes also guards.
+            await label_input.fill("Another edit")
+            await trigger_two.click()
+            await overlay.wait_for(state="visible")
+            assert await editor_one.is_visible()
+            assert await editor_two.is_hidden()
+            await overlay.locator("[data-task-discard-confirm]").click()
+            await overlay.wait_for(state="hidden")
+            await editor_one.wait_for(state="hidden")
+            await editor_two.wait_for(state="visible")
+            assert await editor_two.locator(".task-editor-heading").inner_text() == (
+                "Edit task: missing_description"
+            )
+            await page.wait_for_function(
+                "new URLSearchParams(window.location.search).get('editor') "
+                "=== 'Q302:missing_description'"
+            )
+
+            # Clean Escape still closes immediately.
+            await page.keyboard.press("Escape")
+            await editor_two.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            assert await overlay.is_visible() is False
+
+            # Saving closes immediately without confirmation and updates the card.
+            await trigger_one.click()
+            await editor_one.wait_for(state="visible")
+            await label_input.fill("Saved label")
+            await editor_one.locator(".task-editor-save").click()
+            await editor_one.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            assert await overlay.is_visible() is False
+            assert await card_one.locator(".task-title").inner_text() == "Saved label"
+            assert await page.inner_text("#taskCount") == "2 tasks"
+            assert page_errors == []
+        finally:
+            await browser.close()
+
+
+def test_browser_smoke_editor_dirty_state_and_discard_confirmation(live_server):
+    _run_browser_scenario(_discard_guard_flow, live_server)

@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=15">
+    <link rel="stylesheet" href="/static/style.css?v=16">
 </head>
 <body>
 
@@ -132,6 +132,17 @@
     </section>
 
 </main>
+
+<div class="task-discard-overlay" data-task-discard-overlay hidden>
+    <div class="task-discard-dialog" role="alertdialog" aria-modal="true" aria-labelledby="taskDiscardTitle" aria-describedby="taskDiscardDescription">
+        <h2 id="taskDiscardTitle">Discard unsaved changes?</h2>
+        <p id="taskDiscardDescription">You have unsaved changes to this task. Closing the editor will discard them.</p>
+        <div class="task-discard-actions">
+            <button type="button" class="btn-primary" data-task-discard-continue>Continue editing</button>
+            <button type="button" class="task-discard-danger" data-task-discard-confirm>Discard changes</button>
+        </div>
+    </div>
+</div>
 
 <footer class="site-footer">
     <div class="inner">
@@ -704,6 +715,7 @@ function renderTasks() {
 }
 
 let closingEditorWithHistory = false;
+let pendingEditorClose = null;
 
 function taskFromTrigger(trigger) {
     return currentTasks.find(item =>
@@ -739,6 +751,73 @@ function closeTaskEditor(trigger, editor, options = {}) {
     }
 }
 
+function editorForm(editor) {
+    return editor ? editor.querySelector("[data-task-editor-form]") : null;
+}
+
+function isEditorDirty(editor) {
+    const form = editorForm(editor);
+    const trigger = taskEditorTrigger(editor);
+    const task = trigger ? taskFromTrigger(trigger) : null;
+    if (!form || !task) return false;
+    return (
+        form.elements.label.value !== (task.label || "") ||
+        form.elements.action.value !== (task.action || "") ||
+        form.elements.hint.value !== (task.hint || "")
+    );
+}
+
+function syncEditorFields(editor) {
+    const form = editorForm(editor);
+    const trigger = taskEditorTrigger(editor);
+    const task = trigger ? taskFromTrigger(trigger) : null;
+    if (!form || !task) return;
+    form.elements.label.value = task.label || "";
+    form.elements.action.value = task.action || "";
+    form.elements.hint.value = task.hint || "";
+}
+
+function showDiscardConfirmation(trigger, editor, intent = {}) {
+    pendingEditorClose = { trigger, editor, intent };
+    const overlay = document.querySelector("[data-task-discard-overlay]");
+    if (!overlay) return;
+    overlay.hidden = false;
+    const continueButton = overlay.querySelector(
+        "[data-task-discard-continue]"
+    );
+    if (continueButton) continueButton.focus({ preventScroll: true });
+}
+
+function hideDiscardConfirmation() {
+    const overlay = document.querySelector("[data-task-discard-overlay]");
+    if (overlay) overlay.hidden = true;
+}
+
+function continueEditing() {
+    const pending = pendingEditorClose;
+    pendingEditorClose = null;
+    hideDiscardConfirmation();
+    if (pending && pending.editor && !pending.editor.hidden) {
+        const firstField = pending.editor.querySelector(
+            "input, textarea, button"
+        );
+        if (firstField) firstField.focus({ preventScroll: true });
+    }
+}
+
+function discardChanges() {
+    const pending = pendingEditorClose;
+    pendingEditorClose = null;
+    hideDiscardConfirmation();
+    if (!pending) return;
+    if (pending.intent && pending.intent.nextTrigger) {
+        closeTaskEditor(pending.trigger, pending.editor);
+        openTaskEditor(pending.intent.nextTrigger);
+        return;
+    }
+    performCloseEditor(pending.trigger, pending.editor, pending.intent);
+}
+
 function closeEditorHistory() {
     const state = history.state;
     const hasEditorState = Boolean(editorFromHistoryState(state));
@@ -752,9 +831,43 @@ function closeEditorHistory() {
     }
 }
 
-function requestCloseEditor(trigger, editor) {
+function performCloseEditor(trigger, editor, options = {}) {
     closeTaskEditor(trigger, editor);
-    closeEditorHistory();
+    if (options.updateHistory !== false) closeEditorHistory();
+}
+
+function requestCloseEditor(trigger, editor, intent = {}) {
+    if (editor && isEditorDirty(editor)) {
+        showDiscardConfirmation(trigger, editor, intent);
+        return false;
+    }
+    performCloseEditor(trigger, editor, intent);
+    return true;
+}
+
+function requestOpenTaskEditor(trigger) {
+    if (trigger.getAttribute("aria-expanded") === "true") {
+        requestCloseEditor(trigger, document.getElementById(
+            trigger.getAttribute("aria-controls")
+        ), { source: "toggle" });
+        return;
+    }
+    const openTrigger = document.querySelector(
+        "#taskList [data-task-edit][aria-expanded='true']"
+    );
+    if (openTrigger) {
+        const openEditor = document.getElementById(
+            openTrigger.getAttribute("aria-controls")
+        );
+        if (openEditor && isEditorDirty(openEditor)) {
+            showDiscardConfirmation(openTrigger, openEditor, {
+                source: "switch",
+                nextTrigger: trigger
+            });
+            return;
+        }
+    }
+    openTaskEditor(trigger);
 }
 
 function openTaskEditor(trigger, options = {}) {
@@ -764,6 +877,11 @@ function openTaskEditor(trigger, options = {}) {
     if (!editor) return;
 
     const isOpen = trigger.getAttribute("aria-expanded") === "true";
+    if (isOpen) {
+        requestCloseEditor(trigger, editor, { source: "toggle" });
+        return;
+    }
+
     document.querySelectorAll("#taskList [data-task-editor]").forEach(other => {
         if (other === editor) return;
         other.hidden = true;
@@ -772,11 +890,7 @@ function openTaskEditor(trigger, options = {}) {
         if (otherTrigger) otherTrigger.setAttribute("aria-expanded", "false");
     });
 
-    if (isOpen) {
-        requestCloseEditor(trigger, editor);
-        return;
-    }
-
+    syncEditorFields(editor);
     saveFinderSnapshot();
     editor.dataset.returnScroll = String(window.scrollY);
     editor.hidden = false;
@@ -855,14 +969,14 @@ function saveTaskEditor(form) {
         `Edit task: ${task.taskType} for ${task.label || task.qid}`
     );
     saveFinderSnapshot();
-    requestCloseEditor(trigger, editor);
+    performCloseEditor(trigger, editor);
 }
 
 document.getElementById("taskList").addEventListener("click", function (event) {
     const trigger = event.target.closest("[data-task-edit]");
     if (trigger) {
         event.preventDefault();
-        openTaskEditor(trigger);
+        requestOpenTaskEditor(trigger);
         const task = taskFromTrigger(trigger);
         if (task && trigger.getAttribute("aria-expanded") === "true") {
             trigger.dispatchEvent(new CustomEvent("scout:edit-task", {
@@ -877,7 +991,11 @@ document.getElementById("taskList").addEventListener("click", function (event) {
     if (cancel) {
         event.preventDefault();
         const editor = cancel.closest("[data-task-editor]");
-        requestCloseEditor(taskEditorTrigger(editor), editor);
+        requestCloseEditor(
+            taskEditorTrigger(editor),
+            editor,
+            { source: "cancel" }
+        );
     }
 });
 
@@ -916,12 +1034,32 @@ window.addEventListener("popstate", function (event) {
         const editor = document.getElementById(
             openTrigger.getAttribute("aria-controls")
         );
-        closeTaskEditor(openTrigger, editor);
+        if (editor && isEditorDirty(editor)) {
+            const descriptor = {
+                qid: openTrigger.dataset.taskQid,
+                taskType: openTrigger.dataset.taskType
+            };
+            history.pushState(
+                currentHistoryState(descriptor, { pushed: true }),
+                "",
+                urlWithEditor(descriptor)
+            );
+            showDiscardConfirmation(openTrigger, editor, {
+                source: "history-back"
+            });
+        } else if (editor) {
+            closeTaskEditor(openTrigger, editor);
+        }
     }
 });
 
 document.addEventListener("keydown", function (event) {
     if (event.key !== "Escape") return;
+    if (pendingEditorClose) {
+        event.preventDefault();
+        continueEditing();
+        return;
+    }
     const openTrigger = document.querySelector(
         "#taskList [data-task-edit][aria-expanded='true']"
     );
@@ -930,8 +1068,27 @@ document.addEventListener("keydown", function (event) {
     const editor = document.getElementById(
         openTrigger.getAttribute("aria-controls")
     );
-    requestCloseEditor(openTrigger, editor);
+    requestCloseEditor(openTrigger, editor, { source: "escape" });
 });
+
+const discardOverlay = document.querySelector("[data-task-discard-overlay]");
+if (discardOverlay) {
+    discardOverlay.addEventListener("click", function (event) {
+        if (event.target === discardOverlay) continueEditing();
+    });
+    const continueButton = discardOverlay.querySelector(
+        "[data-task-discard-continue]"
+    );
+    if (continueButton) {
+        continueButton.addEventListener("click", continueEditing);
+    }
+    const discardButton = discardOverlay.querySelector(
+        "[data-task-discard-confirm]"
+    );
+    if (discardButton) {
+        discardButton.addEventListener("click", discardChanges);
+    }
+}
 
 // ================= PAGINATION =================
 async function fetchPageAtCursor(cursor, pushHistory) {
