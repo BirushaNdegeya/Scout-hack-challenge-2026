@@ -10,7 +10,9 @@ tasks from SQLite. The "Refresh from Wikidata" button queues a combo here.
 
 import argparse
 import logging
+import os
 import time
+from contextvars import ContextVar
 from datetime import datetime, timezone
 
 from database.db import ensure_schema
@@ -20,6 +22,7 @@ from services.cache_service import (
     filter_unseen,
     get_combo_state,
     get_due_combo_keys,
+    get_sampling_offset,
     get_task_ids,
     link_combo_tasks,
     make_search_key,
@@ -29,6 +32,7 @@ from services.cache_service import (
     retry_refresh,
     save_tasks,
     set_combo_cursor,
+    set_sampling_offset,
 )
 from services.campaigns import get_campaigns
 from services.country_service import refresh_countries, resolve_country
@@ -57,6 +61,56 @@ WORKER_MAX_QUERIES_PER_CYCLE = 2
 WORKER_SWEEP_QUERIES = 10
 RETRY_DELAY_SECONDS = 300
 DEFER_DELAY_SECONDS = 5
+
+# Broad-request sampling controls. The worldwide sample bounds concrete combos
+# selected for an all-countries request; the budget bounds any broad request.
+WORLDWIDE_SAMPLE_SIZE = 10
+CONCRETE_COMBO_BUDGET = 20
+WORLDWIDE_SAMPLE_SIZE_ENV = "SCOUT_WORLDWIDE_SAMPLE_SIZE"
+CONCRETE_COMBO_BUDGET_ENV = "SCOUT_CONCRETE_COMBO_BUDGET"
+
+_SAMPLING_CONTROLS = ContextVar("discovery_sampling_controls", default=None)
+
+
+def _positive_int_setting(value, label):
+    if isinstance(value, bool):
+        raise ValueError(f"{label} must be a positive integer.")
+    try:
+        number = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{label} must be a positive integer.") from exc
+    if number < 1:
+        raise ValueError(f"{label} must be a positive integer.")
+    return number
+
+
+def get_worldwide_sample_size(explicit=None):
+    if explicit is not None:
+        return _positive_int_setting(explicit, "Worldwide sample size")
+    raw = os.environ.get(WORLDWIDE_SAMPLE_SIZE_ENV)
+    if raw is not None and str(raw).strip():
+        return _positive_int_setting(raw.strip(), "Worldwide sample size")
+    return _positive_int_setting(WORLDWIDE_SAMPLE_SIZE, "Worldwide sample size")
+
+
+def get_concrete_combo_budget(explicit=None):
+    if explicit is not None:
+        return _positive_int_setting(explicit, "Concrete combo budget")
+    raw = os.environ.get(CONCRETE_COMBO_BUDGET_ENV)
+    if raw is not None and str(raw).strip():
+        return _positive_int_setting(raw.strip(), "Concrete combo budget")
+    return _positive_int_setting(CONCRETE_COMBO_BUDGET, "Concrete combo budget")
+
+
+def _sampling_controls(args):
+    return {
+        "worldwide_sample_size": get_worldwide_sample_size(
+            getattr(args, "worldwide_sample_size", None)
+        ),
+        "concrete_combo_budget": get_concrete_combo_budget(
+            getattr(args, "concrete_combo_budget", None)
+        ),
+    }
 
 
 def _now_iso():
@@ -105,8 +159,20 @@ def default_combos():
     return combos
 
 
-def expand_request_key(combo_key):
-    """Turn a requested filter key into concrete, cursor-tracked combos."""
+def expand_request_key(
+    combo_key,
+    *,
+    concrete_combo_budget=None,
+    worldwide_sample_size=None,
+):
+    """Turn a requested filter key into a fair, bounded concrete-combo slice.
+
+    All concrete combos keep their existing ``combo_state`` rows (including
+    cursors). Broad expansions are capped by the concrete-combo budget, and
+    worldwide requests are additionally capped by the worldwide sample size.
+    Selection rotates fairly from a persisted offset so repeated broad requests
+    eventually cover every concrete combo without resetting per-combo state.
+    """
     parts = str(combo_key).split("|")
     if len(parts) < 3:
         return []
@@ -117,12 +183,38 @@ def expand_request_key(combo_key):
         logger.warning("Queued combo has unknown country: %s", country)
         return []
 
-    keys = []
+    candidates = []
     for concrete_topic, concrete_type in concrete_pairs(topic, task_type):
         key = make_search_key(resolved["name"], concrete_topic, concrete_type)
         ensure_combo_state(key, country, concrete_topic, concrete_type)
-        keys.append(key)
-    return keys
+        candidates.append(key)
+
+    if not candidates:
+        return []
+
+    controls = _SAMPLING_CONTROLS.get() or {}
+    if concrete_combo_budget is None:
+        concrete_combo_budget = controls.get("concrete_combo_budget")
+    if worldwide_sample_size is None:
+        worldwide_sample_size = controls.get("worldwide_sample_size")
+    budget = get_concrete_combo_budget(concrete_combo_budget)
+    sample_size = get_worldwide_sample_size(worldwide_sample_size)
+
+    limit = min(len(candidates), budget)
+    if resolved["qid"] == "ALL":
+        limit = min(limit, sample_size)
+    if limit >= len(candidates):
+        return candidates
+
+    scope_key = make_search_key(resolved["name"], topic, task_type)
+    offset = get_sampling_offset(scope_key)
+    start = offset % len(candidates)
+    selected = [
+        candidates[(start + index) % len(candidates)]
+        for index in range(limit)
+    ]
+    set_sampling_offset(scope_key, (start + limit) % len(candidates))
+    return selected
 
 
 def seed_combos():
@@ -278,27 +370,31 @@ def run_worker(args):
     # selections that users are actually waiting for.
     last_routine = time.time()
 
-    while True:
-        refreshed = set()
-        ok, attempted = _drain_queue(
-            refreshed, args.max_requests,
-            args.worker_max_queries, args.sleep,
-        )
-
-        routine_ok = routine_attempted = 0
-        if not attempted and time.time() - last_routine >= args.interval:
-            routine_ok, routine_attempted = _sweep_due(
-                refreshed, args.interval,
-                args.worker_sweep_queries, args.sleep,
-            )
-            last_routine = time.time()
-            logger.info(
-                "Routine sweep: %s/%s batches refreshed",
-                routine_ok, routine_attempted,
+    sampling_token = _SAMPLING_CONTROLS.set(_sampling_controls(args))
+    try:
+        while True:
+            refreshed = set()
+            ok, attempted = _drain_queue(
+                refreshed, args.max_requests,
+                args.worker_max_queries, args.sleep,
             )
 
-        if not attempted and not routine_attempted:
-            time.sleep(args.poll)
+            routine_ok = routine_attempted = 0
+            if not attempted and time.time() - last_routine >= args.interval:
+                routine_ok, routine_attempted = _sweep_due(
+                    refreshed, args.interval,
+                    args.worker_sweep_queries, args.sleep,
+                )
+                last_routine = time.time()
+                logger.info(
+                    "Routine sweep: %s/%s batches refreshed",
+                    routine_ok, routine_attempted,
+                )
+
+            if not attempted and not routine_attempted:
+                time.sleep(args.poll)
+    finally:
+        _SAMPLING_CONTROLS.reset(sampling_token)
 
 
 def main():
@@ -320,6 +416,26 @@ def main():
     parser.add_argument("--worker-sweep-queries", type=int,
                         default=WORKER_SWEEP_QUERIES,
                         help="Routine sweeps per worker hour")
+    parser.add_argument(
+        "--worldwide-sample-size",
+        type=int,
+        default=None,
+        help=(
+            "Concrete combos sampled per broad worldwide request "
+            f"(default {WORLDWIDE_SAMPLE_SIZE}; env "
+            f"{WORLDWIDE_SAMPLE_SIZE_ENV})"
+        ),
+    )
+    parser.add_argument(
+        "--concrete-combo-budget",
+        type=int,
+        default=None,
+        help=(
+            "Maximum concrete combos expanded per broad request "
+            f"(default {CONCRETE_COMBO_BUDGET}; env "
+            f"{CONCRETE_COMBO_BUDGET_ENV})"
+        ),
+    )
     args = parser.parse_args()
 
     ensure_schema()
@@ -330,13 +446,17 @@ def main():
         run_worker(args)
         return
 
-    refreshed = set()
-    ok, attempted = _drain_queue(
-        refreshed, args.max_requests, None, args.sleep
-    )
-    sweep_ok, sweep_attempted = _sweep_due(
-        refreshed, args.interval, None, args.sleep
-    )
+    sampling_token = _SAMPLING_CONTROLS.set(_sampling_controls(args))
+    try:
+        refreshed = set()
+        ok, attempted = _drain_queue(
+            refreshed, args.max_requests, None, args.sleep
+        )
+        sweep_ok, sweep_attempted = _sweep_due(
+            refreshed, args.interval, None, args.sleep
+        )
+    finally:
+        _SAMPLING_CONTROLS.reset(sampling_token)
 
     print(
         f"Done. {ok + sweep_ok}/{attempted + sweep_attempted} "

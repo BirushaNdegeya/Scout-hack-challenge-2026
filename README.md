@@ -70,6 +70,15 @@ description, references (P27), official website (P856), and place of birth
 (P19). A property is shown to users only when its generation rule is
 implemented.
 
+Background discovery expands broad filter requests into concrete
+country/topic/property queries. Two validated controls bound that fan-out:
+`--worldwide-sample-size` / `SCOUT_WORLDWIDE_SAMPLE_SIZE` (default 10) caps the
+all-countries sample, and `--concrete-combo-budget` /
+`SCOUT_CONCRETE_COMBO_BUDGET` (default 20) caps any broad request. Sampling
+rotates fairly using a persisted `discovery_sampling` offset without resetting
+per-combo cursors or refresh timestamps, and queued user requests keep priority
+over deferred broad expansions.
+
 Campaign definitions support optional `start_date` and `end_date` values in
 `YYYY-MM-DD` format. Dates are compared using the UTC calendar, and an end
 date is inclusive. Campaigns outside their date range are labeled as upcoming
