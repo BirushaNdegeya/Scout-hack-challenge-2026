@@ -2,7 +2,7 @@ import logging
 
 from flask import Blueprint, jsonify, request, session
 
-from services.campaigns import get_campaigns
+from services.campaigns import get_campaigns, publish_campaign
 from services.country_service import get_countries, resolve_country
 from services.property_catalog import resolve_label_language, validate_selection
 from services.sparql_builder import QUERY_LIMIT, build_query
