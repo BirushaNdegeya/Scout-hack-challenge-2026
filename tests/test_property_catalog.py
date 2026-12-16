@@ -1,3 +1,6 @@
+import pytest
+
+from services import property_catalog
 from services.campaigns import get_campaigns
 from services.property_catalog import (
     CATALOG_VERSION,
@@ -19,6 +22,28 @@ from services.property_catalog import (
     validate_selection,
 )
 from services.task_types import TASK_DEFINITIONS, get_difficulty, get_hint
+
+
+def test_query_limit_defaults_to_the_documented_batch_size():
+    assert property_catalog.DEFAULT_QUERY_LIMIT == 20
+    assert property_catalog.MAX_QUERY_LIMIT == 20
+    assert 1 <= property_catalog.QUERY_LIMIT <= property_catalog.MAX_QUERY_LIMIT
+
+
+def test_configured_query_limit_reads_a_safe_environment_value(monkeypatch):
+    monkeypatch.setenv(property_catalog.QUERY_LIMIT_ENV, "7")
+
+    assert property_catalog._configured_query_limit() == 7
+
+
+@pytest.mark.parametrize("raw", ["", "0", "-3", "21", "many"])
+def test_configured_query_limit_rejects_invalid_values(monkeypatch, raw):
+    monkeypatch.setenv(property_catalog.QUERY_LIMIT_ENV, raw)
+
+    assert (
+        property_catalog._configured_query_limit()
+        == property_catalog.DEFAULT_QUERY_LIMIT
+    )
 
 
 def test_catalog_has_a_version_and_stable_task_ids():

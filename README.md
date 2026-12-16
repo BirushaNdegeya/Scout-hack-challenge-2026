@@ -47,7 +47,7 @@ safe recovery guidance.
 
 Open <http://127.0.0.1:5000> in your browser.
 
-The current homepage searches for **Nigerian musicians missing dates of birth**. Scout queries Wikidata directly when you click **Find tasks** and caches successful direct results for 15 minutes by default. Set `SCOUT_SEARCH_TTL` to change this lifetime in seconds; failed queries leave existing cached results untouched.
+The current homepage searches for **Nigerian musicians missing dates of birth**. Scout queries Wikidata directly when you click **Find tasks** and caches successful direct results for 15 minutes by default. Set `SCOUT_SEARCH_TTL` to change this lifetime in seconds; failed queries leave existing cached results untouched. Set `SCOUT_QUERY_LIMIT` to change the WDQS batch size; values are clamped to a safe maximum and invalid values fall back to the default of 20.
 
 Selecting a task title opens a task detail page with the Wikidata item, the
 missing property, editing guidance, and a direct link to edit the item on

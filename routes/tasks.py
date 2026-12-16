@@ -16,11 +16,12 @@ from services.campaigns import (
 from services.campaign_dates import campaign_schedule_status
 from services.country_service import get_countries, resolve_country
 from services.property_catalog import (
+    MAX_QUERY_LIMIT,
+    QUERY_LIMIT,
     resolve_label_language,
     topic_metadata,
     validate_selection,
 )
-from services.sparql_builder import QUERY_LIMIT
 from services.task_search import search_tasks
 from services.cache_service import (
     SEARCH_TTL_SECONDS,
@@ -45,9 +46,6 @@ logger = logging.getLogger(__name__)
 
 task_routes = Blueprint('tasks', __name__)
 
-DEFAULT_LIMIT = 20
-MAX_LIMIT = 20
-
 DIFFICULTY_ORDER = {"beginner": 0, "intermediate": 1, "general": 2}
 
 TaskRecord = dict[str, Any]
@@ -57,13 +55,15 @@ TaskRecord = dict[str, Any]
 def _parse_paging() -> tuple[int, Optional[int]]:
 
     try:
-        limit = int(request.args.get('limit', DEFAULT_LIMIT))
+        limit = int(request.args.get('limit', QUERY_LIMIT))
         raw_cursor = request.args.get('cursor')
     except ValueError:
         raise ValueError("limit and cursor must be integers")
 
-    if limit < 1 or limit > MAX_LIMIT:
-        raise ValueError(f"limit must be between 1 and {MAX_LIMIT}")
+    if limit < 1 or limit > MAX_QUERY_LIMIT:
+        raise ValueError(
+            f"limit must be between 1 and {MAX_QUERY_LIMIT}"
+        )
 
     if raw_cursor is None or raw_cursor in ("", "null"):
         cursor = None
@@ -589,8 +589,10 @@ def run_campaign(campaign_id: str) -> ResponseReturnValue:
             limit = int(request.args.get("limit", QUERY_LIMIT))
         except ValueError:
             raise ValueError("Invalid campaign limit")
-        if not 1 <= limit <= QUERY_LIMIT:
-            raise ValueError(f"Campaign limit must be between 1 and {QUERY_LIMIT}")
+        if not 1 <= limit <= MAX_QUERY_LIMIT:
+            raise ValueError(
+                f"Campaign limit must be between 1 and {MAX_QUERY_LIMIT}"
+            )
 
         all_tasks = []
         seen = set()

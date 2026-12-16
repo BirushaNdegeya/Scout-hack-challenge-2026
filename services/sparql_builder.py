@@ -12,6 +12,8 @@ from services.country_service import (
     resolve_region,
 )
 from services.property_catalog import (
+    MAX_QUERY_LIMIT,
+    QUERY_LIMIT,
     TOPICS as TOPIC_DEFINITIONS,
     applicable_properties,
     applicable_topics,
@@ -40,8 +42,8 @@ TASK_TYPE_FILTERS = {
 
 # Each SPARQL query returns at most one batch. OFFSET is used only by the
 # background discovery job; interactive requests read the local task pool.
-QUERY_LIMIT = 20
-MAX_QUERY_LIMIT = 20
+# The batch size and its hard cap live in ``services.property_catalog`` so the
+# API and SPARQL builder share one validated configuration value.
 
 # Very large occupations (for example association football players) time out on
 # WDQS when the gap filter is applied to the whole class. A bounded candidate
