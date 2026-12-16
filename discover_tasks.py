@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from database.db import ensure_schema
 from services.cache_service import (
     FOLLOWUP_REQUEST_PRIORITY,
+    check_task_pool_integrity,
     count_refresh_requests,
     ensure_combo_state,
     filter_unseen,
@@ -583,9 +584,26 @@ def main():
     )
     parser.add_argument("--show-metrics", action="store_true",
                         help="Print recent discovery cycle metrics as JSON and exit")
+    parser.add_argument(
+        "--check-integrity",
+        "--integrity-check",
+        dest="check_integrity",
+        action="store_true",
+        help=(
+            "Run read-only SQLite integrity and foreign-key checks for the "
+            "task pool, print a JSON report, and exit"
+        ),
+    )
     parser.add_argument("--metrics-limit", type=int, default=50,
                         help="Number of recent metrics rows to show")
     args = parser.parse_args()
+
+    if args.check_integrity:
+        report = check_task_pool_integrity()
+        print(json.dumps(report, indent=2, sort_keys=True))
+        if not report["ok"]:
+            raise SystemExit(1)
+        return
 
     if args.show_metrics:
         print(json.dumps(

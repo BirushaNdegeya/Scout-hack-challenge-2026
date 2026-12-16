@@ -98,6 +98,17 @@ concrete combos expanded from any broad request. Sampling rotates fairly using a
 persisted window in `discovery_sampling` without resetting per-combo cursors or
 refresh timestamps, and worker query caps and request priority ordering remain
 enforced.
+Run read-only SQLite integrity and task-pool foreign-key checks at any time:
+
+```bash
+python discover_tasks.py --check-integrity
+```
+
+The command opens `SCOUT_DB_PATH` with SQLite `mode=ro` (never creating schema
+or writing/migrating the database), runs `PRAGMA integrity_check`,
+`PRAGMA foreign_key_check`, and verifies that `combo_tasks` rows reference
+existing `tasks`. It prints a structured JSON report containing `database_path`,
+`ok`, violation details, and errors, and exits nonzero on failure.
 Campaign definitions support optional `start_date` and `end_date` values in
 `YYYY-MM-DD` format. Dates are compared using the UTC calendar, and an end
 date is inclusive. Campaigns outside their date range are labeled as upcoming

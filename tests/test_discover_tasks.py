@@ -1,9 +1,16 @@
 import json
+import sqlite3
 from argparse import Namespace
+from pathlib import Path
 
 import pytest
 
 import discover_tasks
+from database.db import (
+    DatabaseIntegrityError,
+    assert_database_integrity,
+    ensure_schema,
+)
 from discover_tasks import (
     _drain_queue,
     combo_aliases,
@@ -16,6 +23,8 @@ from services.cache_service import (
     BACKGROUND_REQUEST_PRIORITY,
     FOLLOWUP_REQUEST_PRIORITY,
     USER_REQUEST_PRIORITY,
+    assert_task_pool_integrity,
+    check_task_pool_integrity,
     count_pool_tasks,
     count_refresh_requests,
     ensure_combo_state,
@@ -646,3 +655,154 @@ def test_worker_cycle_uses_configured_sampling_controls(
     assert len(executed) == 2
     assert metrics["query_count"] == 2
     assert metrics["successes"] == 2
+
+
+def test_integrity_check_passes_on_task_pool_without_writing(
+        temp_db, monkeypatch):
+    ensure_schema()
+    path = Path(temp_db)
+    before_bytes = path.read_bytes()
+    before_mtime = path.stat().st_mtime_ns
+    monkeypatch.setattr(
+        "database.db.ensure_schema",
+        lambda: pytest.fail("integrity checks must not ensure/migrate schema"),
+    )
+
+    report = check_task_pool_integrity(temp_db)
+
+    assert report["ok"] is True
+    assert Path(report["database_path"]) == path
+    assert report["integrity_check"] == ["ok"]
+    assert report["foreign_key_violations"] == []
+    assert report["task_pool_violations"] == []
+    assert report["errors"] == []
+    assert path.read_bytes() == before_bytes
+    assert path.stat().st_mtime_ns == before_mtime
+
+
+def test_integrity_check_missing_database_reports_path_without_creating(
+        tmp_path, monkeypatch):
+    missing = tmp_path / "missing.db"
+    monkeypatch.setenv("SCOUT_DB_PATH", str(missing))
+
+    report = check_task_pool_integrity()
+
+    assert report["ok"] is False
+    assert Path(report["database_path"]) == missing
+    assert any(
+        str(missing) in error and "does not exist" in error
+        for error in report["errors"]
+    )
+    assert not missing.exists()
+
+    with pytest.raises(DatabaseIntegrityError) as exc_info:
+        assert_task_pool_integrity()
+    assert str(missing) in str(exc_info.value)
+
+
+def test_integrity_check_reports_foreign_key_and_task_pool_violations(
+        temp_db):
+    ensure_schema()
+    conn = sqlite3.connect(temp_db)
+    conn.execute(
+        "INSERT INTO country_regions (country_qid, region_qid) "
+        "VALUES ('Q999999', 'Q15')"
+    )
+    conn.execute(
+        "INSERT INTO combo_tasks (combo_key, task_id, discovered_at) "
+        "VALUES ('Nigeria|musicians|missing_birthdate|', 9999, "
+        "'2026-01-01T00:00:00+00:00')"
+    )
+    conn.commit()
+    conn.close()
+
+    report = check_task_pool_integrity(temp_db)
+
+    assert report["ok"] is False
+    assert Path(report["database_path"]) == Path(temp_db)
+    assert any(
+        violation["table"] == "country_regions"
+        and violation["parent"] == "countries"
+        for violation in report["foreign_key_violations"]
+    )
+    assert report["task_pool_violations"] == [{
+        "combo_key": "Nigeria|musicians|missing_birthdate|",
+        "task_id": 9999,
+    }]
+    assert any(
+        str(temp_db) in error and "foreign-key" in error
+        for error in report["errors"]
+    )
+    assert any(
+        str(temp_db) in error and "task-pool" in error
+        for error in report["errors"]
+    )
+
+    with pytest.raises(DatabaseIntegrityError) as exc_info:
+        assert_database_integrity(temp_db)
+    assert str(temp_db) in str(exc_info.value)
+
+
+def test_integrity_check_reports_corrupt_database_with_path(tmp_path):
+    corrupt = tmp_path / "corrupt.db"
+    corrupt.write_bytes(b"this is not a sqlite database")
+    before = corrupt.read_bytes()
+
+    report = check_task_pool_integrity(corrupt)
+
+    assert report["ok"] is False
+    assert Path(report["database_path"]) == corrupt
+    assert any(str(corrupt) in error for error in report["errors"])
+    assert corrupt.read_bytes() == before
+
+
+def test_cli_check_integrity_succeeds_without_network(
+        temp_db, monkeypatch, capsys):
+    ensure_schema()
+    monkeypatch.setattr(
+        "discover_tasks._refresh_country_cache",
+        lambda: pytest.fail("integrity checks must not refresh countries"),
+    )
+    monkeypatch.setattr(
+        "discover_tasks.seed_combos",
+        lambda: pytest.fail("integrity checks must not seed combos"),
+    )
+    monkeypatch.setattr(
+        "sys.argv", ["discover_tasks.py", "--check-integrity"]
+    )
+
+    discover_tasks.main()
+
+    report = json.loads(capsys.readouterr().out)
+    assert report["ok"] is True
+    assert Path(report["database_path"]) == Path(temp_db)
+    assert report["integrity_check"] == ["ok"]
+
+
+def test_cli_check_integrity_exits_nonzero_and_reports_path_on_failure(
+        temp_db, monkeypatch, capsys):
+    ensure_schema()
+    conn = sqlite3.connect(temp_db)
+    conn.execute(
+        "INSERT INTO combo_tasks (combo_key, task_id, discovered_at) "
+        "VALUES ('Nigeria|musicians|missing_birthdate|', 9999, "
+        "'2026-01-01T00:00:00+00:00')"
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(
+        "sys.argv", ["discover_tasks.py", "--check-integrity"]
+    )
+
+    with pytest.raises(SystemExit) as exc_info:
+        discover_tasks.main()
+
+    assert exc_info.value.code == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["ok"] is False
+    assert Path(report["database_path"]) == Path(temp_db)
+    assert report["task_pool_violations"] == [{
+        "combo_key": "Nigeria|musicians|missing_birthdate|",
+        "task_id": 9999,
+    }]
+    assert any(str(temp_db) in error for error in report["errors"])

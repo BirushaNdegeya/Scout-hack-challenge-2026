@@ -22,6 +22,159 @@ def get_connection():
     return conn
 
 
+TASK_POOL_TABLES = (
+    "tasks",
+    "combo_state",
+    "seen_tasks",
+    "refresh_requests",
+    "combo_tasks",
+)
+
+
+class DatabaseIntegrityError(RuntimeError):
+    """Raised by assert_database_integrity when checks report failures."""
+
+    def __init__(self, report):
+        self.report = report
+        details = "; ".join(report["errors"]) or "unknown integrity failure"
+        super().__init__(f"Database integrity check failed: {details}")
+
+
+def check_database_integrity(db_path=None):
+    """Run read-only SQLite integrity and foreign-key checks on the task pool.
+
+    The database is opened with SQLite URI ``mode=ro`` so checking never
+    creates schema, migrates tables, or writes to the file. Failures are
+    returned as a structured report whose entries include the database path.
+    """
+    path = Path(db_path or get_db_path())
+    path_str = str(path)
+    report = {
+        "ok": False,
+        "database_path": path_str,
+        "integrity_check": [],
+        "foreign_key_violations": [],
+        "task_pool_violations": [],
+        "errors": [],
+    }
+
+    def add_error(message):
+        report["errors"].append(f"{path_str}: {message}")
+
+    if not path.exists():
+        add_error("database file does not exist")
+        return report
+    if not path.is_file():
+        add_error("database path is not a file")
+        return report
+
+    uri = f"{path.resolve().as_uri()}?mode=ro"
+    try:
+        conn = sqlite3.connect(uri, uri=True, timeout=30)
+    except sqlite3.Error as exc:
+        add_error(f"could not open database read-only: {exc}")
+        return report
+
+    try:
+        conn.execute("PRAGMA foreign_keys = ON")
+        try:
+            rows = conn.execute("PRAGMA integrity_check").fetchall()
+        except sqlite3.Error as exc:
+            add_error(f"SQLite integrity check could not run: {exc}")
+            return report
+
+        integrity_results = [str(row[0]) for row in rows]
+        report["integrity_check"] = integrity_results
+        if integrity_results != ["ok"]:
+            if integrity_results:
+                add_error(
+                    "SQLite integrity_check failed: "
+                    + "; ".join(integrity_results)
+                )
+            else:
+                add_error("SQLite integrity_check returned no result")
+
+        try:
+            tables = {
+                row[0]
+                for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                ).fetchall()
+            }
+        except sqlite3.Error as exc:
+            add_error(f"could not list database tables: {exc}")
+            tables = set()
+
+        missing_tables = [
+            table for table in TASK_POOL_TABLES if table not in tables
+        ]
+        if missing_tables:
+            add_error(
+                "missing required task-pool table(s): "
+                + ", ".join(missing_tables)
+            )
+
+        try:
+            fk_rows = conn.execute("PRAGMA foreign_key_check").fetchall()
+        except sqlite3.Error as exc:
+            add_error(f"foreign-key check could not run: {exc}")
+            fk_rows = []
+
+        foreign_key_violations = [
+            {
+                "table": row[0],
+                "rowid": row[1],
+                "parent": row[2],
+                "fkid": row[3],
+            }
+            for row in fk_rows
+        ]
+        report["foreign_key_violations"] = foreign_key_violations
+        if foreign_key_violations:
+            details = ", ".join(
+                f"{item['table']} row {item['rowid']} -> {item['parent']}"
+                for item in foreign_key_violations[:10]
+            )
+            add_error(f"foreign-key violations: {details}")
+
+        if {"tasks", "combo_tasks"} <= tables:
+            try:
+                orphan_rows = conn.execute("""
+                    SELECT ct.combo_key, ct.task_id
+                    FROM combo_tasks AS ct
+                    LEFT JOIN tasks AS t ON t.id = ct.task_id
+                    WHERE t.id IS NULL
+                    ORDER BY ct.combo_key, ct.task_id
+                """).fetchall()
+            except sqlite3.Error as exc:
+                add_error(f"task-pool foreign-key check could not run: {exc}")
+                orphan_rows = []
+            task_pool_violations = [
+                {"combo_key": row[0], "task_id": row[1]}
+                for row in orphan_rows
+            ]
+            report["task_pool_violations"] = task_pool_violations
+            if task_pool_violations:
+                add_error(
+                    "task-pool foreign-key violations: "
+                    f"{len(task_pool_violations)} combo_tasks row(s) "
+                    "reference missing tasks"
+                )
+    finally:
+        conn.close()
+
+    report["ok"] = not report["errors"]
+    return report
+
+
+def assert_database_integrity(db_path=None):
+    """Return the integrity report or raise DatabaseIntegrityError."""
+    report = check_database_integrity(db_path)
+    if not report["ok"]:
+        raise DatabaseIntegrityError(report)
+    return report
+
+
 def ensure_schema():
     db_path = get_db_path()
     if db_path in _ensured_paths:
