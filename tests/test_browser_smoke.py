@@ -1273,3 +1273,214 @@ async def _form_scaffold_validation_flow(base_url):
 
 def test_browser_smoke_shared_form_scaffold_validation(live_server):
     _run_browser_scenario(_form_scaffold_validation_flow, live_server)
+
+
+async def _task_type_registry_flow(base_url):
+    task_known = _task_payload(
+        qid="Q601",
+        label="Birthdate Task",
+        task_type="missing_birthdate",
+        action="Add a birth date",
+        hint="Use a reliable source.",
+        difficulty="beginner",
+    )
+    task_unregistered = _task_payload(
+        qid="Q602",
+        label="Award Task",
+        task_type="missing_award",
+        action="Add an award",
+        hint="Use an awards database.",
+        difficulty="beginner",
+    )
+    payload = _response_payload([task_known, task_unregistered], total=2)
+
+    async def mock_finder(route):
+        await route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(payload),
+        )
+
+    async with playwright_api.async_playwright() as playwright:
+        browser = await _launch_browser(playwright)
+        try:
+            page = await browser.new_page(viewport={"width": 1280, "height": 720})
+            page_errors = []
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
+            await page.route(re.compile(r".*/api/tasks/\?.*"), mock_finder)
+            await page.goto(base_url, wait_until="domcontentloaded")
+            await page.wait_for_function(
+                "document.querySelector('#country').options.length > 0"
+            )
+            await page.select_option("#type", "any")
+            await page.click("#findBtn")
+            await page.wait_for_selector("#taskList > li")
+
+            registry = await page.evaluate("""() => {
+                const api = window.ScoutTaskEditor;
+                const keys = Object.keys(api.TASK_TYPE_EDITORS);
+                const entries = keys.map(key => {
+                    const entry = api.getTaskTypeEditor(key);
+                    return {
+                        key,
+                        fields: entry.form.fields.length,
+                        builder: typeof entry.buildPayload === "function",
+                        message: entry.successMessage({
+                            qid: "Q999",
+                            taskType: key
+                        }),
+                        requiresEntityData: Boolean(entry.requiresEntityData),
+                        entityPropertyId: entry.entityPropertyId || null
+                    };
+                });
+                return { keys, entries };
+            }""")
+            assert set(registry["keys"]) >= {
+                "missing_birthdate",
+                "missing_genre",
+                "missing_description",
+                "missing_reference",
+                "missing_official_website",
+                "missing_place_of_birth",
+            }
+            assert all(entry["fields"] > 0 for entry in registry["entries"])
+            assert all(entry["builder"] for entry in registry["entries"])
+            assert all(entry["message"] for entry in registry["entries"])
+            assert len({entry["message"] for entry in registry["entries"]}) == (
+                len(registry["entries"])
+            )
+            reference_entry = next(
+                entry for entry in registry["entries"]
+                if entry["key"] == "missing_reference"
+            )
+            assert reference_entry["requiresEntityData"] is True
+            assert reference_entry["entityPropertyId"] == "P27"
+
+            # Unregistered task types show a graceful unsupported message.
+            card_known = page.locator("#taskList > li").nth(0)
+            card_new = page.locator("#taskList > li").nth(1)
+            await card_new.locator("[data-task-edit]").click()
+            unsupported_editor = card_new.locator("[data-task-editor]")
+            await unsupported_editor.wait_for(state="visible")
+            unsupported = unsupported_editor.locator(
+                "[data-task-editor-unsupported]"
+            )
+            assert await unsupported.is_visible()
+            assert "Inline editing is not available" in await unsupported.inner_text()
+            assert "missing_award" in await unsupported.inner_text()
+            assert await unsupported_editor.locator(
+                "[data-task-editor-form]"
+            ).count() == 0
+            await unsupported_editor.locator("[data-task-editor-cancel]").click()
+            await unsupported_editor.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+
+            # Registering a new task type is enough to get a working editor.
+            await page.evaluate("""() => {
+                window.ScoutTaskEditor.registerTaskTypeEditor("missing_award", {
+                    label: "Award received",
+                    form: {
+                        fields: [
+                            {
+                                name: "label",
+                                label: "Task label",
+                                type: "text",
+                                required: true,
+                                help: "Shown as the task title in results."
+                            },
+                            {
+                                name: "action",
+                                label: "What to do",
+                                type: "textarea",
+                                rows: 2,
+                                required: true,
+                                help: "Tell editors which award to add."
+                            },
+                            {
+                                name: "hint",
+                                label: "Where to look",
+                                type: "textarea",
+                                rows: 2,
+                                required: false,
+                                help: "Optional source suggestions."
+                            },
+                            {
+                                name: "note",
+                                label: "Reviewer note",
+                                type: "text",
+                                required: false,
+                                help: "Optional internal note."
+                            }
+                        ]
+                    },
+                    buildPayload: (task, values) => ({
+                        ...task,
+                        label: values.label || task.qid,
+                        action: values.action || task.action || "",
+                        hint: values.hint || null,
+                        note: values.note || null
+                    }),
+                    successMessage: (task) => (
+                        `Award task guidance saved for ${task.qid}.`
+                    )
+                });
+                renderTasks();
+            }""")
+
+            trigger_new = card_new.locator("[data-task-edit]")
+            editor_new = card_new.locator("[data-task-editor]")
+            await trigger_new.click()
+            await editor_new.wait_for(state="visible")
+            assert await editor_new.locator(".task-editor-heading").inner_text() == (
+                "Edit task: missing_award"
+            )
+            form_new = editor_new.locator("[data-task-editor-form]")
+            await form_new.wait_for(state="visible")
+            note_field = editor_new.locator('[data-task-editor-field="note"]')
+            assert await note_field.is_visible()
+            assert await note_field.locator("input[name=\"note\"]").count() == 1
+            await editor_new.locator('input[name="label"]').fill(
+                "Updated Award Task"
+            )
+            await editor_new.locator('textarea[name="action"]').fill(
+                "Nominate a notable award"
+            )
+            await note_field.locator('input[name="note"]').fill("Award note")
+            await editor_new.locator("[data-task-editor-submit]").click()
+            await editor_new.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            assert await card_new.locator(".task-title").inner_text() == (
+                "Updated Award Task"
+            )
+            status = page.locator("[data-task-editor-status]")
+            assert await status.is_visible()
+            assert await status.inner_text() == (
+                "Award task guidance saved for Q602."
+            )
+            assert await page.inner_text("#taskCount") == "2 tasks"
+            assert await page.is_visible("#resultsBar")
+
+            # Built-in registrations use their own task-specific success message.
+            await card_known.locator("[data-task-edit]").click()
+            editor_known = card_known.locator("[data-task-editor]")
+            await editor_known.wait_for(state="visible")
+            await editor_known.locator("[data-task-editor-submit]").click()
+            await editor_known.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            assert await status.inner_text() == (
+                "Date of birth task guidance saved for Q601."
+            )
+            assert await page.inner_text("#taskCount") == "2 tasks"
+            assert page_errors == []
+        finally:
+            await browser.close()
+
+
+def test_browser_smoke_task_type_editor_registry(live_server):
+    _run_browser_scenario(_task_type_registry_flow, live_server)

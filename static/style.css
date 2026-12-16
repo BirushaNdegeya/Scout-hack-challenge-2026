@@ -1539,6 +1539,33 @@ button.campaign-action:disabled { cursor: wait; }
 
 .task-editor[hidden] { display: none; }
 
+.task-editor-unsupported {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--muted);
+    margin: 0 0 12px;
+    padding: 12px 14px;
+}
+
+.task-editor-status {
+    background: var(--good-bg);
+    border: 1px solid var(--good-text);
+    border-radius: 6px;
+    bottom: 18px;
+    box-shadow: 0 4px 14px rgb(33 27 20 / 14%);
+    color: var(--good-text);
+    font-size: 14px;
+    max-width: min(420px, calc(100vw - 36px));
+    padding: 10px 14px;
+    pointer-events: none;
+    position: fixed;
+    right: 18px;
+    z-index: 90;
+}
+
+.task-editor-status[hidden] { display: none; }
+
 .task-editor-heading {
     font-family: var(--font-serif);
     font-size: 16px;
