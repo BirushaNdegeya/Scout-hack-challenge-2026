@@ -20,8 +20,10 @@ from services.property_catalog import (
     QUERY_LIMIT,
     resolve_label_language,
     topic_metadata,
+    validate_selection,
     validate_selection_multi,
 )
+from services.sparql_builder import build_query
 from services.task_search import search_tasks, search_tasks_multi
 from services.cache_service import (
     SEARCH_TTL_SECONDS,
@@ -223,6 +225,43 @@ def list_countries() -> ResponseReturnValue:
         logger.exception("Failed to list countries")
         return jsonify({"error": "Failed to list countries"}), 500
 
+# ================= SPARQL DIAGNOSTIC PREVIEW =================
+@task_routes.route('/query-preview', methods=['GET'])
+def preview_query():
+    """Show a validated SPARQL query without executing it."""
+    if not session.get('user'):
+        return jsonify({"error": "Authentication required"}), 401
+
+    country = request.args.get('country', 'all')
+    topic = request.args.get('topic', 'all')
+    task_type = request.args.get('type', 'any')
+
+    try:
+        validate_selection(topic, task_type)
+
+        resolved = resolve_country(country)
+        if not resolved:
+            raise ValueError(f"Unknown country: '{country}'")
+
+        limit = int(request.args.get('limit', QUERY_LIMIT))
+        offset = int(request.args.get('offset', 0))
+
+        query = build_query(
+            resolved["qid"],
+            topic,
+            task_type,
+            limit=limit,
+            offset=offset,
+        )
+
+        return jsonify({
+            "diagnostic": True,
+            "message": "Preview only. This query has not been executed.",
+            "query": query,
+        })
+
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
 # ================= LIST TOPICS =================
 @task_routes.route('/topics', methods=['GET'])

@@ -300,6 +300,21 @@ pre-commit install
 
 The checks include Ruff linting, formatting verification, Python syntax checks, and the test suite. The Ruff checks use check-only mode and do not rewrite files or modify generated data.
 
+## SPARQL diagnostic preview
+
+Signed-in users can preview the SPARQL generated from validated filters without executing the query.
+
+Example:
+
+"/api/tasks/query-preview?country=nigeria&topic=musicians&type=missing_birthdate"
+
+Optional parameters:
+
+- "limit": Number of results to include (1–20).
+- "offset": Number of results to skip (0 or greater).
+
+The endpoint returns a JSON response containing "diagnostic: true", a message confirming that the query has not been executed, and the generated SPARQL query. Invalid filters are rejected with an error response.
+
 ## Optional Wikimedia login
 
 Browsing works without login. To enable Wikimedia OAuth locally, set:
