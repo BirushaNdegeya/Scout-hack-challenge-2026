@@ -1074,6 +1074,20 @@ button.campaign-action:disabled { cursor: wait; }
     gap: 12px;
 }
 
+.campaign-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.campaign-export {
+    border-color: var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 600;
+}
+
 .campaign-refresh {
     border-color: var(--accent);
     background: var(--accent-soft);
