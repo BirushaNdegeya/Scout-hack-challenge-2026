@@ -94,6 +94,18 @@ python discover_tasks.py --show-metrics
 
 Use `--metrics-limit N` to change the number of recent cycles printed.
 
+Run read-only SQLite integrity and task-pool foreign-key checks at any time:
+
+```bash
+python discover_tasks.py --check-integrity
+```
+
+The command opens `SCOUT_DB_PATH` with SQLite `mode=ro` (never creating schema
+or writing/migrating the database), runs `PRAGMA integrity_check`,
+`PRAGMA foreign_key_check`, and verifies that `combo_tasks` rows reference
+existing `tasks`. It prints a structured JSON report containing `database_path`,
+`ok`, violation details, and errors, and exits nonzero on failure.
+
 Campaign definitions support optional `start_date` and `end_date` values in
 `YYYY-MM-DD` format. Dates are compared using the UTC calendar, and an end
 date is inclusive. Campaigns outside their date range are labeled as upcoming

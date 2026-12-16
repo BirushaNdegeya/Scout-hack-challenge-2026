@@ -5,7 +5,12 @@ import sqlite3
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 
-from database.db import ensure_schema, get_connection
+from database.db import (
+    assert_database_integrity,
+    check_database_integrity,
+    ensure_schema,
+    get_connection,
+)
 from services.property_catalog import POOL_LANGUAGE, gap_language
 from services.task_types import get_hint
 
@@ -793,6 +798,16 @@ def get_discovery_metrics(limit=50):
 
 
 get_worker_cycle_metrics = get_discovery_metrics
+
+
+def check_task_pool_integrity(db_path=None):
+    """Read-only integrity and foreign-key check for the task-pool database."""
+    return check_database_integrity(db_path)
+
+
+def assert_task_pool_integrity(db_path=None):
+    """Raise DatabaseIntegrityError when task-pool integrity checks fail."""
+    return assert_database_integrity(db_path)
 
 
 def _row_to_task(row):
