@@ -1781,6 +1781,48 @@ button.campaign-action:disabled { cursor: wait; }
 }
 
 
+.filter-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    margin: 0 0 24px;
+}
+
+.date-filter-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    align-items: end;
+    margin-top: 16px;
+}
+
+.date-filter-form label {
+    display: grid;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.date-filter-form input[type="date"] {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+}
+
+.date-filter-form .btn-primary {
+    height: fit-content;
+}
+
+.date-filter-form .browse-link {
+    height: fit-content;
+    align-self: end;
+}
+
 /* ================= FOOTER ================= */
 
 .site-footer {

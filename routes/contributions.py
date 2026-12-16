@@ -21,6 +21,8 @@ from flask import (
 )
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
+from datetime import datetime
+
 from services.contributions import (
     WIKIDATA_API_URL,
     ContinuationExpiredError,
@@ -123,6 +125,23 @@ def _previous_cursor(username, visits, history):
     return _encode_cursor(username, visits, history[-1], history[:-1])
 
 
+def _parse_iso_date(value):
+    """Parse an ISO 8601 date string to a date object.
+
+    Accepts formats like YYYY-MM-DD or full ISO 8601 datetime.
+    Returns None for empty/None values.
+    Returns date object for valid dates.
+    Returns None and the caller handles the error for invalid dates.
+    """
+    if not value:
+        return None
+    try:
+        # Try parsing as date first
+        return datetime.fromisoformat(value).date()
+    except ValueError:
+        return None
+
+
 @contributions_routes.route("/contributions")
 def contributions():
     user = session.get("user")
@@ -142,6 +161,57 @@ def contributions():
         username,
         visits,
     )
+
+    # Parse and validate date filters
+    start_date = _parse_iso_date(request.args.get("start_date"))
+    if start_date is None and request.args.get("start_date"):
+        error = "Invalid start date. Use ISO 8601 format (e.g., 2024-01-15)."
+        return render_template(
+            "contributions.html",
+            username=username,
+            contributions=[],
+            tracked_count=len(visits),
+            error=error,
+            page_notice=page_notice,
+            next_cursor=None,
+            previous_cursor=None,
+            retry_cursor=None,
+            full_url=WIKIDATA_CONTRIBUTIONS_URL.format(
+                username=_encode_title(username)
+            ),
+            preferences=get_preferences(username),
+            available_languages=available_languages(),
+            start_date=request.args.get("start_date"),
+            end_date=request.args.get("end_date"),
+        ), 400
+
+    end_date = _parse_iso_date(request.args.get("end_date"))
+    if end_date is None and request.args.get("end_date"):
+        error = "Invalid end date. Use ISO 8601 format (e.g., 2024-01-15)."
+        return render_template(
+            "contributions.html",
+            username=username,
+            contributions=[],
+            tracked_count=len(visits),
+            error=error,
+            page_notice=page_notice,
+            next_cursor=None,
+            previous_cursor=None,
+            retry_cursor=None,
+            full_url=WIKIDATA_CONTRIBUTIONS_URL.format(
+                username=_encode_title(username)
+            ),
+            preferences=get_preferences(username),
+            available_languages=available_languages(),
+            start_date=request.args.get("start_date"),
+            end_date=request.args.get("end_date"),
+        ), 400
+
+    cursor_state, page_notice, cursor_valid = _decode_cursor(
+        raw_cursor,
+        username,
+        visits,
+    )
     continuation = cursor_state["continuation"]
     history = cursor_state["history"]
     previous_cursor = _previous_cursor(username, visits, history)
@@ -149,17 +219,24 @@ def contributions():
     retry_cursor = raw_cursor if raw_cursor and cursor_valid else None
 
     if visits:
+        start_iso = start_date.isoformat() if start_date else None
+        end_iso = end_date.isoformat() if end_date else None
+
         try:
             items, next_continuation = fetch_contribution_page(
                 username,
                 visits=visits,
                 continuation=continuation,
+                start_date=start_iso,
+                end_date=end_iso,
             )
         except ContinuationExpiredError:
             try:
                 items, next_continuation = fetch_contribution_page(
                     username,
                     visits=visits,
+                    start_date=start_iso,
+                    end_date=end_iso,
                 )
             except Exception as exc:
                 current_app.logger.warning(
@@ -214,6 +291,8 @@ def contributions():
         ),
         preferences=preferences,
         available_languages=available_languages(),
+        start_date=start_date.isoformat() if start_date else "",
+        end_date=end_date.isoformat() if end_date else "",
     )
 
 
