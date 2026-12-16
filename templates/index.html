@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=13">
+    <link rel="stylesheet" href="/static/style.css?v=14">
 </head>
 <body>
 
@@ -472,7 +472,10 @@ function renderTasks() {
         li.innerHTML = `
             <div class="task-head">
                 <a class="task-title" href="${esc(taskDetailUrl(task))}">${esc(task.label || task.qid)}</a>
-                <span class="badge badge-${esc(task.difficulty)}">${esc(taskDifficultyLabel(task.difficulty))}</span>
+                <div class="task-head-actions">
+                    <span class="badge badge-${esc(task.difficulty)}">${esc(taskDifficultyLabel(task.difficulty))}</span>
+                    <button type="button" class="task-edit" data-task-edit data-task-type="${esc(task.taskType)}" data-task-qid="${esc(task.qid)}" aria-label="Edit task: ${esc(task.taskType)} for ${esc(task.label || task.qid)}">Edit task</button>
+                </div>
             </div>
             <p class="task-meta">${metaBits.join(" · ")}</p>
             <p class="task-missing"><span class="label">Missing: </span>${esc(task.property)}</p>
@@ -503,6 +506,20 @@ function renderTasks() {
         note.hidden = true;
     }
 }
+
+document.getElementById("taskList").addEventListener("click", function (event) {
+    const trigger = event.target.closest("[data-task-edit]");
+    if (!trigger) return;
+    const task = currentTasks.find(item =>
+        item.qid === trigger.dataset.taskQid &&
+        item.taskType === trigger.dataset.taskType
+    );
+    if (!task) return;
+    trigger.dispatchEvent(new CustomEvent("scout:edit-task", {
+        bubbles: true,
+        detail: { task, trigger }
+    }));
+});
 
 // ================= PAGINATION =================
 async function fetchPageAtCursor(cursor, pushHistory) {
