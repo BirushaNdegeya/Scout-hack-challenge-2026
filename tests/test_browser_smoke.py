@@ -951,6 +951,36 @@ async def _reference_prerequisite_flow(base_url):
             assert await statement_select.locator("option").count() == 1
             assert await statement_select.input_value() == "Q401$statement-1"
             assert "Q1033" in await statement_select.locator("option").inner_text()
+            statement_field = reference_editor.locator(
+                '[data-task-editor-field="statement"]'
+            )
+            assert await statement_field.locator(
+                ".task-editor-required"
+            ).count() == 1
+            assert await statement_select.get_attribute("required") is not None
+            assert await statement_select.get_attribute(
+                "aria-required"
+            ) == "true"
+            assert await statement_field.locator(
+                ".task-editor-field-help"
+            ).inner_text() == (
+                "Select the statement that should receive the reference."
+            )
+            validation = reference_editor.locator(
+                "[data-task-editor-validation]"
+            )
+            assert await validation.get_attribute("role") == "alert"
+
+            await statement_select.evaluate("select => { select.value = ''; }")
+            await save_button.click()
+            await validation.wait_for(state="visible")
+            assert "Select a statement to reference." in await validation.inner_text()
+            assert await reference_editor.is_visible()
+            assert await statement_select.get_attribute(
+                "aria-invalid"
+            ) == "true"
+            await statement_select.select_option("Q401$statement-1")
+            await validation.wait_for(state="hidden")
 
             label_input = reference_editor.locator('input[name="label"]')
             await label_input.fill("Reference Task Updated")
@@ -1096,3 +1126,150 @@ async def _task_detail_shared_editor_flow(base_url):
 
 def test_browser_smoke_task_detail_reuses_shared_editor(live_server):
     _run_browser_scenario(_task_detail_shared_editor_flow, live_server)
+
+
+async def _form_scaffold_validation_flow(base_url):
+    task = _task_payload(
+        qid="Q501",
+        label="Scaffold Task",
+        task_type="missing_birthdate",
+        action="Original action",
+        hint="Original hint",
+        difficulty="beginner",
+    )
+    payload = _response_payload([task], total=1)
+
+    async def mock_finder(route):
+        await route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(payload),
+        )
+
+    async with playwright_api.async_playwright() as playwright:
+        browser = await _launch_browser(playwright)
+        try:
+            page = await browser.new_page(viewport={"width": 1280, "height": 720})
+            page_errors = []
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
+            await page.route(re.compile(r".*/api/tasks/\?.*"), mock_finder)
+            await page.goto(base_url, wait_until="domcontentloaded")
+            await page.wait_for_function(
+                "document.querySelector('#country').options.length > 0"
+            )
+            await page.click("#findBtn")
+            await page.wait_for_selector("#taskList > li")
+
+            trigger = page.locator("#taskList [data-task-edit]")
+            editor = page.locator("#taskList [data-task-editor]")
+            await trigger.click()
+            await editor.wait_for(state="visible")
+
+            form = editor.locator("[data-task-editor-form]")
+            validation = editor.locator("[data-task-editor-validation]")
+            label_field = editor.locator('[data-task-editor-field="label"]')
+            action_field = editor.locator('[data-task-editor-field="action"]')
+            hint_field = editor.locator('[data-task-editor-field="hint"]')
+            label_input = label_field.locator("input")
+            action_input = action_field.locator("textarea")
+            submit_button = form.locator("[data-task-editor-submit]")
+
+            assert await validation.get_attribute("role") == "alert"
+            assert await validation.get_attribute("aria-live") == "assertive"
+            assert await validation.is_hidden()
+            assert "Task label" in await label_field.locator("label").inner_text()
+            assert await label_field.locator(
+                ".task-editor-required"
+            ).count() == 1
+            assert "required" in await label_field.locator(
+                ".sr-only"
+            ).inner_text()
+            assert await label_input.get_attribute("required") is not None
+            assert await label_input.get_attribute("aria-required") == "true"
+            described_by = await label_input.get_attribute("aria-describedby")
+            assert described_by
+            assert "Shown as the task title in results." in await label_field.locator(
+                ".task-editor-field-help"
+            ).inner_text()
+            assert "birth date" in await action_field.locator(
+                ".task-editor-field-help"
+            ).inner_text()
+            assert await action_input.get_attribute("required") is not None
+            assert await hint_field.locator(
+                ".task-editor-required"
+            ).count() == 0
+            hint_input = hint_field.locator("textarea")
+            assert await hint_input.get_attribute("required") is None
+            assert await submit_button.inner_text() == "Save changes"
+            assert await editor.locator("[data-task-editor-cancel]").inner_text() == (
+                "Cancel"
+            )
+
+            await label_input.fill("")
+            await action_input.fill("")
+            await submit_button.click()
+            await validation.wait_for(state="visible")
+            summary = await validation.inner_text()
+            assert "Please fix the following before saving:" in summary
+            assert "Task label is required." in summary
+            assert "What to do is required." in summary
+            assert await label_input.get_attribute("aria-invalid") == "true"
+            assert await action_input.get_attribute("aria-invalid") == "true"
+            assert await label_field.locator("[data-field-error]").is_visible()
+            assert await action_field.locator("[data-field-error]").is_visible()
+            assert await editor.is_visible()
+            assert await editor.get_attribute("data-submitting") == "false"
+            assert "editor=Q501%3Amissing_birthdate" in page.url
+            assert await page.inner_text("#taskCount") == "1 task"
+            assert await page.is_visible("#resultsBar")
+
+            await label_input.fill("Updated Scaffold Task")
+            assert await label_input.get_attribute("aria-invalid") is None
+            assert await label_field.locator("[data-field-error]").is_hidden()
+            await action_input.fill("Updated guidance for editors")
+            assert await validation.is_hidden()
+
+            await page.evaluate("""() => {
+                const form = document.querySelector(
+                    "#taskList [data-task-editor-form]"
+                );
+                form.dispatchEvent(new Event("submit", {
+                    bubbles: true,
+                    cancelable: true
+                }));
+                form.dispatchEvent(new Event("submit", {
+                    bubbles: true,
+                    cancelable: true
+                }));
+            }""")
+            await editor.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            assert await page.locator("#taskList .task-title").inner_text() == (
+                "Updated Scaffold Task"
+            )
+            assert await editor.get_attribute("data-submitting") == "true"
+            assert await submit_button.inner_text() == "Saving…"
+            assert await submit_button.is_disabled()
+            assert urllib.parse.urlparse(page.url).path == "/"
+
+            await trigger.click()
+            await editor.wait_for(state="visible")
+            assert await editor.get_attribute("data-submitting") == "false"
+            assert await submit_button.inner_text() == "Save changes"
+            assert not await submit_button.is_disabled()
+            assert await label_input.input_value() == "Updated Scaffold Task"
+            assert await validation.is_hidden()
+            await editor.locator("[data-task-editor-cancel]").click()
+            await editor.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            assert page_errors == []
+        finally:
+            await browser.close()
+
+
+def test_browser_smoke_shared_form_scaffold_validation(live_server):
+    _run_browser_scenario(_form_scaffold_validation_flow, live_server)
