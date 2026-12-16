@@ -11,8 +11,33 @@ WDQS_URL = "https://query.wikidata.org/sparql"
 # WDQS is rate-limited and occasionally times out. Two bounded attempts keep a
 # failed background batch from blocking the next filter selection for two
 # minutes, while still retrying transient 429/5xx responses.
-QUERY_TIMEOUT_SECONDS = 20
+DEFAULT_QUERY_TIMEOUT_SECONDS = 20
+QUERY_TIMEOUT_SECONDS = DEFAULT_QUERY_TIMEOUT_SECONDS
 QUERY_RETRIES = 2
+
+WDQS_TIMEOUT_ENV = "SCOUT_WDQS_TIMEOUT_SECONDS"
+
+
+def _get_query_timeout() -> float:
+    """Read the WDQS query timeout from the environment, with validation."""
+    raw = os.environ.get(WDQS_TIMEOUT_ENV)
+    if not raw:
+        return DEFAULT_QUERY_TIMEOUT_SECONDS
+    try:
+        value = float(raw)
+    except ValueError:
+        logger.warning(
+            "%s=%r is not a valid number; using default %s",
+            WDQS_TIMEOUT_ENV, raw, DEFAULT_QUERY_TIMEOUT_SECONDS,
+        )
+        return DEFAULT_QUERY_TIMEOUT_SECONDS
+    if value <= 0:
+        logger.warning(
+            "%s=%r must be positive; using default %s",
+            WDQS_TIMEOUT_ENV, raw, DEFAULT_QUERY_TIMEOUT_SECONDS,
+        )
+        return DEFAULT_QUERY_TIMEOUT_SECONDS
+    return value
 
 
 def get_wdqs_url():
@@ -87,12 +112,12 @@ def run_query(query):
         start_time = time.perf_counter()
 
         try:
-
+            timeout = _get_query_timeout()
             response = requests.get(
                 url,
                 params={"query": query},
                 headers=headers,
-                timeout=QUERY_TIMEOUT_SECONDS
+                timeout=timeout
             )
 
             elapsed_ms = int((time.perf_counter() - start_time) * 1000)

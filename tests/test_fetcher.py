@@ -337,3 +337,45 @@ def test_run_query_telemetry_does_not_log_query_or_response_body(
     assert "do-not-log-query" not in formatted
     assert "do-not-log-response-body" not in formatted
     assert "wdqs_telemetry" in formatted
+
+
+def test_run_query_uses_env_timeout(monkeypatch):
+    monkeypatch.setenv(fetcher.WDQS_TIMEOUT_ENV, "15")
+    captured = {}
+
+    def mock_get(*args, **kwargs):
+        captured["timeout"] = kwargs.get("timeout")
+        return FakeResponse(json_data=wdqs_result([]))
+
+    monkeypatch.setattr(fetcher.requests, "get", mock_get)
+    monkeypatch.setattr(fetcher.time, "sleep", lambda s: None)
+    run_query("SELECT 1")
+    assert captured["timeout"] == 15.0
+
+
+def test_run_query_env_timeout_invalid_falls_back(monkeypatch):
+    monkeypatch.setenv(fetcher.WDQS_TIMEOUT_ENV, "not-a-number")
+    captured = {}
+
+    def mock_get(*args, **kwargs):
+        captured["timeout"] = kwargs.get("timeout")
+        return FakeResponse(json_data=wdqs_result([]))
+
+    monkeypatch.setattr(fetcher.requests, "get", mock_get)
+    monkeypatch.setattr(fetcher.time, "sleep", lambda s: None)
+    run_query("SELECT 1")
+    assert captured["timeout"] == fetcher.DEFAULT_QUERY_TIMEOUT_SECONDS
+
+
+def test_run_query_env_timeout_zero_falls_back(monkeypatch):
+    monkeypatch.setenv(fetcher.WDQS_TIMEOUT_ENV, "0")
+    captured = {}
+
+    def mock_get(*args, **kwargs):
+        captured["timeout"] = kwargs.get("timeout")
+        return FakeResponse(json_data=wdqs_result([]))
+
+    monkeypatch.setattr(fetcher.requests, "get", mock_get)
+    monkeypatch.setattr(fetcher.time, "sleep", lambda s: None)
+    run_query("SELECT 1")
+    assert captured["timeout"] == fetcher.DEFAULT_QUERY_TIMEOUT_SECONDS
