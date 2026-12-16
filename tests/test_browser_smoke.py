@@ -1656,3 +1656,297 @@ async def _missing_genre_single_value_flow(base_url):
 
 def test_browser_smoke_missing_genre_single_value_editor(live_server):
     _run_browser_scenario(_missing_genre_single_value_flow, live_server)
+
+
+async def _missing_description_language_flow(base_url):
+    tasks = [
+        _task_payload(
+            qid="Q801",
+            label="French Description Task",
+            task_type="missing_description",
+            message="Missing description",
+            action="Write a description",
+            property_label="Description",
+            difficulty="beginner",
+            hint="Check reliable sources.",
+        ),
+        _task_payload(
+            qid="Q802",
+            label="English Description Task",
+            task_type="missing_description",
+            message="Missing description",
+            action="Write a description",
+            property_label="Description",
+            difficulty="beginner",
+            hint="Check reliable sources.",
+        ),
+        _task_payload(
+            qid="Q803",
+            label="Spanish Description Task",
+            task_type="missing_description",
+            message="Missing description",
+            action="Write a description",
+            property_label="Description",
+            difficulty="beginner",
+            hint="Check reliable sources.",
+        ),
+        _task_payload(
+            qid="Q804",
+            label="Unspecified Language Task",
+            task_type="missing_description",
+            message="Missing description",
+            action="Write a description",
+            property_label="Description",
+            difficulty="beginner",
+            hint="Check reliable sources.",
+        ),
+    ]
+    tasks[0]["language"] = "fr"
+    tasks[1]["language"] = "en"
+    tasks[2]["language"] = "es"
+    payload = _response_payload(tasks, total=4)
+
+    async def mock_finder(route):
+        await route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(payload),
+        )
+
+    async with playwright_api.async_playwright() as playwright:
+        browser = await _launch_browser(playwright)
+        try:
+            page = await browser.new_page(viewport={"width": 1280, "height": 900})
+            page_errors = []
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
+            await page.route(re.compile(r".*/api/tasks/\?.*"), mock_finder)
+            await page.goto(base_url, wait_until="domcontentloaded")
+            await page.wait_for_function(
+                "document.querySelector('#country').options.length > 0"
+            )
+            await page.select_option("#type", "any")
+            await page.click("#findBtn")
+            await page.wait_for_selector("#taskList > li")
+
+            registry_contract = await page.evaluate("""() => {
+                const api = window.ScoutTaskEditor;
+                const entry = api.getTaskTypeEditor("missing_description");
+                const field = entry.form.fields.find(
+                    item => item.name === "language"
+                );
+                const baseTask = {
+                    qid: "Q899",
+                    taskType: "missing_description",
+                    label: "Label",
+                    action: "Action",
+                    hint: "Hint"
+                };
+                const values = {
+                    label: "New label",
+                    action: "New action",
+                    hint: "New hint"
+                };
+                const built = {};
+                ["fr", "es", "zh-hans", "en"].forEach(code => {
+                    const task = { ...baseTask, language: code };
+                    built[code] = entry.buildPayload(task, values).language;
+                });
+                const missingPayload = entry.buildPayload(baseTask, values);
+                return {
+                    fieldType: field.type,
+                    fieldLabel: field.label,
+                    fieldRequired: Boolean(field.required),
+                    built,
+                    missingLanguage: missingPayload.language,
+                    missingHasLanguage: Object.prototype.hasOwnProperty.call(
+                        missingPayload,
+                        "language"
+                    )
+                };
+            }""")
+            assert registry_contract["fieldType"] == "language"
+            assert registry_contract["fieldLabel"] == "Description language"
+            assert registry_contract["fieldRequired"] is False
+            assert registry_contract["built"] == {
+                "fr": "fr",
+                "es": "es",
+                "zh-hans": "zh-hans",
+                "en": "en",
+            }
+            assert registry_contract["missingLanguage"] is None
+            assert registry_contract["missingHasLanguage"] is True
+
+            card_fr = page.locator("#taskList > li").nth(0)
+            trigger_fr = card_fr.locator("[data-task-edit]")
+            editor_fr = card_fr.locator("[data-task-editor]")
+            await trigger_fr.click()
+            await editor_fr.wait_for(state="visible")
+
+            language_field = editor_fr.locator(
+                '[data-task-editor-field="language"]'
+            )
+            assert await language_field.is_visible()
+            assert await editor_fr.locator(".task-editor-heading").inner_text() == (
+                "Edit task: missing_description"
+            )
+            assert "Description language" in await language_field.locator(
+                ".task-editor-language-label"
+            ).inner_text()
+            assert "task metadata" in await language_field.locator(
+                ".task-editor-field-help"
+            ).inner_text()
+            language_panel = language_field.locator(
+                "[data-task-editor-language]"
+            )
+            assert await language_panel.get_attribute(
+                "data-language-code"
+            ) == "fr"
+            assert await language_field.locator(
+                "[data-task-editor-language-name]"
+            ).inner_text() == "French"
+            assert await language_field.locator(
+                "[data-task-editor-language-code]"
+            ).inner_text() == "fr"
+            guidance_fr = await language_field.locator(
+                "[data-task-editor-language-guidance]"
+            ).inner_text()
+            assert "French (fr)" in guidance_fr
+            assert "language code fr" in guidance_fr
+            assert "saved" in guidance_fr
+            mismatch_fr = await language_field.locator(
+                "[data-task-editor-language-mismatch]"
+            ).inner_text()
+            assert "English (en)" in mismatch_fr
+            assert "French (fr)" in mismatch_fr
+            assert await editor_fr.locator('[name="language"]').count() == 0
+
+            await editor_fr.locator('textarea[name="hint"]').fill(
+                "Check French-language sources."
+            )
+            await editor_fr.locator("[data-task-editor-submit]").click()
+            await editor_fr.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            status = page.locator("[data-task-editor-status]")
+            assert await status.is_visible()
+            assert await status.inner_text() == (
+                "Description task guidance saved for Q801."
+            )
+            saved = await page.evaluate("""() => {
+                const task = currentTasks[0];
+                return { language: task.language, hint: task.hint };
+            }""")
+            assert saved == {
+                "language": "fr",
+                "hint": "Check French-language sources.",
+            }
+
+            await trigger_fr.click()
+            await editor_fr.wait_for(state="visible")
+            assert await editor_fr.locator(
+                "[data-task-editor-language-code]"
+            ).inner_text() == "fr"
+            await editor_fr.locator("[data-task-editor-cancel]").click()
+            await editor_fr.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+
+            card_en = page.locator("#taskList > li").nth(1)
+            editor_en = card_en.locator("[data-task-editor]")
+            await card_en.locator("[data-task-edit]").click()
+            await editor_en.wait_for(state="visible")
+            language_en = editor_en.locator(
+                '[data-task-editor-field="language"]'
+            )
+            assert await language_en.locator(
+                "[data-task-editor-language-code]"
+            ).inner_text() == "en"
+            assert await language_en.locator(
+                "[data-task-editor-language-name]"
+            ).inner_text() == "English"
+            guidance_en = await language_en.locator(
+                "[data-task-editor-language-guidance]"
+            ).inner_text()
+            assert "English (en)" in guidance_en
+            assert "language code en" in guidance_en
+            assert await language_en.locator(
+                "[data-task-editor-language-mismatch]"
+            ).count() == 0
+            await editor_en.locator("[data-task-editor-cancel]").click()
+            await editor_en.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+
+            card_es = page.locator("#taskList > li").nth(2)
+            editor_es = card_es.locator("[data-task-editor]")
+            await card_es.locator("[data-task-edit]").click()
+            await editor_es.wait_for(state="visible")
+            language_es = editor_es.locator(
+                '[data-task-editor-field="language"]'
+            )
+            assert await language_es.locator(
+                "[data-task-editor-language-code]"
+            ).inner_text() == "es"
+            assert await language_es.locator(
+                "[data-task-editor-language-name]"
+            ).inner_text() == "Spanish"
+            mismatch_es = await language_es.locator(
+                "[data-task-editor-language-mismatch]"
+            ).inner_text()
+            assert "Spanish (es)" in mismatch_es
+            assert "English (en)" in mismatch_es
+            await editor_es.locator("[data-task-editor-cancel]").click()
+            await editor_es.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+
+            card_missing = page.locator("#taskList > li").nth(3)
+            editor_missing = card_missing.locator("[data-task-editor]")
+            await card_missing.locator("[data-task-edit]").click()
+            await editor_missing.wait_for(state="visible")
+            language_missing = editor_missing.locator(
+                '[data-task-editor-field="language"]'
+            )
+            missing_notice = language_missing.locator(
+                "[data-task-editor-language-missing]"
+            )
+            assert await missing_notice.is_visible()
+            assert await missing_notice.inner_text() == (
+                "Language not specified in task metadata."
+            )
+            assert await language_missing.locator(
+                "[data-task-editor-language-code]"
+            ).count() == 0
+            assert await language_missing.locator(
+                "[data-task-editor-language-mismatch]"
+            ).count() == 0
+            await editor_missing.locator("[data-task-editor-submit]").click()
+            await editor_missing.wait_for(state="hidden")
+            await page.wait_for_function(
+                "!new URLSearchParams(window.location.search).has('editor')"
+            )
+            assert await status.inner_text() == (
+                "Description task guidance saved for Q804."
+            )
+            missing_saved = await page.evaluate("""() => {
+                const task = currentTasks[3];
+                return {
+                    language: task.language,
+                    hasLanguage: Object.prototype.hasOwnProperty.call(
+                        task,
+                        "language"
+                    )
+                };
+            }""")
+            assert missing_saved == {"language": None, "hasLanguage": True}
+            assert page_errors == []
+        finally:
+            await browser.close()
+
+
+def test_browser_smoke_missing_description_language_editor(live_server):
+    _run_browser_scenario(_missing_description_language_flow, live_server)

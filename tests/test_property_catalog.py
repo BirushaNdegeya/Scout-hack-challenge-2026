@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from services import property_catalog
@@ -21,7 +23,13 @@ from services.property_catalog import (
     topic_options,
     validate_selection,
 )
-from services.task_types import TASK_DEFINITIONS, get_difficulty, get_hint
+from services.task_types import (
+    TASK_DEFINITIONS,
+    build_tasks,
+    get_difficulty,
+    get_hint,
+    get_language,
+)
 
 
 def test_query_limit_defaults_to_the_documented_batch_size():
@@ -67,6 +75,37 @@ def test_every_property_has_the_required_configuration():
         assert prop.entity_types
         assert prop.generation.kind
         assert prop.sort_order > 0
+
+
+def test_description_language_metadata_comes_from_generation_rule(monkeypatch):
+    from services import property_catalog as catalog
+
+    assert catalog.PROPERTIES["missing_description"].generation.language is None
+    assert get_language("missing_description") == "en"
+    assert get_language("missing_birthdate") is None
+
+    data = [{"item": {"value": "http://www.wikidata.org/entity/Q1"}}]
+    for language_code in ("fr", "es", "zh-hans"):
+        localized_definition = replace(
+            catalog.PROPERTIES["missing_description"],
+            generation=replace(
+                catalog.PROPERTIES["missing_description"].generation,
+                language=language_code,
+            ),
+        )
+        monkeypatch.setitem(
+            catalog.PROPERTIES,
+            "missing_description",
+            localized_definition,
+        )
+        tasks = build_tasks(data, "Nigeria", "writers", "missing_description")
+        assert get_language("missing_description") == language_code
+        assert tasks[0]["language"] == language_code
+
+    birthdate_tasks = build_tasks(
+        data, "Nigeria", "musicians", "missing_birthdate"
+    )
+    assert birthdate_tasks[0]["language"] is None
 
 
 def test_property_ids_and_categories_are_explicit():

@@ -3,7 +3,12 @@
 from collections.abc import Mapping, Sequence
 from typing import Any, Optional, TypedDict, Union
 
-from services.property_catalog import gap_language, implemented_properties
+from services.property_catalog import (
+    RULE_MISSING_DESCRIPTION,
+    gap_language,
+    get_property,
+    implemented_properties,
+)
 
 
 class TaskDefinition(TypedDict):
@@ -12,6 +17,7 @@ class TaskDefinition(TypedDict):
     property: str
     difficulty: str
     hint: Optional[str]
+    language: Optional[str]
 
 
 class GeneratedTask(TypedDict):
@@ -28,6 +34,7 @@ class GeneratedTask(TypedDict):
     wikidataUrl: str
     difficulty: str
     hint: Optional[str]
+    language: Optional[str]
     fetchedAt: Optional[str]
 
 
@@ -38,6 +45,11 @@ TASK_DEFINITIONS: dict[str, TaskDefinition] = {
         "property": prop.display_label,
         "difficulty": prop.difficulty,
         "hint": prop.hint,
+        "language": (
+            prop.generation.language
+            if prop.generation.kind == RULE_MISSING_DESCRIPTION
+            else None
+        ),
     }
     for prop in implemented_properties()
 }
@@ -60,6 +72,23 @@ def get_difficulty(task_type: str) -> str:
 def get_hint(task_type: str) -> Optional[str]:
     definition = TASK_DEFINITIONS.get(task_type)
     return definition["hint"] if definition else None
+
+
+def get_language(
+    task_type: str, language: Optional[str] = None
+) -> Optional[str]:
+    """Return the exact target language code for description tasks."""
+    definition = get_property(task_type)
+    if (
+        not definition
+        or definition.generation.kind != RULE_MISSING_DESCRIPTION
+    ):
+        return None
+    return (
+        definition.generation.language
+        or gap_language(task_type, language)
+        or None
+    )
 
 
 def build_tasks(
@@ -91,6 +120,7 @@ def build_tasks(
         message, action, property_name = generate_task_details(item_task_type)
         difficulty = get_difficulty(item_task_type)
         hint = get_hint(item_task_type)
+        task_language = get_language(item_task_type, language)
 
         tasks.append({
             "qid": qid,
@@ -106,6 +136,7 @@ def build_tasks(
             "wikidataUrl": item['item']['value'],
             "difficulty": difficulty,
             "hint": hint,
+            "language": task_language,
             "fetchedAt": fetched_at,
         })
 

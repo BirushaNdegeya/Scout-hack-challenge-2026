@@ -1734,6 +1734,61 @@ button.campaign-action:disabled { cursor: wait; }
 
 .task-editor-field textarea { resize: vertical; }
 
+.task-editor-language-field { gap: 6px; }
+
+.task-editor-language-label {
+    font-size: 13px;
+    font-weight: 600;
+    margin: 0;
+}
+
+.task-editor-language {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    display: grid;
+    gap: 6px;
+    padding: 10px 12px;
+}
+
+.task-editor-language p { margin: 0; }
+
+.task-editor-language-value {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.task-editor-language-value strong { font-size: 14px; }
+
+.task-editor-language-code {
+    background: var(--accent-soft);
+    border-radius: 4px;
+    color: var(--accent-dark);
+    font-size: 12.5px;
+    padding: 1px 6px;
+}
+
+.task-editor-language-guidance {
+    color: var(--text);
+    font-size: 13px;
+}
+
+.task-editor-language-mismatch {
+    background: var(--accent-soft);
+    border-radius: 4px;
+    color: var(--accent-dark);
+    font-size: 12.5px;
+    padding: 6px 8px;
+}
+
+.task-editor-language-missing p {
+    color: var(--muted);
+    font-size: 13px;
+}
+
 .task-editor-required {
     color: var(--accent-dark);
     font-weight: 600;

@@ -78,9 +78,15 @@ rotates fairly using a persisted `discovery_sampling` offset without resetting
 per-combo cursors or refresh timestamps, and queued user requests keep priority
 over deferred broad expansions.
 
+Description tasks carry the exact target `language` code from the property
+catalog (for example `en`); cached tasks persist that metadata in the
+`tasks.language` column.
 Inline task editing on the task finder and task detail page uses the shared
-task-type editor registry in `static/task-editor.js`. For `missing_genre`, the
-MVP form accepts one genre value per save as a scalar `genre` string; see
+task-type editor registry in `static/task-editor.js`. The `missing_description`
+form displays the target language from task metadata, explains when it differs
+from the English Scout interface, and submits the description with that exact
+language code. For `missing_genre`, the MVP form accepts one genre value per
+save as a scalar `genre` string; see
 [Missing-genre inline editor](docs/missing-genre-editor.md) for the decision,
 rationale, and payload contract.
 

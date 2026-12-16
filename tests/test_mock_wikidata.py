@@ -184,6 +184,10 @@ def test_flask_api_runs_offline_with_mock_service(
         ("Q1001", "missing_birthdate", "Ada Example"),
         ("Q1003", "missing_description", "Chidi Draft"),
     ]
+    description_task = next(
+        task for task in any_tasks if task["taskType"] == "missing_description"
+    )
+    assert description_task["language"] == "en"
 
     endpoints = [entry["endpoint"] for entry in mock_wikidata.requests]
     assert endpoints.count("wdqs") >= 2

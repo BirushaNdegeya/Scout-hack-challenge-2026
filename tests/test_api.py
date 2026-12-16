@@ -1524,3 +1524,14 @@ def test_task_detail_reuses_shared_inline_editor(client):
 )
 def test_invalid_task_detail_identifiers_and_topics_are_404(client, path):
     assert client.get(path).status_code == 404
+
+
+def test_task_detail_exposes_description_language_to_editor(client):
+    response = client.get(
+        "/tasks/Q42/missing_description?label=Nigerian%20Writer"
+    )
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert '"language": "en"' in html
+    assert "language: rawTask.language" in html
