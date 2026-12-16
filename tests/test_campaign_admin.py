@@ -383,6 +383,23 @@ def test_maintainer_can_publish_a_valid_draft_campaign(client, temp_db):
     assert campaign["status"] == "published"
     assert client.get("/campaigns/politicians_cleanup").status_code == 200
 
+    conn = sqlite3.connect(temp_db)
+    stored = conn.execute(
+        "SELECT status, is_published FROM campaigns "
+        "WHERE id = 'politicians_cleanup'"
+    ).fetchone()
+    history = conn.execute(
+        "SELECT action, actor_username, changed_at "
+        "FROM campaign_publication_history "
+        "WHERE campaign_id = 'politicians_cleanup' ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    conn.close()
+
+    assert stored == ("published", 1)
+    assert history[0] == "published"
+    assert history[1] == "Trusted Editor"
+    assert history[2]
+
 
 def test_campaign_preview_is_maintainer_only_and_not_indexed(client):
     assert client.get("/campaigns/manage/nigerian_musicians/preview").status_code == 302
