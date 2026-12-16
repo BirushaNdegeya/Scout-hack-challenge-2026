@@ -1347,7 +1347,15 @@ def test_home_page_serves(client):
     res = client.get("/")
     assert res.status_code == 200
 
+def test_home_page_displays_difficulty_explanations(client):
+    html = client.get("/").get_data(as_text=True)
 
+    assert 'class="difficulty-guide"' in html
+    assert "Understanding task difficulty" in html
+    assert "Beginner:" in html
+    assert "Intermediate:" in html
+    assert "Difficult:" in html
+    
 # ================= SCOUT VISITS =================
 
 def sign_in(client, username="Example"):
