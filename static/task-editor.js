@@ -1,65 +1,7 @@
 (function (global) {
     "use strict";
 
-    const ENTITY_DATA_TASK_TYPES = new Set(["missing_reference"]);
-    const ENTITY_PROPERTY_BY_TASK_TYPE = {
-        missing_reference: "P27"
-    };
-    const COMMON_TASK_FIELDS = [
-        {
-            name: "label",
-            label: "Task label",
-            type: "text",
-            required: true,
-            help: "Shown as the task title in results."
-        },
-        {
-            name: "action",
-            label: "What to do",
-            type: "textarea",
-            rows: 2,
-            required: true,
-            help: "Guidance shown to editors working on this task."
-        },
-        {
-            name: "hint",
-            label: "Where to look",
-            type: "textarea",
-            rows: 2,
-            required: false,
-            help: "Optional suggestions for finding a reliable source."
-        }
-    ];
-    const TASK_FORM_PROFILES = {
-        missing_birthdate: {
-            fields: [
-                COMMON_TASK_FIELDS[0],
-                {
-                    ...COMMON_TASK_FIELDS[1],
-                    help: (
-                        "Tell editors which birth date to add and that it " +
-                        "needs a reliable source."
-                    )
-                },
-                COMMON_TASK_FIELDS[2]
-            ]
-        },
-        missing_reference: {
-            fields: [
-                {
-                    name: "statement",
-                    label: "Statement to reference",
-                    type: "select",
-                    required: true,
-                    prerequisite: true,
-                    help: "Select the statement that should receive the reference.",
-                    requiredMessage: "Select a statement to reference."
-                },
-                ...COMMON_TASK_FIELDS
-            ]
-        }
-    };
-    const DEFAULT_TASK_FORM_PROFILE = { fields: COMMON_TASK_FIELDS };
+    const TASK_TYPE_EDITOR_REGISTRY = {};
 
     let pendingClose = null;
 
@@ -74,33 +16,273 @@
     }
 
     function taskRequiresEntityData(task) {
-        return Boolean(task && ENTITY_DATA_TASK_TYPES.has(task.taskType));
+        const registration = getTaskTypeEditor(task && task.taskType);
+        return Boolean(registration && registration.requiresEntityData);
+    }
+
+    function getTaskTypeEditor(taskType) {
+        if (typeof taskType !== "string") return null;
+        if (!Object.prototype.hasOwnProperty.call(
+            TASK_TYPE_EDITOR_REGISTRY,
+            taskType
+        )) {
+            return null;
+        }
+        return TASK_TYPE_EDITOR_REGISTRY[taskType];
+    }
+
+    function registerTaskTypeEditor(taskType, registration) {
+        if (typeof taskType !== "string" || !taskType.trim()) {
+            throw new Error("Task type must be a non-empty string.");
+        }
+        if (!registration || typeof registration !== "object") {
+            throw new Error(
+                `Editor registration for '${taskType}' must be an object.`
+            );
+        }
+        const rawForm = (
+            registration.form ||
+            registration.formComponent ||
+            (registration.fields ? { fields: registration.fields } : null)
+        );
+        const fields = (
+            rawForm && Array.isArray(rawForm.fields)
+                ? rawForm.fields
+                : null
+        );
+        if (!fields || !fields.length) {
+            throw new Error(
+                `Editor registration for '${taskType}' needs a form with fields.`
+            );
+        }
+        const buildPayload = (
+            registration.buildPayload || registration.payloadBuilder
+        );
+        if (typeof buildPayload !== "function") {
+            throw new Error(
+                `Editor registration for '${taskType}' needs a payload builder.`
+            );
+        }
+        const successMessage = registration.successMessage;
+        if (
+            typeof successMessage !== "function" &&
+            typeof successMessage !== "string"
+        ) {
+            throw new Error(
+                `Editor registration for '${taskType}' needs a success message.`
+            );
+        }
+        const form = {
+            ...rawForm,
+            fields: fields.map(field => ({ ...field }))
+        };
+        const entry = {
+            ...registration,
+            taskType,
+            form,
+            formComponent: registration.formComponent || form,
+            fields: form.fields,
+            buildPayload,
+            payloadBuilder: buildPayload,
+            successMessage,
+            requiresEntityData: Boolean(
+                registration.requiresEntityData ||
+                registration.requiresEntity ||
+                form.requiresEntityData
+            ),
+            entityPropertyId: (
+                registration.entityPropertyId ||
+                registration.statementPropertyId ||
+                form.entityPropertyId ||
+                null
+            )
+        };
+        TASK_TYPE_EDITOR_REGISTRY[taskType] = entry;
+        return entry;
+    }
+
+    function createCommonTaskFields(actionHelp) {
+        return [
+            {
+                name: "label",
+                label: "Task label",
+                type: "text",
+                required: true,
+                help: "Shown as the task title in results."
+            },
+            {
+                name: "action",
+                label: "What to do",
+                type: "textarea",
+                rows: 2,
+                required: true,
+                help: actionHelp
+            },
+            {
+                name: "hint",
+                label: "Where to look",
+                type: "textarea",
+                rows: 2,
+                required: false,
+                help: "Optional suggestions for finding a reliable source."
+            }
+        ];
+    }
+
+    function createTaskPayloadBuilder(taskType) {
+        return function buildPayload(task, values) {
+            return {
+                ...task,
+                taskType,
+                label: values.label || task.qid,
+                action: values.action || task.action || "",
+                hint: values.hint || null
+            };
+        };
+    }
+
+    function registerDefaultTaskTypeEditors() {
+        const definitions = {
+            missing_birthdate: {
+                label: "Date of birth",
+                form: {
+                    fields: createCommonTaskFields(
+                        "Tell editors which birth date to add and that it " +
+                        "needs a reliable source."
+                    )
+                },
+                buildPayload: createTaskPayloadBuilder("missing_birthdate"),
+                successMessage: task => (
+                    `Date of birth task guidance saved for ${task.qid}.`
+                )
+            },
+            missing_genre: {
+                label: "Genre",
+                form: {
+                    fields: createCommonTaskFields(
+                        "Tell editors which genre to add and where to verify it."
+                    )
+                },
+                buildPayload: createTaskPayloadBuilder("missing_genre"),
+                successMessage: task => (
+                    `Genre task guidance saved for ${task.qid}.`
+                )
+            },
+            missing_description: {
+                label: "Description",
+                form: {
+                    fields: createCommonTaskFields(
+                        "Tell editors what the description should say and " +
+                        "which facts it should reflect."
+                    )
+                },
+                buildPayload: createTaskPayloadBuilder("missing_description"),
+                successMessage: task => (
+                    `Description task guidance saved for ${task.qid}.`
+                )
+            },
+            missing_reference: {
+                label: "References",
+                requiresEntityData: true,
+                entityPropertyId: "P27",
+                form: {
+                    fields: [
+                        {
+                            name: "statement",
+                            label: "Statement to reference",
+                            type: "select",
+                            required: true,
+                            prerequisite: true,
+                            help: (
+                                "Select the statement that should receive " +
+                                "the reference."
+                            ),
+                            requiredMessage: (
+                                "Select a statement to reference."
+                            )
+                        },
+                        ...createCommonTaskFields(
+                            "Tell editors which source should support the " +
+                            "selected statement."
+                        )
+                    ]
+                },
+                buildPayload: function buildReferencePayload(task, values) {
+                    return {
+                        ...createTaskPayloadBuilder("missing_reference")(
+                            task,
+                            values
+                        ),
+                        statementId: values.statement || null
+                    };
+                },
+                successMessage: task => (
+                    `Reference task guidance saved for ${task.qid}.`
+                )
+            },
+            missing_official_website: {
+                label: "Official website",
+                form: {
+                    fields: createCommonTaskFields(
+                        "Tell editors what counts as an official website " +
+                        "and how to verify it."
+                    )
+                },
+                buildPayload: createTaskPayloadBuilder(
+                    "missing_official_website"
+                ),
+                successMessage: task => (
+                    `Official website task guidance saved for ${task.qid}.`
+                )
+            },
+            missing_place_of_birth: {
+                label: "Place of birth",
+                form: {
+                    fields: createCommonTaskFields(
+                        "Tell editors which place of birth to add and that " +
+                        "it needs a reliable source."
+                    )
+                },
+                buildPayload: createTaskPayloadBuilder(
+                    "missing_place_of_birth"
+                ),
+                successMessage: task => (
+                    `Place of birth task guidance saved for ${task.qid}.`
+                )
+            }
+        };
+        Object.keys(definitions).forEach(taskType => {
+            registerTaskTypeEditor(taskType, definitions[taskType]);
+        });
     }
 
     function formProfileForTask(task) {
-        if (
-            task &&
-            Object.prototype.hasOwnProperty.call(
-                TASK_FORM_PROFILES,
-                task.taskType
-            )
-        ) {
-            return TASK_FORM_PROFILES[task.taskType];
-        }
-        return DEFAULT_TASK_FORM_PROFILE;
+        const registration = getTaskTypeEditor(task && task.taskType);
+        return registration ? registration.form : null;
     }
 
     function formFieldsForTask(task) {
-        const values = {
-            label: task ? (task.label || "") : "",
-            action: task ? (task.action || "") : "",
-            hint: task ? (task.hint || "") : "",
-            statement: ""
-        };
-        return formProfileForTask(task).fields.map(field => ({
-            ...field,
-            value: values[field.name] || ""
-        }));
+        const registration = getTaskTypeEditor(task && task.taskType);
+        if (!registration) return [];
+        return registration.form.fields.map(field => {
+            let value = "";
+            if (task) {
+                if (
+                    field.name === "statement" &&
+                    task.statementId !== undefined
+                ) {
+                    value = task.statementId || "";
+                } else if (task[field.name] !== undefined) {
+                    value = task[field.name] || "";
+                }
+            }
+            return {
+                ...field,
+                value: value !== undefined && value !== null
+                    ? String(value)
+                    : (field.value || "")
+            };
+        });
     }
 
     function renderFormField(field, editorAttrId) {
@@ -132,10 +314,33 @@
                 `${escapeHtml(field.value)}</textarea>`
             );
         } else if (field.type === "select") {
+            const statementAttrs = (
+                field.name === "statement"
+                    ? " data-task-editor-statement"
+                    : ""
+            );
+            const optionsMarkup = (
+                Array.isArray(field.options)
+                    ? field.options.map(option => {
+                        if (!option || typeof option !== "object") return "";
+                        const optionValue = escapeHtml(option.value ?? "");
+                        const optionLabel = escapeHtml(option.label ?? option.value ?? "");
+                        const selected = (
+                            String(option.value ?? "") === String(field.value ?? "")
+                                ? " selected"
+                                : ""
+                        );
+                        return (
+                            `<option value="${optionValue}"${selected}>` +
+                            `${optionLabel}</option>`
+                        );
+                    }).join("")
+                    : ""
+            );
             control = (
                 `<select id="${fieldId}" name="${field.name}" ` +
-                `data-task-editor-statement${requiredAttrs}${describedAttrs}>` +
-                "</select>"
+                `${statementAttrs.trim()}${requiredAttrs}${describedAttrs}>` +
+                `${optionsMarkup}</select>`
             );
         } else {
             control = (
@@ -158,6 +363,8 @@
     }
 
     function renderFormScaffold(task, editorAttrId) {
+        const registration = getTaskTypeEditor(task && task.taskType);
+        if (!registration) return "";
         const requiresPrerequisite = taskRequiresEntityData(task);
         const fields = formFieldsForTask(task);
         return `
@@ -201,6 +408,20 @@
         const label = escapeHtml(task.label || task.qid);
         const taskType = escapeHtml(task.taskType);
         const editorAttrId = escapeHtml(editorIdValue);
+        const registration = getTaskTypeEditor(task.taskType);
+        if (!registration) {
+            return `
+            <section class="task-editor" id="${editorAttrId}" data-task-editor data-task-type="${taskType}" data-task-qid="${escapeHtml(task.qid)}" role="region" aria-label="Edit task: ${taskType} for ${label}" hidden>
+                <h3 class="task-editor-heading">Edit task: ${taskType}</h3>
+                <p class="task-editor-meta"><code>${escapeHtml(task.qid)}</code> · ${escapeHtml(task.property || "")}</p>
+                <div class="task-editor-unsupported" data-task-editor-unsupported role="status">
+                    Inline editing is not available for task type <code>${taskType}</code>.
+                </div>
+                <div class="task-editor-actions">
+                    <button type="button" class="task-editor-cancel" data-task-editor-cancel>Close</button>
+                </div>
+            </section>`;
+        }
         return `
             <section class="task-editor" id="${editorAttrId}" data-task-editor data-task-type="${taskType}" data-task-qid="${escapeHtml(task.qid)}" role="region" aria-label="Edit task: ${taskType} for ${label}" hidden>
                 <h3 class="task-editor-heading">Edit task: ${taskType}</h3>
@@ -269,18 +490,41 @@
     function isEditorDirty(editor, task) {
         const form = editorForm(editor);
         if (!form || !task) return false;
-        return ["label", "action", "hint"].some(name => {
-            const control = form.elements[name];
-            return Boolean(control) && control.value !== (task[name] || "");
+        const registration = getTaskTypeEditor(task.taskType);
+        const fields = registration ? registration.form.fields : [];
+        return fields.some(field => {
+            if (field.name === "statement") return false;
+            const control = form.elements[field.name];
+            if (!control) return false;
+            const expected = (
+                task[field.name] !== undefined && task[field.name] !== null
+                    ? String(task[field.name])
+                    : (field.value || "")
+            );
+            return control.value !== expected;
         });
     }
 
     function syncEditorFields(editor, task) {
         const form = editorForm(editor);
         if (!form || !task) return;
-        ["label", "action", "hint"].forEach(name => {
-            const control = form.elements[name];
-            if (control) control.value = task[name] || "";
+        const registration = getTaskTypeEditor(task.taskType);
+        const fields = registration ? registration.form.fields : [];
+        fields.forEach(field => {
+            const control = form.elements[field.name];
+            if (!control) return;
+            if (
+                field.name === "statement" &&
+                control.hasAttribute("data-task-editor-statement")
+            ) {
+                return;
+            }
+            const taskValue = task[field.name];
+            control.value = (
+                taskValue !== undefined && taskValue !== null
+                    ? String(taskValue)
+                    : (field.value || "")
+            );
         });
     }
 
@@ -495,7 +739,9 @@
             "[data-task-editor-prerequisite]"
         );
         if (!select || !prerequisite) return;
-        const propertyId = ENTITY_PROPERTY_BY_TASK_TYPE[task.taskType];
+        const propertyId = (
+            getTaskTypeEditor(task.taskType) || {}
+        ).entityPropertyId;
         const claims = (
             entity && entity.claims && typeof entity.claims === "object"
                 ? entity.claims
@@ -531,6 +777,8 @@
 
     function loadEditorPrerequisite(editor, task, options = {}) {
         if (!editor || !task) return Promise.resolve(false);
+        const registration = getTaskTypeEditor(task.taskType);
+        if (!registration) return Promise.resolve(false);
         clearEditorValidation(editor);
         const required = taskRequiresEntityData(task);
         setPrerequisiteState(editor, required ? "loading" : "ready", required);
@@ -629,28 +877,77 @@
     }
 
     function readEditorValues(form) {
-        const value = name => (
-            form.elements[name] ? form.elements[name].value.trim() : ""
-        );
-        return {
-            label: value("label"),
-            action: value("action"),
-            hint: value("hint") || null
-        };
+        const values = {};
+        Array.from(form.elements).forEach(control => {
+            if (!control || !control.name) return;
+            if (
+                control.type === "submit" ||
+                control.type === "button" ||
+                control.type === "reset"
+            ) {
+                return;
+            }
+            values[control.name] = (
+                typeof control.value === "string"
+                    ? control.value.trim()
+                    : ""
+            );
+        });
+        return values;
+    }
+
+    function ensureStatusRegion() {
+        let status = document.querySelector("[data-task-editor-status]");
+        if (!status) {
+            status = document.createElement("div");
+            status.className = "task-editor-status";
+            status.setAttribute("data-task-editor-status", "");
+            status.setAttribute("role", "status");
+            status.setAttribute("aria-live", "polite");
+            status.hidden = true;
+            document.body.appendChild(status);
+        }
+        return status;
+    }
+
+    function showEditorStatus(message) {
+        if (!message) return;
+        const status = ensureStatusRegion();
+        status.textContent = message;
+        status.hidden = false;
+    }
+
+    function resolveSuccessMessage(registration, task, payload) {
+        const message = registration.successMessage;
+        if (typeof message === "function") {
+            return String(message(task, payload) || "");
+        }
+        return String(message || "");
     }
 
     function commitEditorForm(editor, task) {
         if (!editor || !task) return false;
         if (editor.dataset.submitting === "true") return false;
         if (editor.dataset.prerequisiteState !== "ready") return false;
+        const registration = getTaskTypeEditor(task.taskType);
+        if (!registration) return false;
         if (!validateEditorForm(editor, task)) return false;
         setEditorSubmitting(editor, true);
         const form = editorForm(editor);
         if (!form) return false;
         const values = readEditorValues(form);
-        task.label = values.label || task.qid;
-        task.action = values.action || task.action || "";
-        task.hint = values.hint;
+        const payload = (
+            registration.buildPayload(task, values) ||
+            createTaskPayloadBuilder(task.taskType)(task, values)
+        );
+        if (payload && typeof payload === "object") {
+            Object.assign(task, payload);
+        }
+        const message = resolveSuccessMessage(registration, task, payload);
+        if (message) {
+            editor.dataset.lastSuccessMessage = message;
+            showEditorStatus(message);
+        }
         return true;
     }
 
@@ -827,8 +1124,14 @@
         };
     }
 
+    registerDefaultTaskTypeEditors();
+
     global.ScoutTaskEditor = {
         escapeHtml,
+        TASK_TYPE_EDITORS: TASK_TYPE_EDITOR_REGISTRY,
+        taskTypeRegistry: TASK_TYPE_EDITOR_REGISTRY,
+        getTaskTypeEditor,
+        registerTaskTypeEditor,
         taskRequiresEntityData,
         editorId,
         triggerMarkup,
@@ -840,6 +1143,7 @@
         clearEditorValidation,
         clearFieldError,
         setEditorSubmitting,
+        showEditorStatus,
         ensureOverlay,
         isEditorDirty,
         syncEditorFields,
